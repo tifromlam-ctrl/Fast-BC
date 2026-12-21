@@ -2181,6 +2181,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     ui.spk = role || null;
     const m = $('#mesa');
     if (!m) return;
+    if (m.classList.contains('mbar')) { if (role) paintBar(m, role); return; }
     m.classList.toggle('has-spk', !!role);
     $$('.chair', m).forEach((el) => el.classList.toggle('spk', el.dataset.role === role));
 
@@ -2218,16 +2219,35 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     out.vp = e.v === 'none' ? 'wait' : e.v;
     return out;
   }
+  /* Once the talk starts, the table folds into a slim bar with the chair that speaks; a tap opens the full table again. */
+  function lastSpk(c) {
+    const ch = c.chat || [];
+    for (let i = ch.length - 1; i >= 0; i--) if (ch[i].role === 'assistant' && ch[i].board) return ch[i].spk || 'vp';
+    return null;
+  }
+  function paintBar(m, role) {
+    m.className = m.className.replace(/\br-[a-z]+\b/g, '').trim() + ' r-' + role;
+    const av = $('.bav', m), nm = $('.mbw b', m);
+    if (av) av.innerHTML = role === 'vp' ? HEAD_SVG : CHAIR_SVG;
+    if (nm) nm.textContent = seatName(role);
+  }
+  function mesaBar(c, role) {
+    const e = blank(E.evalCase(c)), st = e.v === 'none' ? '' : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b>`;
+    return `<div class="mesa mbar r-${role}" id="mesa" role="group" aria-label="${esc(t('mesa'))}"><span class="bav" aria-hidden="true">${role === 'vp' ? HEAD_SVG : CHAIR_SVG}</span><span class="mbw"><small>${esc(t('mesa.spk'))}</small><b>${esc(seatName(role))}</b></span>${st}<button class="chip mbtn" data-a="mesa-open" aria-expanded="false">${esc(t('mesa.open'))}</button></div>`;
+  }
   function boardMesa(c) {
+    const ls = lastSpk(c);
+    if (ls && !ui.mesaOpen) return mesaBar(c, ui.spk || ls);
     const info = ui.riskInfo ? `<div class="rinfo r-risk" role="dialog" aria-label="${esc(t('risk.i'))}"><p>${esc(t('risk.info'))}</p><div class="wa-quick"><button class="chip" data-a="risk-call"${ui.ag && ui.ag.busy ? ' disabled' : ''}>${esc(t('risk.call'))}</button><button class="chip" data-a="risk-x">${esc(t('risk.x'))}</button></div></div>` : '';
     const e = blank(E.evalCase(c));
     const center = e.v === 'none' ? esc(t('mesa.wait')) : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b><span>${esc(t('k.npv'))} ${esc(money(e.base.npv, c))}</span>`;
-    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info, agentOf(c).risk ? [] : ['risk'], center);
+    const fold = ls ? `<button class="chip mbtn mfold" data-a="mesa-close" aria-expanded="true">${esc(t('mesa.close'))}</button>` : '';
+    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info + fold, agentOf(c).risk ? [] : ['risk'], center);
   }
   function boardNew() {
     const n = addCase(mk('biz', {}, {}, { example: false, H: 3, name: '' }));
     n.room = 'board'; n.chat = []; n.agent = { tplLock: false, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} };
-    S.cid = n.id; ui.ag = null; ui.agPick = null; ui.spk = null; go('agent');
+    S.cid = n.id; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent');
   }
   /* Compact 3-column fire test inside the chat (no wide tables). */
   function sensCard(c) {
@@ -2502,6 +2522,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'pers-info': ui.persInfo = ui.persInfo === b.dataset.r ? null : b.dataset.r; render(true); break;
       case 'pers-tog': { const P = persOf(c), k = b.dataset.r === 'adv' ? 'adv' : 'risk'; P[k] = !P[k]; ui.xr = null; save(); render(true); break; }
       case 'risk-x': ui.riskInfo = false; render(true); break;
+      case 'mesa-open': ui.mesaOpen = true; render(true); break;
+      case 'mesa-close': ui.mesaOpen = false; ui.riskInfo = false; render(true); break;
       case 'risk-call': ui.riskInfo = false; agentOf(c).risk = true; save(); ui.call = 'risk'; agentSend(t('risk.call.msg')); break;
       case 'risk-tog': agentOf(c).risk = !agentOf(c).risk; save(); render(true); break;
       case 'vp-off': S.vpOff = true; save(); render(true); paintComposer(); break;
