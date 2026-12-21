@@ -1070,35 +1070,35 @@
     return !!v;
   }
   function advFields(c, id) { return (ADV[id] || []).filter((f) => (biz(c) ? f !== 'transit.Da' : !/^wc\.Rc$/.test(f))); }
+  /* The Project Manager (the Business Consultant for a new business) sits in each step like a director in the board room:
+     one question in a chat bubble, ready answers inside it, the user's answer on the right. It looks up market references on request. */
   function renderAdv() {
     const box = $('#advbox'), c = curCase();
     if (!box || !c) return;
-    const id = stepsOf(c)[S.step || 0], fields = advFields(c, id);
-    if (!agent || !fields.length) { box.innerHTML = ''; return; }
+    const id = stepsOf(c)[S.step || 0], fields = advFields(c, id), role = advRole(c);
+    if (!agent || !fields.length || !persRoles(c).includes(role)) { box.innerHTML = ''; box._qs = []; return; }
     const a = ui.adv && ui.adv.step === id ? ui.adv : null;
     const ctx = { b: caseName(c), city: cityOf(c) || t('adv.anywhere') };
     const qs = [1, 2].map((n) => 'aq.' + id + '.' + n).filter(has).map((k) => t(k, ctx.b, ctx.city));
-    let res = '';
-    const said = a && a.thread && a.thread.length ? `<div class="advt">${a.thread.map(() => '<p class="sm mut"></p>').join('')}</div>` : '';
-    if (a && a.busy) res = said + `<p class="ans"><span class="spin"></span>${esc(t('adv.busy'))}</p>`;
-    else if (a && a.need) res = said + `<div class="ans need"><p id="adv-need"></p>${a.need.options.length ? `<div class="qs">${a.need.options.map((o, i) => `<button class="chip" data-a="advans" data-v="${i}">${esc(o)}</button>`).join('')}</div>` : ''}<p class="sm mut">${esc(t('adv.orType'))}</p></div>`;
-    else if (a && a.err) res = `<p class="ans no">${esc(a.err)}</p>`;
+    const bub = (inner, extra) => contact(role, `<div class="bub ai brd r-${role}" data-role="${role}"><small class="who">${esc(seatName(role))}</small>${inner}${extra || ''}</div>`);
+    const me = (x) => `<div class="bub me"><p>${esc(x)}</p></div>`;
+    const chips = (list, act, used) => `<div class="bopts"><div class="wa-quick">${list.map((x, i) => `<button class="chip" data-a="${act}" data-v="${i}"${used && used[i] ? ' disabled' : ''}>${x}</button>`).join('')}</div></div>`;
+    const idle = !a || (a.err && !a.busy);
+    let h = bub(`<p>${esc(t('adv.q'))}</p>`, idle && qs.length ? chips(qs.map(esc), 'advq') : '');
+    if (a && a.q0) h += me(a.q0);
+    for (const x of (a && a.thread) || []) h += bub(`<p>${esc(x.q)}</p>`) + me(x.a);
+    if (a && a.busy) h += contact(role, `<div class="bub ai wa-typing" aria-label="${esc(t('adv.busy'))}"><span></span><span></span><span></span><small>${esc(t('adv.busy'))}</small></div>`);
+    else if (a && a.need) h += bub(`<p>${esc(a.need.question)}</p>`, a.need.options.length ? chips(a.need.options.map(esc), 'advans') : '');
+    else if (a && a.err) h += bub(`<p>${esc(a.err)}</p>`);
     else if (a && a.res) {
       const r = a.res;
-      res = said + `<div class="ans"><p id="adv-ans"></p><div class="bubact">${sayBtn('adv')}</div>${r.suggestions.length ? `<div class="sugs">${r.suggestions.map((s, i) => `<button class="chip" data-a="advuse" data-v="${i}"${s.used ? ' disabled' : ''}>${s.used ? ICON.check : ICON.plus}<span></span></button>`).join('')}</div>` : ''}
-        ${r.sources.length ? `<ol class="srcs">${r.sources.map(() => '<li><a target="_blank" rel="noopener noreferrer"></a></li>').join('')}</ol>` : ''}<p class="disc">${esc(t('adv.disc'))}</p></div>`;
+      const sug = r.suggestions.map((sg) => { const d = advFieldDesc(c, sg.field); return (sg.used ? ICON.check : ICON.plus) + `<span>${esc(`${sg.label || (d && d[0])}: ${nf(sg.value, 2)} ${d ? d[1].replace(/\s*\(.*\)/, '') : ''}`.trim())}</span>`; });
+      const src = r.sources.length ? `<div class="wa-src">${r.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || x.url)}</a>`).join('')}</div>` : '';
+      h += bub(`<p>${esc(r.answer)}</p>`, (sug.length ? chips(sug, 'advuse', r.suggestions.map((x) => x.used)) : '') + src + `<div class="bubact">${sayBtn('adv')}</div>`);
     }
-    box.innerHTML = `<section class="adv"><div class="adv-h">${ICON.spark}<b>${t('adv.t')}</b></div><p class="sm mut" style="margin:6px 0 0">${t('adv.d')}</p>
-      <div class="qs">${qs.map((q, i) => `<button class="chip" data-a="advq" data-v="${i}">${esc(q)}</button>`).join('')}</div>
-      <div class="ask"><div class="in"><input type="text" id="adv-q" placeholder="${esc(t(a && a.need ? 'adv.ph2' : 'adv.ph'))}" aria-label="${esc(t(a && a.need ? 'adv.ph2' : 'adv.ph'))}" value="${esc(ui.advq || '')}"></div>${micBtn('adv-q', a && a.busy)}<button class="btn" data-a="advask"${a && a.busy ? ' disabled' : ''}>${t(a && a.need ? 'adv.reply' : 'adv.ask')}</button></div>${micNote('adv-q')}${res}</section>`;
-    if (a && a.thread) $$('.advt p', box).forEach((el, i) => { const x = a.thread[i]; el.textContent = `${x.q} → ${x.a}`; });
-    if (a && a.need) { const el = $('#adv-need', box); if (el) el.textContent = a.need.question; }
-    if (a && a.res && !a.busy) {
-      const r = a.res, ans = $('#adv-ans', box);
-      if (ans) ans.textContent = r.answer;
-      $$('.sugs .chip span', box).forEach((sp, i) => { const s = r.suggestions[i], d = advFieldDesc(c, s.field); sp.textContent = `${s.label || (d && d[0])}: ${nf(s.value, 2)} ${d ? d[1].replace(/\s*\(.*\)/, '') : ''}`; });
-      $$('.srcs a', box).forEach((el, i) => { el.href = r.sources[i].url; el.textContent = r.sources[i].title || r.sources[i].url; });
-    }
+    const ph = t(a && a.need ? 'adv.ph2' : 'adv.ph');
+    box.innerHTML = `<section class="adv advchat"><div class="wa-list">${h}</div>
+      <div class="ask"><div class="in"><input type="text" id="adv-q" placeholder="${esc(ph)}" aria-label="${esc(ph)}" value="${esc(ui.advq || '')}"></div>${micBtn('adv-q', a && a.busy)}<button class="btn" data-a="advask"${a && a.busy ? ' disabled' : ''}>${t(a && a.need ? 'adv.reply' : 'adv.ask')}</button></div>${micNote('adv-q')}</section>`;
     box._qs = qs;
   }
   function advCtx(c) {
@@ -1138,7 +1138,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (!ensureCode()) { ui.adv = { step: id, q0, thread, err: t('ag.e.need_code') }; renderAdv(); return; }
     void prompt; // the same prompt is built in agentPrompts.buildAdvisorPrompt, shared with the Netlify function
     try {
-      const v = await agent.advisor({ lang: S.lang, name: caseName(c), city: cityOf(c) || '', cur: c.cur, step: t('st.' + id + '.t'), ctx: advCtx(c), q, thread,
+      const v = await agent.advisor({ role: advRole(c), lang: S.lang, name: caseName(c), city: cityOf(c) || '', cur: c.cur, step: t('st.' + id + '.t'), ctx: advCtx(c), q, thread,
         fields: fields.map((f) => { const d = advFieldDesc(c, f); return { key: f, desc: d[0], unit: d[1] }; }), research: agent.mode === 'netlify' || advWeb });
       const nd = v && v.need && typeof v.need === 'object' ? v.need : null;
       if (canAsk && nd && typeof nd.question === 'string' && nd.question.trim() && !(v.answer && String(v.answer).trim())) {

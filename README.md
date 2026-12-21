@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.4
+# Fast BC (Fast Business Case) · V5.5
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -114,6 +114,13 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Pontos sem resposta: o caso é calculado mesmo com perguntas em branco, e o resultado, o relatório e a Sala da Diretoria listam o que ficou sem resposta, com atalho para a etapa.
 - O Pessimista e o Gerente de Risco têm o mesmo botão Ativar/Desativar e o "i" azul do Diretor de Risco.
 - A IA pergunta sobre embalagem, logística interna e qualidade (regra 24) e pode marcar um bloco como "não se aplica" (campo `none`).
+
+## V5.5: o Gerente de Projetos no Novo caso
+
+- Em todos os modos do Novo caso (abrir um negócio, make or buy, localizar ou importar, ROI), o antigo "Advisor de IA" virou uma conversa no estilo da Sala da Diretoria.
+- Quem fala é o Gerente de Projetos (nos casos de indústria) ou o Consultor de Negócios (ao abrir um negócio): uma pergunta numa bolha, com as opções dentro dela. A sua pergunta aparece como sua mensagem, à direita, e a resposta volta na bolha dele, com os valores para usar dentro da bolha.
+- O Gerente de Riscos (ou o Pessimista) continua opcional. Se você desligar o Gerente de Projetos na mesa, a conversa some daquela etapa.
+- O prompt do assistente fala na voz desse papel, com escrita direta (até 2 frases). Sem o aviso de rodapé.
 
 ## V5.4: bolha da diretoria mais enxuta
 

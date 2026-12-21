@@ -516,6 +516,8 @@ export interface AdvisorField { key: string; desc: string; unit: string }
 export interface AdvisorInput {
   lang: Lang; name: string; city: string; cur: string; step: string; ctx: string; q: string;
   thread: { q: string; a: string }[]; fields: AdvisorField[]; research?: boolean;
+  /** Who speaks in the step: the Project Manager, or the Business Consultant for a new business. */
+  role?: 'pm' | 'consult';
 }
 export interface AdvisorAnswer {
   answer: string;
@@ -541,19 +543,22 @@ export function advisorInput(raw: unknown): AdvisorInput | null {
   return {
     lang: r.lang === 'en' ? 'en' : 'pt', name: str(r.name, 120), city: str(r.city, 80), cur: str(r.cur, 8).replace(/[^A-Za-z$€£R]/g, '') || 'BRL',
     step: str(r.step, 80), ctx: str(r.ctx, 1200), q, thread, fields, research: r.research === true,
+    role: r.role === 'consult' ? 'consult' : 'pm',
   };
 }
 
 export function buildAdvisorPrompt(i: AdvisorInput): string {
   const canAsk = i.thread.length < 2;
   const desc = i.fields.map((f) => `- "${f.key}": ${f.desc} (${f.unit})`).join('\n');
-  return `You are the market advisor inside Fast Business Case, an app for simple business cases. Reply in ${i.lang === 'pt' ? 'Brazilian Portuguese' : 'English'}.
+  const who = i.role === 'consult' ? 'the Business Consultant (a friendly expert for someone opening a business, simple words)' : 'the Project Manager of this case (practical, knows costs, lead times and suppliers)';
+  return `You are ${who} inside Fast Business Case, an app for simple business cases, answering in a chat on the user's phone. Reply in ${i.lang === 'pt' ? 'Brazilian Portuguese' : 'English'}.
 Context: business or project: "${i.name}". Location: "${i.city || 'not given'}". Currency: ${i.cur}. Current step: ${i.step}.
 If the business is an app, website or online service, do not assume a physical store, rent or street location unless the user says so; give ranges that fit a digital service.
 Case data already in the app: ${i.ctx}
 Question from the user: "${i.q}"
 ${i.thread.length ? `Details the user already gave you when you asked:\n${i.thread.map((x) => `- You asked: "${x.q}" The user answered: "${x.a}"`).join('\n')}\n` : ''}Be sharp, like a senior specialist, not a generic chatbot. ${canAsk ? `First check whether a precise answer depends on a detail you do not have, neither in the case data, the question nor the details above. Examples: import duties and taxes depend on the product (what it is, its material, ideally its HS/NCM code), the country of origin, the destination country and the transport mode; freight depends on origin, destination, mode and size or weight of the shipment; rent and salaries depend on the city and the area; a tooling cost depends on the process (injection, stamping, machining) and the part size. If such a detail is missing, do NOT answer yet: return {"need": {"question": one short question about the single most important missing detail, "options": up to 4 short likely answers, max 40 characters each}} and nothing else.` : 'Do not ask anything else now: answer with what you have and say which assumption you made.'}
-When you answer: at most 3 short sentences, specific to those details (name the actual rates, ranges or values that apply, e.g. the duty rate for that product from that origin), no generic lists of possibilities, and say they are estimates to check. Then suggest values the user may copy into the app, using only these fields:
+Write sharp: no greetings, no praise, no restating the question; each sentence at most 20 words; a question of yours at most 15 words and each option at most 4 words.
+When you answer: at most 2 short sentences, specific to those details (name the actual rates, ranges or values that apply, e.g. the duty rate for that product from that origin), no generic lists of possibilities, and say they are estimates to check. Then suggest values the user may copy into the app, using only these fields:
 ${desc}
 For an answer return only JSON of this shape: {"answer": string, "suggestions": [{"field": one of the field keys above, "value": number, "label": short name}], "sources": [{"title": string, "url": string}]}. Use at most 5 suggestions. Numbers only in "value", no units.`;
 }
