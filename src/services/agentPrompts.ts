@@ -44,6 +44,10 @@ export interface ChairLine { role: Role; status: ChairStatus; say: string }
 export interface CostLine { name: string; kind: 'pct' | 'unit'; val: number; side: 'a' | 'p' | 'both'; remove?: boolean }
 export interface FixedLine { name: string; a: number; p: number; remove?: boolean }
 export interface CapexItem { name: string; val: number; remove?: boolean }
+export interface OpqLine { name: string; kind: 'unit' | 'mo' | 'inv'; val: number; side: 'a' | 'p' | 'both'; remove?: boolean }
+/** Blocks the user can answer with "none / does not apply". */
+export const NONE_KEYS = ['subs', 'tax', 'freight', 'fixed', 'capex', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'] as const;
+export type NoneKey = (typeof NONE_KEYS)[number];
 export interface SubItem { name: string; q: number; val: number; tool: number; mode: 'pai' | 'sub'; tax: number; log: number; remove?: boolean }
 
 export interface AgentPatch {
@@ -53,6 +57,8 @@ export interface AgentPatch {
   capex?: { items?: CapexItem[]; Nd?: number };
   tax?: CostLine[]; freight?: CostLine[]; fixed?: FixedLine[];
   subs?: SubItem[];
+  pack?: OpqLine[]; logi?: OpqLine[]; qual?: OpqLine[];
+  none?: NoneKey[];
   wc?: Partial<{ Sa: number; Sp: number; Pa: number; Pp: number; Rc: number }>;
   transit?: Partial<{ Da: number; Dp: number }>;
 }
@@ -143,6 +149,22 @@ function pickNums<T extends string>(src: unknown, keys: readonly T[], lo: number
   return any ? o : undefined;
 }
 
+function opqLines(v: unknown): OpqLine[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: OpqLine[] = [];
+  for (const x of v.slice(0, 12)) {
+    if (!x || typeof x !== 'object') continue;
+    const r = x as Record<string, unknown>, name = str(r.name, 60);
+    if (!name) continue;
+    if (r.remove === true) { out.push({ name, kind: 'unit', val: 0, side: 'p', remove: true }); continue; }
+    const kind = r.kind === 'mo' || r.kind === 'inv' ? r.kind : 'unit';
+    const val = clamp(fin(r.val), 0, 1e12);
+    if (val == null) continue;
+    const side = r.side === 'a' || r.side === 'both' ? r.side : 'p';
+    out.push({ name, kind, val, side });
+  }
+  return out.length ? out : undefined;
+}
 function costLines(v: unknown): CostLine[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: CostLine[] = [];
@@ -250,6 +272,11 @@ export function sanitizePatch(raw: unknown): AgentPatch {
     }
     if (out.length) p.subs = out;
   }
+  for (const k of ['pack', 'logi', 'qual'] as const) { const L = opqLines(r[k]); if (L) p[k] = L; }
+  if (Array.isArray(r.none)) {
+    const nk = [...new Set(r.none.filter((x): x is NoneKey => (NONE_KEYS as readonly string[]).includes(x as string)))];
+    if (nk.length) p.none = nk;
+  }
   const wc = pickNums(r.wc, ['Sa', 'Sp', 'Pa', 'Pp', 'Rc'] as const, 0, 730); if (wc) p.wc = wc;
   const tr = pickNums(r.transit, ['Da', 'Dp'] as const, 0, 730); if (tr) p.transit = tr;
   return p;
@@ -351,6 +378,8 @@ const FIELDS = `Field meanings (all money in the case currency; numbers only, no
 - subs: subcomponents of the new part (or of the product, in biz) [{name, q: quantity per part, val: cost per piece, tool: molds/tooling paid once (goes to month 0), mode: "pai" (taxes and logistics go with the parent part) | "sub" (set on the subcomponent), tax: % (only when mode "sub"), log: logistics per piece (only when mode "sub")}]. Their cost adds to the new part's cost.
 - fixed: monthly fixed costs [{name, a, p}] where a = monthly cost TODAY (current situation) and p = monthly cost in the NEW situation.
 - tax / freight: extra cost lines [{name, kind: "pct" (% of the base price) | "unit" (money per unit), val, side}] where side "a" = applies to the current option, "p" = to the new option, "both".
+- pack / logi / qual: packaging, internal logistics and quality lines [{name, kind: "unit" (money per unit) | "mo" (money per month) | "inv" (one-off investment at month 0), val, side}] where side "a" = current option, "p" = new option, "both" (side only matters in mob, imp, roi; for biz leave it out). pack = packaging (packaging per unit, packaging material per month, investment in packaging such as molds or a sealing machine). logi = internal logistics (receiving purchases, assembly, internal handling per unit, storing the stock per month, investment in shelves or a forklift). qual = quality (tests and inspection per unit, quality control per month, investment in quality equipment, gauges or certification).
+- none: block keys the user said do not apply or do not exist in this case, from ${NONE_KEYS.map((k) => `"${k}"`).join(', ')} (e.g. the user says there is no packaging -> ["pack"]). Only when the user said so.
 - wc: working capital in DAYS. Sa/Pa = stock days / supplier payment days of the current option; Sp/Pp = of the new option; Rc = days customers take to pay (business only).
 - transit: days of stock in transit. Da = current option, Dp = new option.
 Per case type:
@@ -388,6 +417,7 @@ Rules:
 21. Cost made of parts: when you ask what something costs and that cost is the sum of parts of a process (material, labor, energy, machine time, packaging, scrap and so on), do NOT list those parts in parentheses inside the question. Instead put 3 to 6 short names of the typical cost blocks of that process in "blocks", in the user's language (e.g. "Material", "Mão de obra", "Energia"), so the user can build the cost block by block. In that round keep "options" short: at most 2 rough total values plus an answer like "Ainda não sei" / "I don't know yet". In every other round leave "blocks" empty.
 22. Risk voices (the Risk Director "risk", The Pessimist "pess" and the Risk Manager "rm") are strategic and empathetic, like a mentor who wants this case to survive, never a cold critic. Show that someone is really thinking about this user's case: name the kind of business and a concrete detail the user gave. Ask questions that make the user reflect, one at a time, even about things that look obvious or that the user already entered; when it is already entered, say so and ask whether the amount covers the whole thing (e.g. "Você já colocou o aluguel; ele inclui condomínio e IPTU?"). Cover the indirect costs typical of that kind of business that are hard to count per unit (e.g. for a burger place: napkins, sachets, packaging, gas, cleaning, security, waste, the delivery app's commission; for a factory: maintenance, energy, scrap, quality inspection). When the user adds an indirect cost, ask whether it changes the cost per unit (e.g. "Isso muda o custo por lanche?") and offer options to put it in the unit cost or as a monthly fixed cost, then patch the field the user picks. Also ask about what could break the case for that business (a slow first months, a key supplier, seasonality, competition nearby), one question per round.
 23. Mini chart: when the reply talks about 2 to 6 figures the user can compare (e.g. how a price of R$ 199,90 splits into material, tax, card fee, commission, freight and what is left), add "chart" with those figures, using ONLY numbers that are in CURRENT VALUES or in the conversation. Never invent, estimate or compute a figure the user has not seen; percentages the user gave stay as percentages only if every item uses the same unit. "kind" is "parts" when the items are the pieces of one whole (they add up to it), otherwise "bars". "unit" is the shared unit ("R$", "US$", "%", "un"). "title" is a few words. When there is nothing to compare, "chart" is null.
+24. Packaging, internal logistics and quality, in every case type: before "done", ask, one at a time and only when it is not already captured or declined, whether there will be packaging (cost per unit, investment in packaging), internal logistics (buying and receiving the inputs, assembly, moving things inside, storing the stock) and quality (tests, inspection, quality control, investment in quality). Use the case's own words (e.g. for a snack shop: boxes and bags; for a machined part: protective packaging, inspection gauges). Put the answers in "pack", "logi" and "qual", and when the user says it does not apply add the key to "none". If the user wants to skip, do not insist: the app computes the case anyway and lists what was left unanswered.
 ${boardRules(input)}
 
 ${FIELDS}

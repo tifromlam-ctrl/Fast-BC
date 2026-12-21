@@ -16,6 +16,7 @@
       if (side && !onSide(l, side)) continue;
       if (l.kind === 'unit') u += num(l.val); else p += num(l.val) / 100;
     }
+    for (const l of opqLines(c)) if (l.kind === 'unit' && (!side || onSide(l, side))) u += num(l.val);
     return { p, u };
   }
   function landed(c, side, base) { const a = adders(c, side); return num(base) * (1 + a.p) + a.u; }
@@ -46,9 +47,14 @@
     if (!b.on) return 0;
     return Array.isArray(b.items) && b.items.length ? b.items.reduce((s, x) => s + num(x.val), 0) : num(b.I);
   }
-  /* Total investment at month 0: the investment block plus subcomponent tooling. */
-  function capex(c) { return capexOwn(c) + subTool(c); }
-  function fixedSum(c, k) { return lines(c, 'fixed').reduce((s, l) => s + num(l[k]), 0); }
+  /* Packaging, internal logistics and quality: lines per unit (into the unit cost), per month (with the fixed costs) and one-off (into the investment). */
+  const OPQ = ['pack', 'logi', 'qual'];
+  function opqLines(c) { return OPQ.reduce((a, k) => a.concat(lines(c, k)), []); }
+  function opqInv(c) { return opqLines(c).reduce((s, l) => s + (l.kind === 'inv' ? num(l.val) : 0), 0); }
+  function opqMo(c, k) { return opqLines(c).reduce((s, l) => s + (l.kind === 'mo' && (isBiz(c) || onSide(l, k)) ? num(l.val) : 0), 0); }
+  /* Total investment at month 0: the investment block, subcomponent tooling and the one-off packaging and quality lines. */
+  function capex(c) { return capexOwn(c) + subTool(c) + opqInv(c); }
+  function fixedSum(c, k) { return lines(c, 'fixed').reduce((s, l) => s + num(l[k]), 0) + opqMo(c, k); }
   function lt(c) { return Math.max(0, Math.round(num(c.core.LT))); }
   function ramp(c) { return Math.max(0, Math.round(num(c.core.R))); }
   function horizon(c) { return Math.min(10, Math.max(1, Math.round(num(c.H) || 1))) * 12; }
@@ -287,7 +293,7 @@
     return { base: st, at, be, v: verdict(st.npv, be), partial: npvTo(st.f, c.r, cur), N: s.N, LT: lt(c), R: ramp(c), I: -s.f0, d: { inv, op, wc, f: at.f, n: s.N } };
   }
 
-  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
+  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, OPQ, opqLines, opqInv, opqMo, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
     detail, flows, stats, npvTo, breakEven, verdict, evalCase, meets, solve, setSolve, curSolve, SOLVE,
     drawEvent, mods, newSession, liveMonth, setMonth, play, pause, setCadence, msToNext, flowAt, realize, rewind, relog, liveSeries, liveEval };
   root.FBC = FBC;

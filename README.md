@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V4.9
+# Fast BC (Fast Business Case) · V5.0
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -106,6 +106,14 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Com `FBC_ACCESS_CODE`, as funções `agent`, `tts` e `stt` recusam (401) quem não mandar o código, antes de chamar qualquer API paga.
 - Defina `FBC_ALLOWED_ORIGIN`. Para limitar uso, ative um limite de requisições (por exemplo, Netlify Rate Limiting ou um contador por IP no Netlify Blobs) antes de divulgar o link.
 - Defina um limite de gasto na sua conta da Anthropic.
+
+## V5.0: custo com subcomponentes, embalagem, logística e qualidade
+
+- Subcomponentes entram no custo: com subcomponentes, o campo de custo vira "outros custos por unidade" e uma linha mostra o custo total por unidade logo abaixo (ex.: R$ 52,20 = R$ 2,20 + subcomponentes R$ 50,00).
+- Nova etapa "Embalagem, logística e qualidade" em todos os tipos de caso: embalagem, logística interna (compra e recebimento, montagem, movimentação, estoque) e qualidade (testes, inspeção, controle, investimento). Cada linha é por unidade (vai para o custo unitário), por mês (vai com os custos fixos) ou investimento (vai para o mês 0).
+- Pontos sem resposta: o caso é calculado mesmo com perguntas em branco, e o resultado, o relatório e a Sala da Diretoria listam o que ficou sem resposta, com atalho para a etapa.
+- O Pessimista e o Gerente de Risco têm o mesmo botão Ativar/Desativar e o "i" azul do Diretor de Risco.
+- A IA pergunta sobre embalagem, logística interna e qualidade (regra 24) e pode marcar um bloco como "não se aplica" (campo `none`).
 
 ## Regras do motor que não mudam
 
