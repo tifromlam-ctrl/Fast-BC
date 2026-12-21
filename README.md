@@ -1,0 +1,132 @@
+# Fast BC (Fast Business Case) · V4.9
+
+App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
+
+## Princípio da IA
+
+- A IA **só extrai e valida dados** e escreve a narração do briefing. Quem calcula VPL, payback e veredito é sempre o motor (`public/engine.js`).
+- Não existe simulação de IA: nada de palavras-chave, regex ou respostas prontas. Sem uma IA real conectada, o app mostra "A IA não está disponível aqui" e oferece o passo a passo.
+- A chave de API **nunca** vai para o front-end. Ela fica só na Netlify Function.
+- A narração do briefing passa por uma trava: se a IA escrever um número que o motor não produziu, aquele slide volta para o texto automático.
+
+## Estrutura
+
+```
+public/                 site estático (o que é publicado)
+  index.html            telas e estilos (tokens --brand-*)
+  app.js                interface, entrevistador, briefing
+  engine.js             motor determinístico (VPL, payback, veredito)
+  i18n.js               textos PT e EN
+  services.js           gerado pelo build a partir de src/
+src/services/
+  aiAgent.ts            adapter da IA: mode 'artifact' | 'netlify'
+  agentPrompts.ts       prompts, schema e saneamento (compartilhado)
+  ttsService.ts         voz: mode 'artifact' | 'browser' | 'api'
+  sttService.ts         microfone: mode 'artifact' | 'browser' | 'api'
+  authService.ts        conta: mode 'local' | 'supabase'
+src/engine/
+  crossRules.ts         regras cruzadas determinísticas (custo zero)
+src/browser.ts          expõe FBCAgent, FBCTTS, FBCSTT, FBCAuth e FBCRules
+netlify/functions/
+  agent.ts              chama o Claude com a sua chave
+  tts.ts                voz por API (opcional)
+  stt.ts                transcrição do microfone por API (opcional)
+netlify.toml
+```
+
+## Rodar localmente
+
+```bash
+npm install
+npm run build          # gera public/services.js
+npm run typecheck
+npx netlify dev        # serve public/ e as funções em /.netlify/functions/*
+```
+
+## Publicar no Netlify
+
+O "arrastar e soltar" do Netlify (Netlify Drop) publica só arquivos estáticos e **não roda as funções**, então a IA não funcionaria. Use um destes dois caminhos:
+
+- **Pelo GitHub (mais simples):** crie um repositório privado no GitHub, suba o conteúdo desta pasta e, no Netlify, use **Add new site > Import an existing project** e escolha o repositório. O `netlify.toml` já define `npm run build`, a pasta `public` e as funções.
+- **Pelo computador, com o Netlify CLI:** nesta pasta, rode `npm install`, `npx netlify login`, `npx netlify init` e depois `npx netlify deploy --build --prod`.
+
+1. Crie o site por um dos caminhos acima.
+2. Em **Site configuration > Environment variables**, crie:
+
+| Variável | Obrigatória | Para quê |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | sim | sua chave da API da Anthropic |
+| `ANTHROPIC_MODEL` | sim | o id do modelo Claude que você quer usar (veja a lista de modelos na documentação da Anthropic) |
+| `ANTHROPIC_FALLBACKS` | não | `default` ativa o fallback do lado do servidor quando o modelo recusar um pedido |
+| `FBC_WEB_SEARCH` | opcional | `off` desliga a pesquisa de mercado na web (por padrão ela fica ligada) |
+| `FBC_ACCESS_CODE` | recomendada | um código que só seus amigos sabem (ex.: `mesa42`). O app pede esse código na primeira vez que a pessoa usa a IA e guarda no navegador dela. Sem ele, qualquer pessoa com o link gasta da sua chave. Para trocar, mude o valor e faça um novo deploy: quem tinha o código antigo recebe o pedido de novo |
+| `FBC_ALLOWED_ORIGIN` | recomendada | domínio do seu site (ex.: `https://fastbc.netlify.app`) para a função recusar chamadas de outros sites |
+| `TTS_PROVIDER` | não | `elevenlabs` ou `openai`, só se quiser voz por API |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL` | se elevenlabs | voz ElevenLabs |
+| `OPENAI_API_KEY`, `OPENAI_TTS_MODEL`, `OPENAI_TTS_VOICE` | se openai | voz OpenAI |
+| `FBC_TTS_VOICES` | não | JSON com uma voz por cadeira, ex.: `{"vp":"id1","eng":"id2","fin":"id3"}`. Cadeira sem voz usa a voz padrão do provedor |
+| `STT_PROVIDER` | não | `openai` ou `elevenlabs`, só se quiser transcrever o microfone no servidor |
+| `OPENAI_STT_MODEL` / `ELEVENLABS_STT_MODEL` | não | modelo de transcrição (padrão `whisper-1` / `scribe_v1`) |
+
+3. Faça um novo deploy. Abra `https://SEU-SITE/.netlify/functions/agent` no navegador: deve responder `{"ready":true,"code":true}` (`code` é `true` quando o código de acesso está ligado).
+
+## Mandar para amigos testarem
+
+1. Defina `FBC_ACCESS_CODE`, `FBC_ALLOWED_ORIGIN` e um limite de gasto mensal na sua conta da Anthropic (Console > Billing > Limits).
+2. Mande o link do site e o código de acesso por mensagem separada.
+3. Cada uso da IA (entrevista, diretoria, Consultor e briefing) é uma chamada cobrada na sua chave. A pesquisa na web custa um pouco mais; desligue com `FBC_WEB_SEARCH=off` se quiser economizar.
+4. Os casos de cada amigo ficam salvos só no navegador dele.
+
+Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela função, com o prompt montado no servidor), o download do relatório em HTML e a voz e o microfone do navegador.
+
+## Como o app escolhe o modo da IA
+
+- Dentro do Claude (artifact): usa a IA nativa do artifact, com consentimento do usuário no primeiro uso.
+- Fora do Claude: faz um `GET /.netlify/functions/agent`; se responder `ready: true`, usa o modo `netlify`.
+- Para forçar, coloque no `<head>` do `index.html`: `<meta name="fbc-ai" content="netlify">` (ou `artifact`, ou `off`).
+- Voz por API: `<meta name="fbc-tts" content="api">`. Sem isso, usa a voz do Claude (dentro do Claude) ou a voz do navegador (Web Speech, pt-BR) e, se não houver voz, legenda com tempo.
+
+## Conversa do entrevistador (V3.2)
+
+- Tela no estilo WhatsApp: perguntas e respostas em balões, caixa de mensagem fixa embaixo, menus (resultado, briefing, gráfico, "e se…") dentro da conversa.
+- Cada pergunta vem com respostas prontas (múltipla escolha); a pessoa pode tocar ou escrever.
+- Embaixo da resposta, a IA sugere campos que costumam ser esquecidos (impostos, frete, capital de giro…). Um toque pede para incluir.
+- Pesquisa de mercado: quando faltam preço ou volume, a IA pode pesquisar dados reais na web e mostra as fontes como links. No app do Claude usa a pesquisa da própria plataforma; no Netlify usa a ferramenta de pesquisa da Anthropic (`web_search`, até 3 buscas por resposta, com custo extra na sua conta da API). O número pesquisado é só referência: ele não entra no cálculo sem a pessoa confirmar.
+- Barra de gravação: ao tocar no microfone aparece a barra com ponto vermelho, tempo, ondas, cancelar, parar e enviar. A tela fica acesa (Screen Wake Lock) onde o navegador permite; se a tela apagar ou a pessoa sair, a gravação para e o app avisa.
+
+## Microfone e leitura em voz
+
+- Cada conversa com a IA (entrevistador e Advisor) tem um botão de microfone na caixa de mensagem e um botão **Ouvir** em cada resposta. Há também a opção "Ler as respostas da IA em voz alta". Quando a mensagem foi falada, a resposta é lida sozinha.
+- Dentro do Claude: usa o ditado e a voz do próprio Claude. Isso funciona no Chrome e no app do Claude para computador. **No app do Claude para celular, no Safari e no Firefox, o Claude não oferece microfone nem voz para o artifact**; o app avisa isso e o texto continua funcionando.
+- Fora do Claude (Netlify): usa o reconhecimento de voz do navegador (Chrome, Edge, Safari). Para navegadores sem ele, ligue a transcrição pelo servidor com `<meta name="fbc-stt" content="api">` e `STT_PROVIDER`. `<meta name="fbc-stt" content="off">` desliga o microfone.
+
+## Segurança e custos (sugestões)
+
+- A função aceita só `interview`, `briefing` e `advisor`, monta o prompt no servidor, limita o corpo a 40 KB, filtra os campos de entrada e saneia a saída.
+- Com `FBC_ACCESS_CODE`, as funções `agent`, `tts` e `stt` recusam (401) quem não mandar o código, antes de chamar qualquer API paga.
+- Defina `FBC_ALLOWED_ORIGIN`. Para limitar uso, ative um limite de requisições (por exemplo, Netlify Rate Limiting ou um contador por IP no Netlify Blobs) antes de divulgar o link.
+- Defina um limite de gasto na sua conta da Anthropic.
+
+## Regras do motor que não mudam
+
+- Custo de capital padrão 14% a.a., editável.
+- CAPEX 100% no Mês 0; o lead time atrasa os fluxos positivos.
+- Horizonte de 1 a 10 anos na tela, meses no motor.
+- Veredito: Verde = viável na base e em −30%. Âmbar = quebra entre −10% e −30%. Vermelho = inviável na base ou quebra antes de −10%.
+
+## V4: Sala da Diretoria, cadeiras e regras cruzadas
+
+- **Home enxuta:** Continuar (só com rascunho), Sala da Diretoria e Novo Caso. Meus Casos e Aprender (Guias e Treino / Missões) ficam no menu do avatar.
+- **Sala da Diretoria:** chat no estilo WhatsApp com a mesa fixa (Engenharia, Operações, Financeiro, Diretoria/VP e, se ligado, Diretor de Risco). Cada rodada faz **uma** chamada de IA, que devolve em JSON quem levanta a mão (`chairs`) e de qual cadeira é cada pergunta (`qby`). O VP abre; as outras cadeiras só falam quando acham uma lacuna. Aceita texto longo (até 15 mil caracteres).
+- **Cadeiras:** todas com o mesmo desenho; muda só a plaquinha e um quadrado de status (verde ok, âmbar ressalva, vermelho crítico, cinza aguardando). Quem fala ganha destaque e as outras escurecem.
+- **Novo Caso:** abrir um negócio tem o Consultor de Negócios e, se quiser, O Pessimista. Casos industriais têm Gerente de Projetos e Gerente de Risco, cada um com seu botão.
+- **Regras cruzadas (`src/engine/crossRules.ts`):** contas fixas, sem IA e sem custo, que rodam ao sair de um campo ou avançar: preço x custo, volume x CAPEX x equilíbrio, prazo x horizonte x payback, funil x custo fixo, estoque em trânsito, OPEX, depreciação, receita do ROI e WACC. O alerta aparece num balão acima do rodapé do passo, nunca trava. Ao responder o balão (texto ou microfone), a IA real responde com o contexto daquele passo.
+- **Vozes por cadeira:** cada cadeira tem tom e velocidade próprios na voz do navegador; com voz por API, `FBC_TTS_VOICES` escolhe uma voz para cada uma.
+- **Relatório:** seções Parecer Técnico, Operacional, Financeiro e Riscos, montadas pelas mesmas regras.
+
+## Conta (login opcional)
+
+- O login é opcional e só aparece quando a pessoa pede (menu do avatar).
+- Modo `local` (padrão): a conta fica neste navegador; a senha nunca é guardada, só um hash PBKDF2. **Serve para testar, não é segurança de verdade.**
+- Modo `supabase`: coloque no `<head>` `<meta name="fbc-auth" content="supabase">`, `<meta name="fbc-supabase-url" content="https://SEU-PROJETO.supabase.co">` e `<meta name="fbc-supabase-anon" content="SUA_ANON_KEY">` (a chave anon é pública por desenho; a segurança vem das regras RLS do Supabase). O botão do Google liga quando o provedor Google está ativo no Supabase.
+- A sincronização dos casos na nuvem ainda **não** foi feita: os casos continuam salvos só neste aparelho, e o app diz isso.

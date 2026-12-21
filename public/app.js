@@ -1,0 +1,2503 @@
+/* Fast BC app v2: game-style menu, career-mode setup, simulation with beginner chart, cash flow table, AI advisor, training, Live Mode and executive report. */
+{
+  'use strict';
+  const E = self.FBC, TT = self.FBC_T, KEY = 'fastbc.v2', OLD = 'fastbc.v1';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const app = $('#app'), rep = $('#report');
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (x) => (isFinite(+x) ? +x : 0);
+
+  let S = null, lastEval = null, prev = {}, pulseSrc = null, dl = null, smp = null, advWeb = false, editAct = null, raf = 0;
+  const sim = { m: null, playing: false, speed: 1, t: 0 };
+  const ui = { help: {}, tab: 'chart', months: false, adv: null };
+
+  /* ---------- text and numbers ---------- */
+  function t(k, ...a) {
+    const d = TT[S.lang] || TT.en;
+    let s = d[k] != null ? d[k] : TT.en[k] != null ? TT.en[k] : k;
+    a.forEach((v, i) => (s = s.split('{' + i + '}').join(v)));
+    return s;
+  }
+  const has = (k) => TT.en[k] != null;
+  const loc = () => (S.lang === 'pt' ? 'pt-BR' : 'en-US');
+  const minus = (s) => s.replace(/^-/, '−').replace(/(\s)-/, '$1−');
+  function money(v, c, full) {
+    v = +v || 0;
+    const a = Math.abs(v), cur = (c && c.cur) || 'USD';
+    const o = full || a < 1000
+      ? { style: 'currency', currency: cur, minimumFractionDigits: a < 100 && (full || v % 1) ? 2 : 0, maximumFractionDigits: a < 100 ? 2 : 0 }
+      : { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 };
+    return minus(new Intl.NumberFormat(loc(), o).format(v));
+  }
+  const nf = (v, d) => minus(new Intl.NumberFormat(loc(), { maximumFractionDigits: d == null ? 0 : d }).format(+v || 0));
+  function pct(v, cap) {
+    if (v == null) return '—';
+    if (cap && v >= 1) return '≥100%';
+    return minus(new Intl.NumberFormat(loc(), { style: 'percent', maximumFractionDigits: 1 }).format(v));
+  }
+  const sgn = (v, c) => (v > 0 ? '+' : '') + money(v, c);
+  function sym(cur) {
+    const p = new Intl.NumberFormat(loc(), { style: 'currency', currency: cur || 'USD' }).formatToParts(1).find((x) => x.type === 'currency');
+    return p ? p.value : cur;
+  }
+  function pbF(pb) {
+    if (pb == null) return t('pb.none');
+    const y = Math.floor(pb / 12), m = pb % 12;
+    return y ? t('yrmo', y, m) : t('mo', m);
+  }
+  const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+  function set(o, p, v) { const ks = p.split('.'), l = ks.pop(); ks.reduce((x, k) => x[k], o)[l] = v; }
+  function nice(x) { const p = Math.pow(10, Math.floor(Math.log10(Math.abs(x) || 1))), f = Math.abs(x) / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+
+  /* ---------- icons ---------- */
+  const sv = (d, f) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"${f ? ' fill="currentColor"' : ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+  const ICON = {
+    user: sv('<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'),
+    google: sv('<path d="M20 12.2h-7.6v3.1h4.3a4.9 4.9 0 1 1-1.4-5.2l2.2-2.2A8 8 0 1 0 20 12.2z"/>'),
+    board: sv('<path d="M4 15h16M7 15v5M17 15v5"/><rect x="5" y="4" width="4" height="5" rx="1.5"/><rect x="10" y="3" width="4" height="5" rx="1.5"/><rect x="15" y="4" width="4" height="5" rx="1.5"/><path d="M5 11.5h14"/>'),
+    mic: sv('<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
+    stopsq: sv('<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>', 1),
+    speaker: sv('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    play: sv('<path d="M8 5.5v13l10.5-6.5z"/>', 1),
+    pause: sv('<rect x="6.5" y="5.5" width="4" height="13" rx="1"/><rect x="13.5" y="5.5" width="4" height="13" rx="1"/>', 1),
+    reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
+    lock: sv('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>'),
+    skin: sv('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>'),
+    back: sv('<path d="M14.5 6l-6 6 6 6"/>'),
+    next: sv('<path d="M9.5 6l6 6-6 6"/>'),
+    check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    trash: sv('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>'),
+    send: sv('<path d="M4 12 20 4l-4.5 16-3.5-6.5z"/><path d="M12 13.5 20 4"/>'),
+    search: sv('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
+    plus: sv('<path d="M12 5v14M5 12h14"/>'),
+    x: sv('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+    edit: sv('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+    flag: sv('<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>'),
+    shop: sv('<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3z"/><path d="M10 20v-5h4v5"/>'),
+    people: sv('<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.5 2.8-5.5 5.5-5.5s5 2 5.5 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 13.6c2.5 0 4.2 1.8 4.6 4.4"/>'),
+    tagi: sv('<path d="M3.5 12.5l8-8H20v8.5l-8 8z"/><circle cx="15.5" cy="8.5" r="1.4"/>'),
+    capex: sv('<path d="M4 20h16"/><path d="M6 20V11h4v9M14 20V6h4v14"/><path d="M8 8l4-4 4 4"/>'),
+    wc: sv('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>'),
+    transit: sv('<path d="M3 15.5h18l-2.5 4h-13z"/><path d="M6 15.5V10h5v5.5M11 15.5V8h6v7.5"/>'),
+    subs: sv('<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="8.5" y="3" width="7" height="7" rx="1"/><path d="M12 10v2M6.5 14v-2h11v2"/>'),
+    tax: sv('<path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>'),
+    freight: sv('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
+    fixed: sv('<path d="M4.5 20V9l7.5-5 7.5 5v11"/><path d="M9.5 20v-6h5v6"/>'),
+    margin: sv('<path d="M4 18l5-5 4 3 7-8"/><path d="M15 8h5v5"/>'),
+    sales: sv('<path d="M4 20h16"/><rect x="6" y="12" width="3" height="8"/><rect x="11" y="8" width="3" height="12"/><rect x="16" y="4" width="3" height="16"/>'),
+    core: sv('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 15l3-3 2 2 3-4"/>'),
+    train: sv('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>'),
+    learn: sv('<path d="M4 6.5c3-1.5 5.5-1.5 8 0v13c-2.5-1.5-5-1.5-8 0zM12 6.5c2.5-1.5 5-1.5 8 0v13c-3-1.5-5.5-1.5-8 0z"/>'),
+    folder: sv('<path d="M3.5 7.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5a1.5 1.5 0 0 0-1.5 1.5z"/>'),
+    cont: sv('<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5 3.5-5 3.5z" fill="currentColor"/>'),
+    chart: sv('<path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/>'),
+    table: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M9 5v14"/>'),
+    spark: sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
+    report: sv('<path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h6"/>'),
+    live: sv('<circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/>')
+  };
+  /* figurative art for the mode select screen */
+  const ART = {
+    biz: '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="14" y="40" width="92" height="46" rx="4" fill="var(--card2)" stroke="var(--line)"/><path d="M8 40l10-22h84l10 22z" fill="var(--acc)"/><path d="M18 18h14l-4 22H8zM46 18h14v22H42zM74 18h14l6 22H78z" fill="#fff" opacity=".9"/><rect x="24" y="54" width="28" height="32" rx="2" fill="var(--acc2)"/><rect x="62" y="52" width="34" height="20" rx="3" fill="var(--solid)" stroke="var(--line)"/><path d="M70 66c2-6 6-9 9-9s6 3 9 9z" fill="var(--amb)"/><circle cx="96" cy="12" r="6" fill="var(--amb)"/></svg>',
+    mob: '<svg viewBox="0 0 120 90" aria-hidden="true"><path d="M8 86V46l18-10v10l18-10v10l18-10v50z" fill="var(--card2)" stroke="var(--line)"/><rect x="62" y="20" width="10" height="66" fill="var(--acc2)"/><path d="M20 62h10v10H20zM38 62h10v10H38z" fill="var(--amb)"/><path d="M80 52h30l-4 18H84z" fill="var(--acc)"/><circle cx="88" cy="78" r="5" fill="var(--ink)"/><circle cx="104" cy="78" r="5" fill="var(--ink)"/><path d="M76 46h6" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/></svg>',
+    imp: '<svg viewBox="0 0 120 90" aria-hidden="true"><circle cx="34" cy="34" r="24" fill="var(--card2)" stroke="var(--acc2)" stroke-width="3"/><path d="M10 34h48M34 10c10 10 10 38 0 48M34 10c-10 10-10 38 0 48" stroke="var(--acc2)" stroke-width="2.5" fill="none"/><path d="M52 66h62l-8 16H60z" fill="var(--acc)"/><rect x="64" y="50" width="14" height="16" fill="var(--amb)"/><rect x="80" y="44" width="14" height="22" fill="var(--cy)"/><rect x="96" y="54" width="10" height="12" fill="var(--acc2)"/></svg>',
+    roi: '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="66" width="60" height="18" rx="3" fill="var(--card2)" stroke="var(--line)"/><path d="M24 66V44l22-16 12 8" stroke="var(--acc2)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="24" cy="44" r="6" fill="var(--acc)"/><circle cx="46" cy="28" r="6" fill="var(--acc)"/><path d="M58 36l8 4-6 6" stroke="var(--ink)" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M80 80l10-14 8 6 16-26" stroke="var(--pos)" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M104 44h10v10" stroke="var(--pos)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>',
+    blank: '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="24" y="14" width="62" height="70" rx="6" fill="var(--card2)" stroke="var(--line)" stroke-width="2" stroke-dasharray="6 5"/><path d="M55 34v30M40 49h30" stroke="var(--acc)" stroke-width="6" stroke-linecap="round"/><path d="M98 18l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="var(--amb)"/></svg>'
+  };
+
+  /* ---------- data ---------- */
+  const blocks0 = () => ({ capex: { on: false, I: 0, Nd: 5, items: [] }, transit: { on: false, Da: 0, Dp: 0 }, tax: { on: false, lines: [] }, freight: { on: false, lines: [] },
+    fixed: { on: false, lines: [] }, wc: { on: false, Sa: 0, Sp: 0, Pa: 0, Pp: 0, Rc: 0 }, margin: { on: false, Vx: 0, P: 0, Cu: 0 }, sales: { on: false, P: 0, Vp: 0 },
+    market: { on: false, pop: 0, share: 0, freq: 0 }, subs: { on: false, items: [] } });
+  const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
+  const fixl = (name, a, p) => ({ id: uid(), name, a, p });
+  const item = (name, val) => ({ id: uid(), name, val });
+  function mk(tpl, core, b, extra) {
+    const bb = blocks0();
+    for (const k in b) Object.assign(bb[k], b[k]);
+    return Object.assign({ id: uid(), tpl, name: '', city: '', cur: S && S.lang === 'pt' ? 'BRL' : 'USD', H: 3, r: 14, example: true, sens: 0, done: false,
+      lock: { on: false, kpi: 'green', target: 24, solve: tpl === 'biz' ? 'P' : 'Cp' },
+      core: Object.assign({ Ca: 0, Cp: 0, V: 0, per: 'y', LT: 0, R: 0, P: 0, Cu: 0 }, core), blocks: bb }, extra || {});
+  }
+  const PRESET = {
+    biz: () => mk('biz', { P: 7, Cu: 2.2, LT: 2, R: 6, per: 'm' }, {
+      market: { on: true, pop: 12000, share: 4, freq: 4 },
+      tax: { on: true, lines: [cost(t('pl.simples'), 'pct', 6)] }, freight: { on: true, lines: [cost(t('pl.card'), 'pct', 2.5)] },
+      capex: { on: true, Nd: 5, items: [item(t('pl.fryer'), 4500), item(t('pl.case'), 3500), item(t('pl.freezer'), 3000), item(t('pl.reno'), 9000)] },
+      fixed: { on: true, lines: [fixl(t('pl.rent'), 0, 2500), fixl(t('pl.staff'), 0, 2200), fixl(t('pl.energy'), 0, 600)] },
+      wc: { on: true, Sp: 5, Pp: 0, Rc: 2 } }, { name: t('ex.biz'), city: t('ex.city') }),
+    mob: () => mk('mob', { Ca: 55, Cp: 30, V: 10000, LT: 6 }, { capex: { on: true, items: [item(t('pl.tool'), 350000)] }, fixed: { on: true, lines: [fixl(t('pl.labor'), 0, 4000)] } }),
+    imp: () => mk('imp', { Ca: 76, Cp: 80, V: 12000, LT: 6 }, { capex: { on: true, items: [item(t('pl.tool'), 350000)] }, transit: { on: true, Da: 60, Dp: 0 },
+      tax: { on: true, lines: [cost(t('pl.ii'), 'pct', 15, 'a')] }, freight: { on: true, lines: [cost(t('pl.sea'), 'pct', 10, 'a')] } }),
+    roi: () => mk('roi', { Ca: 8, Cp: 5.5, V: 40000, LT: 3 }, { capex: { on: true, items: [item(t('pl.mach'), 300000)] }, fixed: { on: true, lines: [fixl(t('pl.ops'), 20000, 15000)] },
+      margin: { Vx: 6000, P: 45, Cu: 25 }, sales: { P: 45, Vp: 40000 } }),
+    blank: () => mk('blank', {}, {}, { example: false })
+  };
+  const CH = [
+    { id: 'c1', mk: () => mk('imp', { Ca: 95, Cp: 80, V: 12000, LT: 6 }, { capex: { on: true, I: 350000 }, transit: { on: true, Da: 60, Dp: 0 } }, { cur: 'BRL', example: false, done: true }),
+      lev: { 'core.Cp': [70, 90], 'core.V': [10000, 15000], 'blocks.capex.I': [250000, 400000], 'core.LT': [3, 9] }, tog: [] },
+    { id: 'c2', mk: () => mk('roi', { Ca: 8, Cp: 5.5, V: 40000, LT: 4 }, { capex: { on: true, I: 480000 }, fixed: { on: true, lines: [fixl(t('pl.ops'), 20000, 16000)] },
+      margin: { on: false, Vx: 6000, P: 45, Cu: 25 } }, { cur: 'BRL', example: false, done: true }),
+      lev: { 'core.Cp': [5, 6.5], 'blocks.capex.I': [400000, 520000], 'core.LT': [2, 6], 'blocks.fixed.lines.0.p': [12000, 20000],
+        'blocks.margin.Vx': [0, 8000], 'blocks.margin.P': [35, 50] }, tog: ['blocks.margin.on'] }
+  ];
+  const chDef = (id) => CH.find((x) => x.id === id);
+  function chState(id) {
+    if (!S.ch[id] || !S.ch[id].cur) S.ch[id] = Object.assign({ hints: 0, solved: false }, S.ch[id] || {}, { cur: chDef(id).mk() });
+    return S.ch[id];
+  }
+  const isCh = () => S.view === 'chal';
+  const subsBlk = (c) => (c.blocks.subs && Array.isArray(c.blocks.subs.items) ? c.blocks.subs : (c.blocks.subs = { on: false, items: [] }));
+  function curCase() {
+    if (S.view === 'case' || S.view === 'setup' || S.view === 'agent') { const c = S.cases.find((x) => x.id === S.cid) || null; if (c && c.blocks) subsBlk(c); return c; }
+    if (S.view === 'chal') return chState(S.chid).cur;
+    return null;
+  }
+  const sess = (c) => c && S.live[c.id];
+  const liveOn = (c) => S.view === 'case' && !!sess(c) && sess(c).active;
+  const biz = (c) => E.isBiz(c);
+  const cityOf = (c) => String((c && c.city) || '').replace(/[\s,;.]+$/, '').trim();
+  function caseName(c) {
+    if (c.name) return c.name;
+    if (S.view === 'chal') return t(S.chid + '.t');
+    return t('tpl.' + c.tpl);
+  }
+  function coreLabel(c, k) { const key = 'l.' + c.tpl + '.' + k; return has(key) ? t(key) : t('f.' + k); }
+  function pathLabel(c, p) {
+    if (p === '@capex') return t('sv.I');
+    const k = p.split('.');
+    if (k[0] === 'core') return coreLabel(c, k[1]);
+    if (k[2] === 'on') return t('b.' + k[1]);
+    if (k[1] === 'capex' && k[2] === 'I') return t('f.capex.I');
+    if (k[2] === 'lines') { const l = get(c, k.slice(0, 4).join('.')); return (l && l.name ? l.name : t('b.' + k[1])) + ', ' + t('f.fixed.' + k[4]).toLowerCase(); }
+    return t('b.' + k[1]) + ', ' + t('f.' + k[1] + '.' + k[2]).toLowerCase();
+  }
+  const isMoneyPath = (p) => /core\.(C[apu]|P)$|capex\.I|@capex|fixed\.lines\.\d+\.[ap]$|margin\.(P|Cu)$|sales\.P$/.test(p);
+  function capexSet(c, v) {
+    const b = c.blocks.capex, cur = E.capexOwn(c);
+    b.on = true; v = Math.max(0, v - E.subTool(c));
+    if (b.items && b.items.length && cur > 0) { const k = v / cur; b.items.forEach((x) => (x.val = Math.round(num(x.val) * k))); }
+    else if (b.items && b.items.length) b.items[0].val = v;
+    else b.I = v;
+  }
+  const pget = (c, p) => (p === '@capex' ? E.capex(c) : get(c, p));
+  function pset(c, p, v) { if (p === '@capex') capexSet(c, v); else set(c, p, v); }
+
+  /* ---------- steps ---------- */
+  const STEPS = { swap: ['proj', 'core', 'tax', 'capex', 'fixed', 'wc', 'rev'], biz: ['bproj', 'market', 'bprod', 'btax', 'capex', 'fixed', 'wc'] };
+  const STEP_ICON = { proj: 'flag', bproj: 'shop', core: 'core', market: 'people', bprod: 'tagi', tax: 'tax', btax: 'tax', capex: 'capex', fixed: 'fixed', wc: 'wc', rev: 'margin' };
+  const stepsOf = (c) => STEPS[biz(c) ? 'biz' : 'swap'];
+  const ADV = {
+    market: ['market.pop', 'market.share', 'market.freq'], bprod: ['core.P', 'core.Cu'], btax: ['tax.add', 'freight.add'],
+    core: ['core.Ca', 'core.Cp'], tax: ['tax.add', 'freight.add'], capex: ['capex.add'], fixed: ['fixed.add'], wc: ['wc.Sp', 'wc.Pp', 'wc.Rc', 'transit.Da']
+  };
+
+  /* ---------- persistence ---------- */
+  let saveT = 0;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be off */ } }, 200);
+  }
+  function load() {
+    try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 2) return x; } catch (e) { /* ignore */ }
+    try { const o = JSON.parse(localStorage.getItem(OLD)); if (o && o.v === 1) return migrate(o); } catch (e) { /* ignore */ }
+    return null;
+  }
+  function migrate(o) {
+    const n = fresh();
+    S = n;
+    n.lang = o.lang || n.lang; n.skin = o.skin === 'studio' ? 'day' : 'night';
+    n.cases = (o.cases || []).map((c) => {
+      const b = c.blocks || {}, nb = blocks0();
+      if (b.capex) Object.assign(nb.capex, { on: b.capex.on, I: b.capex.I, Nd: b.capex.Nd || 5 });
+      if (b.transit) Object.assign(nb.transit, b.transit);
+      for (const k of ['tax', 'freight']) if (b[k]) nb[k] = { on: b[k].on, lines: b[k].pct ? [cost(t('b.' + k), 'pct', b[k].pct, b[k].side)] : [] };
+      if (b.fixed) nb.fixed = { on: b.fixed.on, lines: b.fixed.CFa || b.fixed.CFp ? [fixl(t('b.fixed'), b.fixed.CFa, b.fixed.CFp)] : [] };
+      if (b.margin) Object.assign(nb.margin, { on: b.margin.on, Vx: b.margin.Vx, P: b.margin.MCu, Cu: 0 });
+      if (b.sales) Object.assign(nb.sales, b.sales);
+      return Object.assign(c, { city: '', done: true, blocks: nb, core: Object.assign({ R: 0, P: 0, Cu: 0 }, c.core) });
+    });
+    n.live = o.live || {};
+    for (const id in o.ch || {}) n.ch[id] = { hints: 0, solved: !!o.ch[id].solved };
+    return n;
+  }
+
+  /* ---------- evaluation ---------- */
+  function evalNow(c) {
+    const drop = (+c.sens || 0) / 100, s = liveOn(c) ? sess(c) : null;
+    const ce = E.evalCase(c, drop);
+    if (s) {
+      const now = Date.now(), cur = E.liveMonth(s, now);
+      if (cur >= s.N && !s.paused) E.pause(s, now);
+      E.realize(c, s, cur);
+      s.currentMonth = cur;
+      const e = E.liveEval(c, s, cur, drop);
+      return blank(Object.assign({}, ce, e, { cur, s, beV: E.annV(c) * (1 - e.be) }));
+    }
+    return blank(ce);
+  }
+  function blank(e) { if (e.base.f.every((x) => Math.abs(x) < 1e-9)) e.v = 'none'; return e; }
+  function vSub(e) {
+    if (e.v === 'none') return t('vs.none');
+    if (e.v === 'green') return t('vs.green');
+    if (e.v === 'amber') return t('vs.amber', pct(e.be, 1));
+    return e.base.npv < 0 ? t('vs.red0') : t('vs.red', pct(e.be, 1));
+  }
+
+  /* ---------- chart: two panels, built for beginners ---------- */
+  function chartSVG(o) {
+    const { w, h, N } = o, L = 58, Rm = 14, T = 26, gap = 34, B = 24;
+    const iw = w - L - Rm, avail = h - T - B - gap, ht = Math.round(avail * 0.64), hb = avail - ht, tb = T + ht + gap;
+    const X = (m) => L + (m / N) * iw, id = o.id, up = o.upto == null ? N : o.upto;
+    let mn = 0, mx = 0;
+    const scan = (a) => a && a.forEach((x) => { if (x < mn) mn = x; if (x > mx) mx = x; });
+    scan(o.cum); scan(o.plan);
+    if (o.I > 0) mn = Math.min(mn, -o.I);
+    if (mx - mn < 1) { mx = 1; mn = -1; }
+    const pd = (mx - mn) * 0.1; mx += pd * 1.4; mn -= pd * (o.I > 0 ? 1.9 : 0.5);
+    const Y = (v) => T + ((mx - v) / (mx - mn)) * ht, y0 = Y(0);
+    let bm = 0, bx = 0;
+    for (let m = 1; m <= N; m++) { const x = o.f[m]; if (x < bm) bm = x; if (x > bx) bx = x; }
+    if (bx - bm < 1) { bx = 1; bm = 0; }
+    const bp = (bx - bm) * 0.14; bx += bp; if (bm < 0) bm -= bp;
+    const Yb = (v) => tb + ((bx - v) / (bx - bm)) * hb, yb0 = Yb(0);
+    let g = `<text x="${L}" y="${T - 10}" class="axt">${esc(o.lab.top)}</text><text x="${L}" y="${tb - 10}" class="axt">${esc(o.lab.bot)}</text>`;
+    const st = nice((mx - mn) / 4);
+    for (let v = Math.ceil(mn / st) * st; v <= mx; v += st) {
+      const y = Y(v).toFixed(1);
+      g += `<line x1="${L}" x2="${w - Rm}" y1="${y}" y2="${y}" class="grid"/><text x="${L - 6}" y="${+y + 4}" class="ax" text-anchor="end">${esc(o.fmt(Math.abs(v) < st / 1e6 ? 0 : v))}</text>`;
+    }
+    g += `<text x="${L - 6}" y="${(Yb(bx - bp) + 4).toFixed(1)}" class="ax" text-anchor="end">${esc(o.fmt(bx - bp))}</text>`;
+    if (bm < 0) g += `<text x="${L - 6}" y="${(Yb(bm + bp) + 4).toFixed(1)}" class="ax" text-anchor="end">${esc(o.fmt(bm + bp))}</text>`;
+    const xs = N <= 24 ? 6 : N <= 60 ? 12 : 24;
+    for (let m = 0; m <= N; m += xs) g += `<text x="${X(m).toFixed(1)}" y="${h - 6}" class="ax" text-anchor="middle">${m}</text>`;
+    g += `<text x="${w - Rm}" y="${h - 6}" class="axt" text-anchor="end">${esc(o.lab.mo)}</text>`;
+    let bands = '';
+    if (o.LT > 0) {
+      const x1 = X(0), x2 = X(Math.min(o.LT, N)), wd = (x2 - x1).toFixed(1);
+      bands += `<rect x="${x1}" y="${T}" width="${wd}" height="${ht}" fill="url(#ht-${id})"/><rect x="${x1}" y="${tb}" width="${wd}" height="${hb}" fill="url(#ht-${id})"/>`;
+      if (x2 - x1 > 64) bands += `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${T + 14}" class="bl" text-anchor="middle">${esc(o.lab.lt)}</text>`;
+    }
+    if (o.R > 0 && o.LT < N) {
+      const x1 = X(o.LT), x2 = X(Math.min(N, o.LT + o.R)), wd = (x2 - x1).toFixed(1);
+      bands += `<rect x="${x1}" y="${T}" width="${wd}" height="${ht}" class="rampb"/><rect x="${x1}" y="${tb}" width="${wd}" height="${hb}" class="rampb"/>`;
+      if (x2 - x1 > 64) bands += `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${T + 14}" class="bl" text-anchor="middle">${esc(o.lab.ramp)}</text>`;
+    }
+    const zero = `<line x1="${L}" x2="${w - Rm}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="zero"/><line x1="${L}" x2="${w - Rm}" y1="${yb0.toFixed(1)}" y2="${yb0.toFixed(1)}" class="zero"/>`;
+    const poly = (arr, a, b) => { const p = []; for (let m = a; m <= b; m++) p.push(X(m).toFixed(1) + ',' + Y(arr[m]).toFixed(1)); return p; };
+    let ss = '';
+    if (o.plan) ss += `<polyline points="${poly(o.plan, 0, N).join(' ')}" class="plan"/>`;
+    if (o.ghost && up < N) ss += `<polyline points="${poly(o.cum, up, N).join(' ')}" class="ghost"/>`;
+    if (o.fc && up < N) ss += `<polyline points="${poly(o.cum, up, N).join(' ')}" class="fc"/>`;
+    const pts = poly(o.cum, 0, up);
+    if (pts.length > 1) {
+      const pg = `${X(0).toFixed(1)},${y0.toFixed(1)} ${pts.join(' ')} ${X(up).toFixed(1)},${y0.toFixed(1)}`;
+      ss += `<polygon points="${pg}" class="fpos" clip-path="url(#cp-${id})"/><polygon points="${pg}" class="fneg" clip-path="url(#cn-${id})"/><polyline points="${pts.join(' ')}" class="line"/>`;
+    }
+    let cap = '';
+    if (o.I > 0) {
+      const yI = Y(-o.I);
+      // The label goes under the lowest point of the curve, so it never sits on the line; if there is no room, just above zero.
+      let low = yI;
+      for (let m = 0; m <= up && m < o.cum.length; m++) low = Math.max(low, Y(o.cum[m]));
+      const ly = low + 17 <= T + ht - 4 ? low + 17 : y0 - 7;
+      cap = `<line x1="${L}" x2="${L}" y1="${y0.toFixed(1)}" y2="${yI.toFixed(1)}" class="capex"/><text x="${L + 9}" y="${ly.toFixed(1)}" class="capt">${esc(o.lab.inv)}</text>`;
+    }
+    let pbm = '';
+    if (o.pb != null && o.pb <= up) {
+      const x = X(o.pb), txt = o.lab.pb, tw = txt.length * 6.4 + 16, end = x + tw > w - Rm, rx = end ? x - tw - 4 : x + 4;
+      pbm = `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${T + ht}" class="pbl"/><circle cx="${x.toFixed(1)}" cy="${y0.toFixed(1)}" r="4.5" class="pbf"/>` +
+        `<rect x="${rx.toFixed(1)}" y="${T + 22}" width="${tw.toFixed(1)}" height="21" rx="5" class="pbf"/><text x="${(rx + 8).toFixed(1)}" y="${T + 36.5}" class="pbt">${esc(txt)}</text>`;
+    }
+    let end = '';
+    if (up === N && o.lab.end) {
+      const v = o.cum[N], y = Y(v);
+      end = `<text x="${w - Rm}" y="${(v >= 0 ? y - 10 : y + 18).toFixed(1)}" class="endt ${v >= 0 ? 'p' : 'm'}" text-anchor="end">${esc(o.lab.end)}</text>`;
+    }
+    let bars = '';
+    const bw = Math.max(1.4, (iw / N) * 0.66);
+    for (let m = 1; m <= N; m++) {
+      const v = o.f[m];
+      if (Math.abs(v) < 1e-9) continue;
+      const y = Yb(v), top = Math.min(y, yb0), hh = Math.max(1, Math.abs(y - yb0));
+      bars += `<rect x="${(X(m) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" class="${v >= 0 ? 'bp' : 'bn'}${m > up ? ' bf' : ''}"/>`;
+    }
+    const ma = [];
+    for (let m = 1; m <= N; m++) { const a = Math.max(1, m - 2); let s = 0; for (let k = a; k <= m; k++) s += o.f[k]; ma.push(X(m).toFixed(1) + ',' + Yb(s / (m - a + 1)).toFixed(1)); }
+    const mline = ma.length > 1 ? `<polyline points="${ma.join(' ')}" class="ma"/>` : '';
+    const evs = (o.evs || []).filter((e) => e.m <= N).map((e) => `<circle cx="${X(e.m).toFixed(1)}" cy="${(tb + hb - 5).toFixed(1)}" r="4" class="evd"/>`).join('');
+    let cur = '';
+    if (o.cur != null) {
+      const x = X(o.cur).toFixed(1);
+      cur = `<line x1="${x}" x2="${x}" y1="${T}" y2="${tb + hb}" class="cur"/><circle cx="${x}" cy="${Y(o.cum[o.cur]).toFixed(1)}" r="6" class="dot"/>`;
+    }
+    const defs = `<defs><pattern id="ht-${id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.6" height="7" class="hatch"/></pattern>` +
+      `<clipPath id="cp-${id}"><rect x="0" y="0" width="${w}" height="${y0.toFixed(1)}"/></clipPath><clipPath id="cn-${id}"><rect x="0" y="${y0.toFixed(1)}" width="${w}" height="${(T + ht - y0).toFixed(1)}"/></clipPath></defs>`;
+    return { svg: `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(o.aria || '')}">${defs}${g}${bands}${zero}${bars}${mline}${ss}${cap}${pbm}${end}${evs}${cur}<line id="hov-${id}" class="hov" x1="0" x2="0" y1="${T}" y2="${tb + hb}" visibility="hidden"/></svg>`,
+      lay: { L, iw, N, w, X } };
+  }
+  function simMonth(e) { return sim.m == null ? e.N : Math.min(e.N, Math.floor(sim.m)); }
+  function chartLabels(c, e, up) {
+    const lab = { top: t('ch.top'), bot: t('ch.bot'), mo: t('ch.mo'), lt: t('ch.lt'), ramp: t('ch.ramp'), inv: t('ch.inv', money(-e.I, c)), pb: t('ch.pb', e.at.pb), end: '' };
+    if (up === e.N) lab.end = t('ch.end', sgn(e.at.cum[e.N], c));
+    return lab;
+  }
+  function drawChart() {
+    const box = $('#chart'), c = curCase(), e = lastEval;
+    if (!box || !c || !e) return;
+    const w = Math.max(300, box.clientWidth || 340), h = Math.round(Math.min(420, Math.max(300, w * 0.72)));
+    let o;
+    if (e.s) {
+      o = { cum: e.at.cum, f: e.at.f, upto: e.cur, plan: e.s.plan, fc: 1, cur: e.cur, evs: e.s.evs };
+    } else {
+      const m = simMonth(e);
+      o = { cum: e.at.cum, f: e.at.f, upto: m, ghost: 1, cur: sim.m == null ? null : m };
+    }
+    const r = chartSVG(Object.assign(o, { w, h, N: e.N, LT: e.LT, R: e.R, pb: e.at.pb, I: e.I, id: 'm', fmt: (v) => money(v, c), lab: chartLabels(c, e, o.upto), aria: t('chart.t') }));
+    box.innerHTML = r.svg + '<div class="tip" id="tip" hidden></div>';
+    box._lay = r.lay;
+    if (!box._wired) {
+      box._wired = 1;
+      box.addEventListener('pointermove', (ev) => { box._hm = monthAt(box, ev); showTip(box); });
+      box.addEventListener('pointerdown', (ev) => { box._hm = monthAt(box, ev); showTip(box); });
+      box.addEventListener('pointerleave', () => { box._hm = null; showTip(box); });
+    }
+    showTip(box);
+  }
+  function monthAt(box, ev) {
+    const svg = $('svg', box), lay = box._lay;
+    if (!svg || !lay) return null;
+    const rc = svg.getBoundingClientRect(), x = ((ev.clientX - rc.left) / rc.width) * lay.w;
+    return Math.max(0, Math.min(lay.N, Math.round(((x - lay.L) / lay.iw) * lay.N)));
+  }
+  function showTip(box) {
+    const tip = $('#tip', box), hl = $('#hov-m', box), e = lastEval, c = curCase(), lay = box._lay;
+    if (!tip || !e || !c) return;
+    const m = box._hm;
+    if (m == null) { tip.hidden = true; if (hl) hl.setAttribute('visibility', 'hidden'); return; }
+    const x = lay.X(m);
+    if (hl) { hl.setAttribute('x1', x); hl.setAttribute('x2', x); hl.setAttribute('visibility', 'visible'); }
+    tip.innerHTML = `<b>${esc(t('mo.m', m))}</b><br>${esc(t('tip.f'))}: <span class="n">${esc(sgn(e.at.f[m], c))}</span><br>${esc(t('tip.c'))}: <span class="n">${esc(money(e.at.cum[m], c))}</span>`;
+    tip.hidden = false;
+    const bw = box.clientWidth, px = (x / lay.w) * bw, tw = tip.offsetWidth || 150;
+    tip.style.left = Math.max(0, Math.min(bw - tw, px - tw / 2)) + 'px';
+  }
+  const ro = new ResizeObserver(() => drawChart());
+
+  /* ---------- small builders ---------- */
+  const hid = (k) => 'hp-' + k.replace(/[^a-z0-9]/gi, '-');
+  const infoBtn = (k) => `<button class="info" data-a="help" data-v="${k}" aria-expanded="${!!ui.help[k]}" aria-controls="${hid(k)}" aria-label="${esc(t('info'))}"><span>i</span></button>`;
+  const helpP = (k) => `<p class="help" id="${hid(k)}"${ui.help[k] ? '' : ' hidden'}>${esc(t(k))}</p>`;
+  const tg = (path, on, label) => `<button class="tg" data-a="toggle" data-v="${path}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}"></button>`;
+  const fid = (p) => 'f-' + p.replace(/\./g, '-');
+  function suf(u) { return { $: '', $pc: t('u.pc'), $mo: t('u.mo'), yr: t('u.yr'), d: t('u.d'), '%': '%', mos: t('u.mos'), ppl: t('u.ppl'), xmo: t('u.xmo'), pcs: '' }[u] || ''; }
+  function fld(c, path, u, label, hk, o) {
+    o = o || {};
+    const v = get(c, path), id = fid(path), dis = o.dis ? ' disabled' : '';
+    let inner;
+    if (u === 'txt') inner = `<input id="${id}" type="text" data-k="${path}" value="${esc(v)}" placeholder="${esc(o.ph || '')}"${dis}>`;
+    else {
+      const pre = u[0] === '$' ? sym(c.cur) : '', s = suf(u);
+      const per = u === 'pcs' ? `<select id="f-core-per" data-k="core.per" aria-label="${esc(t('per'))}"${dis}>` +
+        ['y', 'm', 'w'].map((x) => `<option value="${x}"${c.core.per === x ? ' selected' : ''}>${t('per.' + x)}</option>`).join('') + '</select>' : '';
+      const sf = u === 'mos' ? (+v === 1 ? t('u.mo1') : t('u.mos')) : s;
+      inner = `${pre ? `<i>${esc(pre)}</i>` : ''}<input id="${id}" data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}"${dis}>${sf ? `<i${u === 'mos' ? ' data-mos' : ''}>${esc(sf)}</i>` : ''}${per}`;
+    }
+    return `<div class="fld${o.wide ? ' wide' : ''}${o.dis ? ' ro' : ''}"><div class="lb"><label for="${id}">${esc(label)}</label>${hk ? infoBtn(hk) : ''}</div><div class="in">${inner}</div>${hk ? helpP(hk) : ''}${o.note ? `<small>${o.note}</small>` : ''}</div>`;
+  }
+  function fsel(c, path, opts, label, hk, o) {
+    o = o || {};
+    const v = String(get(c, path)), id = fid(path);
+    return `<div class="fld"><div class="lb"><label for="${id}">${esc(label)}</label>${hk ? infoBtn(hk) : ''}</div><select class="sel" id="${id}" data-k="${path}" data-s="1"${o.dis ? ' disabled' : ''}>` +
+      opts.map(([val, lab]) => `<option value="${esc(val)}"${String(val) === v ? ' selected' : ''}>${esc(lab)}</option>`).join('') + `</select>${hk ? helpP(hk) : ''}</div>`;
+  }
+  function calc(id, label, value) { return `<div class="calc"><span>${esc(label)}</span><b class="n" id="${id}">${esc(value)}</b></div>`; }
+
+  /* lines editor: costs (tax, freight), fixed costs and equipment items */
+  const PRE = {
+    tax: { swap: [['ii', 'pct', 14, 'a'], ['icms', 'pct', 18, 'both'], ['ipi', 'pct', 5, 'a'], ['pis', 'pct', 9.25, 'both']], biz: [['simples', 'pct', 6], ['icms', 'pct', 18], ['iss', 'pct', 5]] },
+    freight: { swap: [['sea', 'pct', 8, 'a'], ['air', 'pct', 20, 'a'], ['road', 'unit', 1.5, 'p'], ['ins', 'pct', 1, 'a']], biz: [['card', 'pct', 2.5], ['app', 'pct', 27], ['pack', 'unit', 0.5], ['deliv', 'unit', 3]] },
+    fixed: { swap: [['labor'], ['maint'], ['energy'], ['rent']], biz: [['rent'], ['staff'], ['energy'], ['acct'], ['mkt']] },
+    capex: { swap: [['tool'], ['mach'], ['inst'], ['test'], ['brk'], ['scrap']], biz: [['fryer'], ['case'], ['freezer'], ['reno']] },
+    subs: { swap: [], biz: [] }
+  };
+  const arrOf = (c, k) => (k === 'capex' ? c.blocks.capex.items : k === 'subs' ? subsBlk(c).items : c.blocks[k].lines);
+  const arrPath = (k) => (k === 'capex' || k === 'subs' ? 'blocks.' + k + '.items' : 'blocks.' + k + '.lines');
+  function numIn(c, path, v, u, label) {
+    const pre = u[0] === '$' ? sym(c.cur) : '', s = suf(u);
+    return `<div class="in">${pre ? `<i>${esc(pre)}</i>` : ''}<input data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}" aria-label="${esc(label)}">${s ? `<i>${esc(s)}</i>` : ''}</div>`;
+  }
+  function linesHTML(c, k) {
+    const arr = arrOf(c, k), p0 = arrPath(k), B = biz(c);
+    const rows = arr.map((l, i) => {
+      const p = p0 + '.' + i, nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div>`;
+      let r = '';
+      if (k === 'tax' || k === 'freight') {
+        r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['pct', 'unit'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('kind.' + x + (B ? '.b' : '')))}</option>`).join('')}</select>` +
+          numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : '%', t('ln.val')) +
+          (B ? '' : `<select class="sel" data-k="${p}.side" data-s="1" aria-label="${esc(t('ln.side'))}">${['a', 'p', 'both'].map((x) => `<option value="${x}"${l.side === x ? ' selected' : ''}>${esc(coreSide(c, x))}</option>`).join('')}</select>`);
+      } else if (k === 'fixed') {
+        r = (B ? '' : `<label class="fld"><span class="sm mut">${esc(t('ln.amo'))}</span>${numIn(c, p + '.a', l.a, '$', t('ln.amo'))}</label>`) +
+          `<label class="fld"><span class="sm mut">${esc(B ? t('ln.mo') : t('ln.pmo'))}</span>${numIn(c, p + '.p', l.p, '$', B ? t('ln.mo') : t('ln.pmo'))}</label>`;
+      } else r = numIn(c, p + '.val', l.val, '$', t('ln.val'));
+      return `<div class="ln"><div class="lr">${nm}${r}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
+    }).join('');
+    const pre = PRE[k][B ? 'biz' : 'swap'].map(([key]) => `<button class="chip" data-a="ladd" data-v="${k}:${key}">${ICON.plus}<span>${esc(t('pl.' + key))}</span></button>`).join('');
+    return `<div class="lines">${rows || `<p class="mut sm">${esc(t('ln.none'))}</p>`}</div><div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}:">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
+  }
+  /* Subcomponents of the part: name, quantity per part, unit cost, one-off tooling, and where taxes and logistics go. */
+  function subsHTML(c) {
+    const arr = subsBlk(c).items, B = biz(c);
+    const lab = (txt, inner) => `<label class="fld"><span class="sm mut">${esc(txt)}</span>${inner}</label>`;
+    const rows = arr.map((x, i) => {
+      const p = 'blocks.subs.items.' + i, own = x.mode === 'sub';
+      const nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(x.name)}" placeholder="${esc(t('sb.name'))}" aria-label="${esc(t('sb.name'))}"></div>`;
+      const mode = `<label class="fld wide"><span class="sm mut">${esc(t('sb.mode'))}</span><select class="sel" data-k="${p}.mode" data-s="1" aria-label="${esc(t('sb.mode'))}">` +
+        ['pai', 'sub'].map((m) => `<option value="${m}"${(x.mode || 'pai') === m ? ' selected' : ''}>${esc(t('sb.mode.' + m))}</option>`).join('') + '</select></label>';
+      const ownF = own ? lab(t('sb.tax'), numIn(c, p + '.tax', x.tax, '%', t('sb.tax'))) + lab(t('sb.log'), numIn(c, p + '.log', x.log, '$', t('sb.log'))) : '';
+      return `<div class="ln sbl"><div class="sbw"><div class="lr">${nm}</div><div class="sbg">${lab(t('sb.q'), numIn(c, p + '.q', x.q, 'pcs', t('sb.q')))}${lab(t('sb.val'), numIn(c, p + '.val', x.val, '$', t('sb.val')))}` +
+        `${lab(t('sb.tool'), numIn(c, p + '.tool', x.tool, '$', t('sb.tool')))}${mode}${ownF}</div></div><button class="x" data-a="ldel" data-v="subs:${i}" aria-label="${esc(t('ln.del', x.name || ''))}">${ICON.x}</button></div>`;
+    }).join('');
+    return `${arr.length ? `<p class="sm mut sbh">${esc(t('sb.toolh'))}</p>` : ''}<div class="lines">${rows || `<p class="mut sm">${esc(t('sb.none'))}</p>`}</div><div class="adds"><button class="chip mk" data-a="ladd" data-v="subs:">${ICON.plus}<span>${esc(t('sb.add'))}</span></button></div>` +
+      calc('calc-subc', t(B ? 'calc.subc.b' : 'calc.subc'), '') + calc('calc-subt', t('calc.subt'), '');
+  }
+  function coreSide(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
+  function sub(c, k, title, q, body, hk) {
+    const on = c.blocks[k].on, dis = isCh();
+    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
+      <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div>${body}</section>`;
+  }
+
+  /* ---------- step bodies ---------- */
+  function stepBody(c, id) {
+    const B = biz(c), H = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, x + ' ' + t('years')]);
+    const curs = ['USD', 'EUR', 'BRL'].map((x) => [x, x]);
+    switch (id) {
+      case 'proj': case 'bproj':
+        return `<div class="g2">${fld(c, 'name', 'txt', B ? t('f.bname') : t('f.name'), B ? 'h.bname' : 'h.name', { wide: 1, ph: caseName(c) })}
+          ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
+          ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
+      case 'core':
+        return `<div class="g2">${fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca')}${fld(c, 'core.Cp', '$pc', coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp')}
+          ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT')}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>
+          ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
+      case 'market': {
+        const m = c.blocks.market;
+        return sub(c, 'market', t('b.market'), t('q.market'),
+          `<div class="g2">${fld(c, 'blocks.market.pop', 'ppl', t('f.market.pop'), 'h.market.pop')}${fld(c, 'blocks.market.share', '%', t('f.market.share'), 'h.market.share')}
+           ${fld(c, 'blocks.market.freq', 'xmo', t('f.market.freq'), 'h.market.freq')}</div>${calc('calc-mkt', t('calc.mkt'), '')}`, 'h.market') +
+          (m.on ? '' : `<div class="g2" style="margin-top:14px">${fld(c, 'core.V', 'pcs', t('f.bV'), 'h.bV')}</div>`);
+      }
+      case 'bprod':
+        return `<div class="g2">${fld(c, 'core.P', '$pc', t('f.P'), 'h.P')}${fld(c, 'core.Cu', '$pc', t('f.Cu'), 'h.Cu')}
+          ${fld(c, 'core.LT', 'mos', t('f.bLT'), 'h.bLT')}${fld(c, 'core.R', 'mos', t('f.bR'), 'h.bR')}</div>${sub(c, 'subs', t('b.subs'), t('q.bsubs'), subsHTML(c), 'h.bsubs')}${calc('calc-mc', t('calc.mc'), '')}`;
+      case 'tax': case 'btax':
+        if (B) return sub(c, 'tax', t('b.btax'), t('q.btax'), linesHTML(c, 'tax'), 'h.btax') + sub(c, 'freight', t('b.bfreight'), t('q.bfreight'), linesHTML(c, 'freight'), 'h.bfreight');
+        return sub(c, 'freight', t('b.freight'), t('q.freight'), linesHTML(c, 'freight'), 'h.freight') +
+          sub(c, 'tax', t('b.tax'), t('q.tax'), (ui.taxHint === c.id ? `<p class="sm taxh">${esc(t('tax.auto'))}</p>` : '') + linesHTML(c, 'tax'), 'h.tax') +
+          calc('calc-land', t('calc.land'), '');
+      case 'capex':
+        return sub(c, 'capex', t(B ? 'b.bcapex' : 'b.capex'), t(B ? 'q.bcapex' : 'q.capex'),
+          (c.blocks.capex.items.length || !c.blocks.capex.I ? linesHTML(c, 'capex') : `<div class="g2">${fld(c, 'blocks.capex.I', '$', t('f.capex.I'), 'h.capex.I')}</div>`) +
+          `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.capex.Nd', 'yr', t('f.capex.Nd'), 'h.capex.Nd')}</div>${calc('calc-cap', t('calc.cap'), '')}${calc('calc-dep', t('calc.dep'), '')}`, 'h.capex') +
+          (E.subTool(c) > 0 ? calc('calc-subt2', t('calc.subt2'), money(E.subTool(c), c, true)) : '');
+      case 'fixed':
+        return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed') + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), ''), B ? 'h.bfixed' : 'h.fixed');
+      case 'wc':
+        return (B ? '' : sub(c, 'transit', t('b.transit'), t('q.transit'), `<div class="g2">${fld(c, 'blocks.transit.Da', 'd', t('f.transit.Da'), 'h.transit.Da')}${fld(c, 'blocks.transit.Dp', 'd', t('f.transit.Dp'), 'h.transit.Dp')}</div>`, 'h.transit')) +
+          sub(c, 'wc', t('b.wc'), t(B ? 'q.bwc' : 'q.wc'), `<div class="g2">${B
+            ? fld(c, 'blocks.wc.Sp', 'd', t('f.wc.bSp'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pp', 'd', t('f.wc.bPp'), 'h.wc.Pp') + fld(c, 'blocks.wc.Rc', 'd', t('f.wc.Rc'), 'h.wc.Rc')
+            : fld(c, 'blocks.wc.Sa', 'd', t('f.wc.Sa'), 'h.wc.Sp') + fld(c, 'blocks.wc.Sp', 'd', t('f.wc.Sp'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pa', 'd', t('f.wc.Pa'), 'h.wc.Pp') + fld(c, 'blocks.wc.Pp', 'd', t('f.wc.Pp'), 'h.wc.Pp')}</div>${calc('calc-wc', t('calc.wc'), '')}`, 'h.wc');
+      case 'rev':
+        return sub(c, 'margin', t('b.margin'), t('q.margin'), `<div class="g2">${fld(c, 'blocks.margin.Vx', 'pcs', t('f.margin.Vx'), 'h.margin.Vx').replace(/<select[\s\S]*?<\/select>/, `<i>${esc(t('u.pcsyr'))}</i>`)}${fld(c, 'blocks.margin.P', '$pc', t('f.margin.P'), 'h.margin.P')}${fld(c, 'blocks.margin.Cu', '$pc', t('f.margin.Cu'), 'h.margin.Cu')}</div>`, 'h.margin') +
+          sub(c, 'sales', t('b.sales'), t('q.sales'), `<div class="g2">${fld(c, 'blocks.sales.P', '$pc', t('f.sales.P'), 'h.sales.P')}${fld(c, 'blocks.sales.Vp', 'pcs', t('f.sales.Vp'), 'h.sales.Vp').replace(/<select[\s\S]*?<\/select>/, `<i>${esc(t('u.pcsyr'))}</i>`)}</div>`, 'h.sales');
+    }
+    return '';
+  }
+  function refreshCalcs(c, e) {
+    const B = biz(c), vm = E.annV(c) / 12;
+    const mk1 = document.getElementById('calc-mkt');
+    if (mk1) mk1.innerHTML = `<span class="nw">${esc(nf(vm) + ' ' + t('u.permo'))}</span> · <span class="nw">${esc(nf(vm * 12) + '\u00a0' + t('u.peryr'))}</span>`;
+    if (B) { const u = E.unit(c); txt('calc-mc', `${money(u.net, c, true)} − ${money(u.cost, c, true)} = ${money(u.mc, c, true)}`); }
+    else {
+      txt('calc-land', `${money(E.landed(c, 'a', c.core.Ca), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
+      txt('calc-sav', t('calc.savv', sgn(E.benefit(c), c)));
+    }
+    { const sc = E.subCost(c), own = num(B ? c.core.Cu : c.core.Cp);
+      txt('calc-subc', `${money(own, c, true)} + ${money(sc.total, c, true)} = ${money(own + sc.total, c, true)}`);
+      txt('calc-subt', money(E.subTool(c), c, true)); }
+    txt('calc-cap', money(E.capex(c), c, true));
+    txt('calc-dep', num(c.blocks.capex.Nd) > 0 ? money(E.capex(c) / num(c.blocks.capex.Nd), c) + ' ' + t('u.peryr2') : '—');
+    const fa = E.fixedSum(c, 'a'), fp = E.fixedSum(c, 'p');
+    txt('calc-fix', B ? money(fp, c) + t('u.mo') : `${money(fa, c)} → ${money(fp, c)} (${sgn(fa - fp, c)}${t('u.mo')})`);
+    const w = E.wcNeed(c);
+    txt('calc-wc', w > 0 ? t('calc.wcin', money(w, c)) : w < 0 ? t('calc.wcout', money(-w, c)) : money(0, c));
+  }
+
+  /* ---------- views ---------- */
+  function homeHTML() {
+    // Continue only when there is a case in progress (a draft or a conversation not finished).
+    const open = S.cases.filter((x) => !x.done);
+    const last = open.find((x) => x.id === S.cid) || open[0];
+    const it = (a, v, ic, b, sm, cls) => `<button class="mi${cls ? ' ' + cls : ''}" data-a="${a}"${v ? ` data-v="${v}"` : ''}><span class="mic">${ICON[ic]}</span><span><b>${b}</b><small>${sm}</small></span>${ICON.next}</button>`;
+    return `<section class="title"><span class="kick">${t('home.kick')}</span><h1 class="ttl1">Fast <em>Business</em><br>Case</h1><p class="lead">${t('home.lead')}</p></section>
+      <nav class="menu" aria-label="${esc(t('menu'))}">
+      ${last ? it('open', last.id, 'cont', t('m.cont'), esc(caseName(last)), 'cont') : ''}
+      ${it('board', '', 'board', t('m.board'), t('m.board.d'), 'feat')}
+      ${it('new', '', 'flag', t('m.new'), t('m.new.d'))}
+      </nav><p class="mut sm foot">${t('saved')}</p>`;
+  }
+  function newHTML() {
+    const card = (k, feat) => `<button class="mode${feat ? ' feat' : ''}" data-a="tpl" data-v="${k}"><span class="tag${k === 'biz' ? ' new' : ''}">${t('tag.' + k)}</span><span class="art">${ART[k]}</span><span class="tx"><b>${t('tpl.' + k)}</b><span>${t('tpl.' + k + '.d')}</span></span></button>`;
+    return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div>
+      <section><span class="kick">${t('new.kick')}</span><h1 class="ttl1">${t('new.t')}</h1><p class="lead">${t('new.d')}</p></section>
+      <div class="modes">${card('biz', 1)}${['mob', 'imp', 'roi'].map((k) => card(k)).join('')}</div>
+      <p class="blank-l"><button class="lnk" data-a="tpl" data-v="blank">${t('new.blank')}</button></p>`;
+  }
+  function casesHTML() {
+    const list = S.cases.map((c) => {
+      const e = blank(E.evalCase(c)), live = S.live[c.id] && S.live[c.id].active;
+      return `<button class="ci" data-a="open" data-v="${c.id}"><i class="dot v-${e.v}"></i><span><b>${esc(caseName(c))}</b><small>${t('tpl.' + c.tpl)}${live ? ' · ' + t('live') : ''}${c.done ? '' : ' · ' + t('draft')}</small></span><b class="n">${money(e.base.npv, c)}</b></button>`;
+    }).join('');
+    return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div>
+      <section><span class="kick">${t('cases.kick')}</span><h1 class="ttl1">${t('cases.t')}</h1></section>
+      <div class="syncr"><button class="btn sm" data-a="sync">${ICON.user}<span>${t('sync.btn')}</span></button>${ui.syncNote ? `<p class="mut sm" role="status">${t('sync.soon')}</p>` : ''}</div>
+      ${list ? `<div class="cases">${list}</div>` : `<p class="mut">${t('home.none')}</p><button class="btn pri" data-a="new">${t('m.new')}</button>`}`;
+  }
+  function trainList() {
+    return `<div class="chs">${CH.map((d) => {
+        const e = E.evalCase(d.mk()), st = S.ch[d.id];
+        return `<button class="chc" data-a="chal" data-v="${d.id}"><span class="tag">${t(d.id + '.s')}</span><b>${t(d.id + '.t')}</b>
+          <span class="badge v-${e.v}"><i></i><span>${t('starts', t('v.' + e.v))}</span></span>
+          <em class="${st && st.solved ? 'ok' : ''}">${st && st.solved ? ICON.check + t('solved') : t('unsolved')}</em></button>`;
+      }).join('')}</div>`;
+  }
+  function setupHTML(c) {
+    const steps = stepsOf(c), i = Math.min(S.step || 0, steps.length - 1), id = steps[i], last = i === steps.length - 1;
+    const track = steps.map((s, k) => `<li class="${k < i ? 'done' : ''}${k === i ? ' cur' : ''}"><button data-a="goto" data-v="${k}" aria-current="${k === i ? 'step' : 'false'}" aria-label="${esc(t('step.n', k + 1, steps.length) + ': ' + t('st.' + s + '.t'))}"><span class="nd">${k < i ? ICON.check : k + 1}</span><span class="tl">${esc(t('st.' + s + '.s'))}</span></button></li>`).join('');
+    return `<div class="bar2 wz-h"><button class="back" data-a="${c.done ? 'tocase' : 'home'}">${ICON.back}<span>${c.done ? t('wz.toresult') : t('menu')}</span></button><span class="grow"></span>
+      ${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
+      <ol class="track" style="--n:${steps.length}" aria-label="${esc(t('wz.track'))}">${track}</ol>
+      ${wzMesa(c)}
+      ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
+      <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
+      ${stepBody(c, id)}<div id="advbox"></div></section>
+      <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
+      <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
+      <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>`;
+  }
+  function hudHTML() {
+    const m = (k, idb, ids, hk) => `<div class="hm" id="${idb}w"><span class="hl"><span class="hlt">${t(k)}</span>${infoBtn(hk)}</span><b class="n" id="${idb}"></b><em id="${ids}"></em></div>`;
+    return `<div class="hud" id="hud"><div class="badge" id="h-badge"></div>${m('k.npv', 'h-npv', 'h-npvs', 'h.k.npv')}${m('k.pb', 'h-pb', 'h-pbs', 'h.k.pb')}${m('k.be', 'h-be', 'h-bes', 'h.k.be')}
+      ${helpP('h.k.npv')}${helpP('h.k.pb')}${helpP('h.k.be')}</div>`;
+  }
+  function chartHTML(c, live, N) {
+    const s = sess(c);
+    const controls = live
+      ? `<div class="seg wrap" role="group" aria-label="${t('cad')}">${['manual', '2m', '1h', 'real'].map((k) => `<button data-a="cad" data-v="${k}" aria-pressed="${s.cad === k}">${t('cad.' + k)}</button>`).join('')}</div>
+         <div class="pbar">${s.cad !== 'manual' ? '<button class="pp" id="lpp" data-a="lplay"></button>' : ''}<button class="btn sm" data-a="lreset">${ICON.reset}<span>${t('reset')}</span></button>
+         <label class="sw"><input type="checkbox" id="evtog"${s.ev ? ' checked' : ''}><span>${t('events')}</span></label></div>`
+      : `<div class="pbar"><button class="pp" id="pp" data-a="play"></button><button class="btn sm" data-a="sreset" aria-label="${t('reset')}">${ICON.reset}</button>
+         <div class="seg" role="group" aria-label="${t('speed')}"><button data-a="speed" data-v="1" aria-pressed="${sim.speed === 1}">1x</button><button data-a="speed" data-v="3" aria-pressed="${sim.speed === 3}">3x</button></div></div>`;
+    const lg = [['', t('lg.cum')], ['bars', t('lg.bars')], ['ma', t('lg.ma')], ['lt', t('lg.lt')]];
+    if (live) lg.push(['plan', t('plan')], ['fc', t('fc')]);
+    const chartPane = `<div id="chart" class="cv"></div><div class="legend">${lg.map(([k, l]) => `<span><i class="${k}"></i>${esc(l)}</span>`).join('')}</div>
+      <input type="range" id="scrub" min="0" max="${N}" step="1" value="${N}" aria-label="${t('month')}">
+      <div class="ctr"><div><span>${t('month')}</span><b class="n" id="c-m"></b></div><div><span>${t('cash')}</span><b class="n" id="c-cash"></b></div><div><span>${t(live ? 'npvf' : 'npvp')}</span><b class="n" id="c-npv"></b></div></div>
+      ${controls}<p class="sm mut" id="sumline" style="margin:8px 0 0"></p>`;
+    return `<section class="card chart"><div class="ch-head"><h2>${t('chart.t')}</h2><div class="tabs" role="group" aria-label="${t('view')}">
+      <button data-a="tab" data-v="chart" aria-pressed="${ui.tab === 'chart'}">${ICON.chart}<span>${t('tab.chart')}</span></button><button data-a="tab" data-v="table" aria-pressed="${ui.tab === 'table'}">${ICON.table}<span>${t('tab.table')}</span></button></div></div>
+      <div id="pane-chart"${ui.tab === 'chart' ? '' : ' hidden'}>${chartPane}</div><div id="pane-table"${ui.tab === 'table' ? '' : ' hidden'}><div class="tw" id="cft"></div>
+      <div class="cfx"><label class="sw"><input type="checkbox" id="cfm"${ui.months ? ' checked' : ''}><span>${t('cf.months')}</span></label><span class="sm mut">${t('cf.note')}</span></div></div>
+      <p class="read" id="read"></p></section>`;
+  }
+  function cashTable(c, e) {
+    const d = e.d, N = e.N, per = [];
+    if (ui.months) for (let m = 0; m <= N; m++) per.push([t('mo.s', m), m, m]);
+    else { per.push([t('cf.start'), 0, 0]); for (let y = 1; y * 12 <= N; y++) per.push([t('cf.y', y), (y - 1) * 12 + 1, y * 12]); }
+    const sum = (a, x, y) => { let s = 0; for (let m = x; m <= y; m++) s += a[m] || 0; return s; };
+    const cell = (v) => `<td class="${v < -0.5 ? 'neg' : v > 0.5 ? 'pos' : ''}">${Math.abs(v) < 0.5 ? '—' : esc(money(v, c))}</td>`;
+    const rows = [[t(biz(c) ? 'cf.bop' : 'cf.op'), d.op], [t('cf.inv'), d.inv]];
+    if (d.wc.some((x) => Math.abs(x) > 0.5)) rows.push([t('cf.wc'), d.wc]);
+    let h = `<table class="cf"><thead><tr><th></th>${per.map((p) => `<th>${esc(p[0])}</th>`).join('')}</tr></thead><tbody>`;
+    for (const [l, a] of rows) h += `<tr><td>${esc(l)}</td>${per.map((p) => cell(sum(a, p[1], p[2]))).join('')}</tr>`;
+    h += `<tr class="tot"><td>${esc(t('cf.f'))}</td>${per.map((p) => cell(sum(e.at.f, p[1], p[2]))).join('')}</tr>`;
+    h += `<tr class="acc"><td>${esc(t('cf.cum'))}</td>${per.map((p) => cell(e.at.cum[p[2]])).join('')}</tr></tbody></table>`;
+    return h;
+  }
+  function reading(c, e) {
+    const out = [];
+    if (e.v === 'none') return t('rd.none');
+    if (e.I > 0) out.push(t('rd.inv', `<b>${esc(money(e.I, c))}</b>`));
+    if (e.LT > 0) out.push(t((biz(c) ? 'rd.blt' : 'rd.lt') + (e.LT === 1 ? '1' : ''), e.LT));
+    const mo = `<b>${esc(money(Math.abs(e.monthly), c))}</b>`;
+    if (e.monthly >= 0) out.push(e.R > 0 ? t(biz(c) ? 'rd.bramp' : 'rd.ramp', e.R, mo) : t(biz(c) ? 'rd.bgain' : 'rd.gain', mo));
+    else out.push(t(biz(c) ? 'rd.bloss' : 'rd.loss', mo));
+    if (e.wc && Math.abs(e.wc) > 0.5) out.push(t(e.wc > 0 ? 'rd.wcin' : 'rd.wcout', `<b>${esc(money(Math.abs(e.wc), c))}</b>`));
+    out.push(e.at.pb != null ? t('rd.pb', `<b>${esc(t('mo.m', e.at.pb))}</b>`) : e.I > 0 ? t('rd.nopb') : '');
+    out.push(t('rd.end', c.H, `<b>${esc(sgn(e.at.cum[e.N], c))}</b>`, esc(money(e.at.npv, c))));
+    return out.filter(Boolean).join(' ');
+  }
+  function feedCard() {
+    return `<section class="card"><div class="ch-head"><h2>${t('feed')}</h2><button class="btn sm" data-a="live-exit">${t('live.exit')}</button></div><ol class="feed" id="feed"></ol></section>`;
+  }
+  function qlist(c) {
+    if (isCh()) { const d = chDef(S.chid); return Object.keys(d.lev).map((p) => ({ p, min: d.lev[p][0], max: d.lev[p][1] })); }
+    const r = (p, f) => ({ p, min: 0, max: nice(Math.max(num(pget(c, p)) * 2, f)) }), L = [];
+    if (biz(c)) {
+      L.push(r('core.P', 10), r('core.Cu', 5));
+      L.push(c.blocks.market.on ? { p: 'blocks.market.share', min: 0, max: Math.max(20, Math.ceil(num(c.blocks.market.share) * 3)) } : r('core.V', 1000));
+    } else L.push(r('core.Cp', 10), r('core.V', 1000));
+    if (c.blocks.capex.on) L.push(r('@capex', 10000));
+    L.push({ p: 'core.LT', min: 0, max: Math.max(24, num(c.core.LT)) });
+    return L;
+  }
+  function qStep(q) {
+    if (/core\.(V|LT)$|\.Vx$/.test(q.p)) return 1;
+    if (/share$/.test(q.p)) return 0.5;
+    const span = q.max - q.min;
+    if (span <= 200) return span <= 20 ? 0.05 : 0.5;
+    return nice(span / 200);
+  }
+  function qLabel(c, p) { if (p === 'blocks.market.share') return t('f.market.share'); if (p === 'core.V' && biz(c)) return t('f.bV'); if (p === 'core.LT' && biz(c)) return t('f.bLT'); return pathLabel(c, p); }
+  function qFmt(c, p, v) {
+    if (isMoneyPath(p)) return money(v, c, Math.abs(v) < 1000);
+    if (p === 'core.LT') return v + ' ' + t('u.mos');
+    if (/share$/.test(p)) return nf(v, 1) + '%';
+    if (p === 'core.V') return nf(v) + ' ' + t('per.' + c.core.per);
+    return nf(v, 2);
+  }
+  function quickHTML(c) {
+    const ch = isCh(), def = ch && chDef(S.chid);
+    const rows = qlist(c).map((q) => `<div class="qrow"><div class="lb"><label for="${fid('q.' + q.p)}">${esc(qLabel(c, q.p))}</label></div><b class="n" id="${fid('qv.' + q.p)}"></b>
+      <input type="range" id="${fid('q.' + q.p)}" data-k="${q.p}" min="${q.min}" max="${q.max}" step="${qStep(q)}" value="${esc(pget(c, q.p))}"></div>`).join('');
+    const tgs = ch ? def.tog.map((p) => `<div class="qrow tgl"><div class="lb">${esc(t('b.' + p.split('.')[1]))}</div>${tg(p, get(c, p), t('b.' + p.split('.')[1]))}</div>`).join('') : '';
+    return `<section class="card"><div class="ch-head"><h2>${t(ch ? 'q.levers' : 'q.t')}</h2>${ch ? '' : infoBtn('h.quick')}</div>${ch ? '' : helpP('h.quick')}<div class="qa">${tgs}${rows}</div></section>`;
+  }
+  function stressHTML(c) {
+    return `<section class="card"><div class="ch-head"><h2>${t('stress')}</h2>${infoBtn('h.stress')}</div>${helpP('h.stress')}
+      <div class="sl"><label for="s-drop">${t('drop')}</label><b class="n" id="v-drop"></b></div>
+      <div class="chips">${[0, 10, 20, 30].map((v) => `<button data-a="drop" data-v="${v}" aria-pressed="false">${v ? '−' + v + '%' : '0%'}</button>`).join('')}</div>
+      <input type="range" id="s-drop" min="0" max="50" step="1" value="${+c.sens || 0}" data-k="sens">
+      <div class="sl"><label for="s-r">${t('f.r')}</label><b class="n" id="v-r"></b></div>
+      <input type="range" id="s-r" min="0" max="30" step="0.5" value="${c.r}" data-k="r"${isCh() ? ' disabled' : ''}></section>`;
+  }
+  function tilesHTML(c) {
+    const k = [['k-roi', 'k.roi', 'h.k.roi'], ['k-net', 'k.net', 'h.k.net'], ['k-ann', biz(c) ? 'k.bann' : 'k.ann', 'h.k.ann'], ['k-bev', 'k.bev', 'h.k.bev']];
+    if (c.blocks.capex.on) k.push(['k-dep', 'k.dep', 'h.k.dep']);
+    if (c.blocks.wc.on) k.push(['k-wc', 'k.wc', 'h.k.wc']);
+    if (biz(c) || c.blocks.sales.on) k.push(['k-ros', 'k.ros', 'h.k.ros']);
+    return `<section class="card"><h2>${t('kpis')}</h2><div style="height:8px"></div><div class="tiles">${k.map(([id, l, hk]) => `<div class="kt"><span class="hl">${t(l)}${infoBtn(hk)}</span><b class="n" id="${id}"></b></div>`).join('')}${k.map(([, , hk]) => helpP(hk)).join('')}</div></section>`;
+  }
+  function lockHTML(c) {
+    const L = c.lock, opts = biz(c) ? ['P', 'Cu', 'I', 'V'] : ['Cp', 'I', 'V'];
+    if (!opts.includes(L.solve)) L.solve = opts[0];
+    const body = L.on ? `<div class="g2">
+        ${fsel(c, 'lock.kpi', ['green', 'payback', 'npv', 'roi'].map((k) => [k, t('lock.' + k)]), t('lock.kpi'))}
+        ${L.kpi !== 'green' ? fld(c, 'lock.target', L.kpi === 'npv' ? '$' : L.kpi === 'payback' ? 'mos' : '%', t('lock.target')) : ''}
+        ${fsel(c, 'lock.solve', opts.map((k) => [k, t('sv.' + k)]), t('lock.solve'))}</div><div class="lres" id="lres"></div>` : '';
+    return `<section class="card lock${L.on ? ' on' : ''}"><div class="bh"><span class="bi">${ICON.lock}</span><div class="bt"><h2>${t('lock')}</h2><p class="mut sm">${t('lock.d')}</p></div>${tg('lock.on', L.on, t('lock'))}</div>${body}</section>`;
+  }
+  function subSum(c) { const n = E.subsOf(c).length; return n ? ' · ' + t(n === 1 ? 'n.sub' : 'n.subs', n) : ''; }
+  function summary(c, id) {
+    const b = c.blocks, off = t('off2');
+    const cnt = (k) => (b[k].on ? t(b[k].lines.length === 1 ? 'n.line' : 'n.lines', b[k].lines.length) : off);
+    switch (id) {
+      case 'proj': return `${c.cur} · ${c.H} ${t('years')} · ${t('f.r')} ${c.r}%`;
+      case 'bproj': return [cityOf(c), c.cur, c.H + ' ' + t('years')].filter(Boolean).join(' · ');
+      case 'core': return `${money(c.core.Ca, c, true)} → ${money(c.core.Cp, c, true)} · ${nf(E.annV(c))} ${t('u.pcsyr')} · ${t('f.LT')} ${mos(c.core.LT)}` + subSum(c);
+      case 'market': return b.market.on ? `${nf(b.market.pop)} ${t('u.ppl')} · ${nf(b.market.share, 1)}% · ${nf(b.market.freq, 1)}${t('u.xmo')}` : `${nf(E.annV(c))}\u00a0${t('u.peryr')}`;
+      case 'bprod': return `${t('f.P')} ${money(c.core.P, c, true)} · ${t('f.Cu')} ${money(c.core.Cu, c, true)} · ${t('f.bLT')}: ${mos(c.core.LT)}` + subSum(c);
+      case 'tax': case 'btax': return `${t(biz(c) ? 'b.btax' : 'b.tax')}: ${cnt('tax')} · ${t(biz(c) ? 'b.bfreight' : 'b.freight')}: ${cnt('freight')}`;
+      case 'capex': return b.capex.on || E.subTool(c) ? `${money(E.capex(c), c)} · ${b.capex.Nd} ${t('years')}` : off;
+      case 'fixed': return b.fixed.on ? `${cnt('fixed')} · ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}` : off;
+      case 'wc': return [b.transit.on && !biz(c) ? `${t('b.transit')} ${b.transit.Da}→${b.transit.Dp} ${t('u.d')}` : '', b.wc.on ? t('b.wc') + ' ' + money(E.wcNeed(c), c) : ''].filter(Boolean).join(' · ') || off;
+      case 'rev': return [b.margin.on ? t('b.margin') : '', b.sales.on ? t('b.sales') : ''].filter(Boolean).join(' · ') || off;
+    }
+    return '';
+  }
+  function garageInner(c) {
+    return stepsOf(c).map((s, i) => `<button class="gi" data-a="edit" data-v="${i}"><span class="gn">${ICON[STEP_ICON[s]]}</span><span><b>${esc(t('st.' + s + '.t'))}</b><small>${esc(summary(c, s))}</small></span>${ICON.edit}</button>`).join('');
+  }
+  function missionHTML(def, st, c) {
+    const init = E.evalCase(def.mk());
+    const rows = [['k.npv', money(init.base.npv, c), 'm-npv'], ['k.pb', pbF(init.base.pb), 'm-pb'], ['k.be', pct(init.be, 1), 'm-be']];
+    const hints = [1, 2, 3].slice(0, st.hints).map((i) => `<li>${t(def.id + '.h' + i)}</li>`).join('');
+    return `<section class="mission"><span class="kick">${t('mission')}</span><h1>${t(def.id + '.t')}</h1>
+      <p>${t('m.goal', `<b class="v-${init.v}">${t('v.' + init.v)}</b>`)}</p>
+      <div class="bvn"><span></span><span>${t('before')}</span><span>${t('now')}</span>${rows.map(([l, v, id]) => `<span>${t(l)}</span><b class="n">${v}</b><b class="n" id="${id}"></b>`).join('')}</div>
+      <p class="lockn">${ICON.lock}<span>${t('locked', c.r + '%', E.horizon(c))}</span></p>
+      ${hints ? `<ol class="hints">${hints}</ol>` : ''}
+      <div class="mrow"><button class="btn" data-a="hint"${st.hints >= 3 ? ' disabled' : ''}>${st.hints >= 3 ? t('hint.out') : `${t('hint')} ${st.hints + 1}/3`}</button><button class="btn ghost" data-a="chreset">${ICON.reset}<span>${t('ch.reset')}</span></button></div></section>
+      <section class="win" id="win" hidden><h2>${ICON.check}<span>${t('win')}</span></h2><p>${t('win.d')}</p><ul id="diff"></ul>
+      <div class="mrow"><button class="btn pri" data-a="chclone">${t('ch.clone')}</button><button class="btn" data-a="chlive">${t('ch.live')}</button></div></section>`;
+  }
+  function caseHTML(c) {
+    const ch = isCh(), def = ch && chDef(S.chid), st = ch && chState(S.chid);
+    const live = !ch && liveOn(c), N = E.horizon(c);
+    const bar = ch
+      ? `<button class="btn pri" data-a="report">${ICON.report}<span>${t('gen')}</span></button>`
+      : `<button class="btn pri" data-a="report">${ICON.report}<span>${t('gen')}</span></button><button class="btn" data-a="${live ? 'live-exit' : 'live'}">${ICON.live}<span>${live ? t('live.exit') : t('live.enter')}</span></button><button class="btn" data-a="clone">${t('clone')}</button><button class="btn ghost" data-a="del">${t('del')}</button>`;
+    return `<div class="bar2"><button class="back" data-a="${ch ? 'train' : 'home'}">${ICON.back}<span>${ch ? t('m.train') : t('menu')}</span></button><span class="ttl">${esc(caseName(c))}</span>${live ? `<span class="livepill">${t('live')}</span>` : ''}<span class="grow"></span>
+      ${ch ? '' : `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
+      ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
+      ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}
+      <div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}</div>
+      <div class="c2">${ch ? '' : opinionsHTML(c)}${quickHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
+      <nav class="bbar">${bar}</nav>`;
+  }
+
+  function render(keep) {
+    document.body.dataset.skin = S.skin;
+    document.documentElement.lang = S.lang === 'pt' ? 'pt-BR' : 'en';
+    $('#skinb').innerHTML = ICON.skin + `<span>${t('skin.' + S.skin)}</span>`;
+    paintUser();
+    $('#skinb').setAttribute('aria-label', t('skin'));
+    $('#langb').textContent = S.lang === 'pt' ? 'PT' : 'EN';
+    ro.disconnect();
+    const ae = document.activeElement, focusK = keep && ae && ae.dataset && ae.dataset.k;
+    let h;
+    if (S.view === 'home') h = homeHTML();
+    else if (S.view === 'new') h = newHTML();
+    else if (S.view === 'cases') h = casesHTML();
+    else if (S.view === 'learn' || S.view === 'train') { S.view = 'learn'; h = learnHTML(); }
+    else {
+      const c = curCase();
+      if (!c) { S.view = 'home'; return render(); }
+      h = S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
+    }
+    app.className = 'v-' + S.view;
+    app.innerHTML = h;
+    if (S.view === 'case' || S.view === 'chal' || S.view === 'setup') {
+      if (!keep) { prev = {}; lastEval = null; }
+      update(!!keep);
+      const ch = $('#chart');
+      if (ch) ro.observe(ch);
+      if (S.view === 'setup') { renderAdv(); paintXR(); }
+    }
+    if (S.view === 'agent') sizeComposer();
+    if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
+    save();
+  }
+
+  /* ---------- live update ---------- */
+  function flash(el, cls) {
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.remove('pg', 'pr', 'glow', 'flip', 'snap');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 1000);
+  }
+  const txt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  function update(p) {
+    const c = curCase();
+    if (!c) return;
+    const old = lastEval, e = evalNow(c);
+    lastEval = e;
+    const drop = (+c.sens || 0) / 100;
+    if (S.view === 'setup') {
+      refreshCalcs(c, e);
+      const pv = $('#pv');
+      if (pv) pv.innerHTML = `<span>${t('pv')}</span><span class="pill badge v-${e.v}" style="background:color-mix(in srgb,currentColor 16%,transparent)">${t('v.' + e.v)}</span><span>${t('k.npv')} <b class="n">${esc(money(e.base.npv, c))}</b></span><span>${t('k.pb')} <b class="n">${esc(pbF(e.base.pb))}</b></span>`;
+      return;
+    }
+    const badge = $('#h-badge');
+    if (badge) {
+      badge.className = 'badge v-' + e.v;
+      badge.innerHTML = `<i></i><b>${t('v.' + e.v)}</b><span>${vSub(e)}</span>`;
+      if (old && old.v !== e.v) flash(badge, 'flip');
+    }
+    txt('h-npv', money(e.at.npv, c)); txt('h-npvs', drop ? t('k.at', pct(drop)) : t('k.today'));
+    txt('h-pb', pbF(e.at.pb)); txt('h-pbs', e.at.pb != null ? t('mo.m', e.at.pb) : '');
+    txt('h-be', e.v === 'none' ? '—' : pct(e.be, 1)); txt('h-bes', t('k.bes', nf(e.beV)));
+    txt('k-roi', e.roi == null ? t('noinv') : pct(e.roi)); txt('k-net', money(e.base.net, c)); txt('k-ann', money(e.ann, c));
+    txt('k-bev', nf(e.beV) + '\u00a0' + t('u.peryr')); txt('k-ros', e.ros == null ? '—' : pct(e.ros));
+    txt('k-dep', money(e.dep, c) + ' ' + t('u.peryr2')); txt('k-wc', money(e.wc, c));
+    txt('v-drop', drop ? '−' + Math.round(drop * 100) + '%' : '0%'); txt('v-r', c.r + '%');
+    $$('[data-a="drop"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === Math.round(drop * 100))));
+    qlist(c).forEach((q) => txt(fid('qv.' + q.p), qFmt(c, q.p, num(pget(c, q.p)))));
+    const P = [['h-npv', e.at.npv, 1], ['h-pb', e.at.pb == null ? 9999 : e.at.pb, -1], ['h-be', e.be, 1], ['k-roi', e.roi || 0, 1], ['k-net', e.base.net, 1], ['k-ann', e.ann, 1], ['k-bev', e.beV, -1]];
+    for (const [id, val, dir] of P) {
+      if (p && prev[id] != null && Math.abs(val - prev[id]) > 1e-6) flash(document.getElementById(id), (val - prev[id]) * dir > 0 ? 'pg' : 'pr');
+      prev[id] = val;
+    }
+    if (p && pulseSrc && old) flash(pulseSrc, e.base.npv >= old.base.npv ? 'pg' : 'pr');
+    pulseSrc = null;
+    const rd = $('#read');
+    if (rd) rd.innerHTML = reading(c, e);
+    const cft = $('#cft');
+    if (cft && ui.tab === 'table') cft.innerHTML = cashTable(c, e);
+    const gar = $('#gar');
+    if (gar && !gar.contains(document.activeElement)) gar.innerHTML = garageInner(c);
+    if (c.lock && c.lock.on && $('#lres')) lockResult(c);
+    if (isCh()) missionUpdate(c, e);
+    if (e.s) liveUpdate(c, e);
+    updateSim();
+    if (e.s) save();
+  }
+  function lockResult(c) {
+    const r = E.solve(c, c.lock), lab = t('sv.' + c.lock.solve);
+    let h;
+    if (r.met) h = `<p class="ok">${ICON.check}<span>${t('lock.met')}</span></p>`;
+    else if (r.value == null) h = `<p class="no">${t('lock.no', lab.toLowerCase())}</p>`;
+    else {
+      const op = E.SOLVE[c.lock.solve].dir > 0 ? '≥' : '≤';
+      const val = c.lock.solve === 'V' ? nf(r.value) + '\u00a0' + t('u.peryr') : money(r.value, c, true);
+      h = `<div class="need"><span>${esc(lab)} ${op}</span><b class="n">${esc(val)}</b><button class="btn gold" data-a="apply" data-v="${r.value}">${t('apply')}</button></div>`;
+    }
+    $('#lres').innerHTML = h;
+  }
+  function missionUpdate(c, e) {
+    txt('m-npv', money(e.base.npv, c)); txt('m-pb', pbF(e.base.pb)); txt('m-be', pct(e.be, 1));
+    const st = chState(S.chid), def = chDef(S.chid), win = $('#win');
+    if (!win) return;
+    const green = e.v === 'green';
+    if (green && !st.solved) { st.solved = true; save(); }
+    if (green && win.hidden) flash(win, 'glow');
+    win.hidden = !green;
+    if (green) {
+      const init = def.mk();
+      $('#diff').innerHTML = Object.keys(def.lev).concat(def.tog).map((p) => {
+        const a = get(init, p), b = get(c, p);
+        if (typeof a === 'boolean') return a === b ? '' : `<li>${esc(pathLabel(c, p))}: ${b ? t('on') : t('off')}</li>`;
+        const d = (+b || 0) - (+a || 0);
+        if (Math.abs(d) < 1e-9) return '';
+        const unit = p === 'core.LT' ? ' ' + t('u.mos') : /\.V$|Vx$/.test(p) ? ' ' + t('u.pcs') : '';
+        const v = (isMoneyPath(p) ? money(Math.abs(d), c, Math.abs(d) < 1000) : nf(Math.abs(d), 2)) + unit;
+        return `<li>${esc(pathLabel(c, p))} <b class="n">${d > 0 ? '+' : '−'}${esc(v)}</b></li>`;
+      }).join('');
+    }
+  }
+  function fmtLeft(ms) {
+    const s = Math.ceil(ms / 1000);
+    if (s < 3600) return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    if (s < 86400) return Math.floor(s / 3600) + 'h ' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + 'm';
+    return Math.floor(s / 86400) + 'd ' + Math.floor((s % 86400) / 3600) + 'h';
+  }
+  function liveUpdate(c, e) {
+    const s = e.s, pp = $('#lpp');
+    if (pp) pp.innerHTML = s.paused ? ICON.play + `<span>${t('run')}</span>` : ICON.pause + `<span>${t('pause')}</span>`;
+    const el = $('#feed');
+    if (!el) return;
+    const key = [e.cur, s.evs.length, editAct, JSON.stringify(s.act), S.lang, s.cad].join('|');
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const cur = e.cur, L = E.lt(c), items = [[0, t('fe.capex', money(s.f0, c)), 'cx']];
+    if (cur > L) items.push([L + 1, t(biz(c) ? 'fe.bsop' : 'fe.sop'), 'sop']);
+    s.evs.forEach((v) => items.push([v.m, t('ev.' + v.k + (biz(c) && has('ev.' + v.k + '.b') ? '.b' : '')), 'ev']));
+    const pb = E.stats(E.liveSeries(c, s, cur, 0), c.r).pb;
+    if (pb != null && pb <= cur) items.push([pb, t('fe.pb'), 'pb']);
+    for (const m in s.act) if (+m <= cur) items.push([+m, t('fe.act', nf(s.act[m].V), money(s.act[m].Cp, c, true)), 'act']);
+    items.sort((a, b) => b[0] - a[0]);
+    let h = '';
+    if (s.cad === 'real') {
+      const ck = biz(c) ? 'Cu' : 'Cp';
+      for (let m = cur; m > L && m >= 1 && m > cur - 24; m--) {
+        const a = s.act[m];
+        h += editAct === m
+          ? `<li class="fi edit"><b class="n">${t('mo.m', m)}</b><div class="g2"><label class="fld"><span>${t('actV')}</span><div class="in"><input id="act-V" type="number" inputmode="decimal" value="${a ? a.V : Math.round(E.annV(c) / 12)}"><i>${t('u.pcs')}</i></div></label>
+             <label class="fld"><span>${t(biz(c) ? 'actCu' : 'actCp')}</span><div class="in"><i>${esc(sym(c.cur))}</i><input id="act-Cp" type="number" inputmode="decimal" step="any" value="${a ? a.Cp : c.core[ck]}"></div></label></div>
+             <button class="btn pri" data-a="saveact" data-v="${m}">${t('save')}</button></li>`
+          : `<li class="fi mon"><b class="n">${t('mo.m', m)}</b><span class="n">${money(s.real[m] || 0, c)}</span><button class="btn sm" data-a="logact" data-v="${m}">${t('log')}</button></li>`;
+      }
+    }
+    h += items.map(([m, x, k]) => `<li class="fi ${k}"><b class="n">${t('mo.m', m)}</b><span>${esc(x)}</span></li>`).join('');
+    el.innerHTML = h;
+  }
+  function updateSim() {
+    const c = curCase(), e = lastEval;
+    if (!c || !e || S.view === 'setup') return;
+    let m;
+    if (e.s) {
+      m = e.cur;
+      const nx = E.msToNext(e.s, Date.now());
+      let line = '';
+      if (m >= e.N) line = `${t('end')}: ${t('v.' + e.v).toLowerCase()}. ${vSub(e)}.`;
+      else if (e.s.cad !== 'manual') line = e.s.paused ? t('paused') : t('next', fmtLeft(nx));
+      txt('sumline', line);
+      txt('c-npv', money(e.base.npv, c));
+    } else {
+      m = simMonth(e);
+      txt('sumline', sim.m == null ? t('sim.hint') : m >= e.N ? `${t('end')}: ${t('v.' + e.v).toLowerCase()}. ${vSub(e)}.` : '');
+      txt('c-npv', money(E.npvTo(e.at.f, c.r, m), c));
+      const pp = $('#pp');
+      if (pp) pp.innerHTML = sim.playing ? ICON.pause + `<span>${t('pause')}</span>` : ICON.play + `<span>${t('run')}</span>`;
+      $$('[data-a="speed"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === sim.speed)));
+    }
+    txt('c-m', `${m} / ${e.N}`);
+    txt('c-cash', money(e.at.cum[m], c));
+    const sc = $('#scrub');
+    if (sc && document.activeElement !== sc) sc.value = m;
+    if (ui.tab === 'chart') drawChart();
+  }
+  function step(ts) {
+    if (!sim.playing) return;
+    const c = curCase(), e = lastEval;
+    if (!c || !e || e.s) { sim.playing = false; return; }
+    const before = sim.m;
+    sim.m = Math.min(e.N, sim.m + ((ts - sim.t) / 1000) * (sim.speed === 3 ? 12 : 4));
+    sim.t = ts;
+    const pb = e.at.pb;
+    if (pb != null && before < pb && sim.m >= pb) flash($('#h-pbw'), 'glow');
+    if (sim.m >= e.N) { sim.playing = false; flash($('#h-badge'), 'flip'); }
+    updateSim();
+    if (sim.playing) raf = requestAnimationFrame(step);
+  }
+  function resetSim() { sim.m = null; sim.playing = false; cancelAnimationFrame(raf); }
+
+  /* ---------- AI advisor ---------- */
+  function advFieldDesc(c, f) {
+    const map = {
+      'market.pop': [t('f.market.pop'), t('u.ppl')], 'market.share': [t('f.market.share'), '%'], 'market.freq': [t('f.market.freq'), t('u.xmo')],
+      'core.P': [t('f.P'), c.cur + ' ' + t('u.pc')], 'core.Cu': [t('f.Cu'), c.cur + ' ' + t('u.pc')], 'core.Ca': [coreLabel(c, 'Ca'), c.cur + ' ' + t('u.pc')], 'core.Cp': [coreLabel(c, 'Cp'), c.cur + ' ' + t('u.pc')],
+      'tax.add': [t(biz(c) ? 'b.btax' : 'b.tax'), '% (label = name)'], 'freight.add': [t(biz(c) ? 'b.bfreight' : 'b.freight'), '% (label = name)'],
+      'capex.add': [t(biz(c) ? 'b.bcapex' : 'b.capex'), c.cur + ' (label = item)'], 'fixed.add': [t(biz(c) ? 'b.bfixed' : 'b.fixed'), c.cur + ' / month (label = name)'],
+      'wc.Sp': [t('f.wc.bSp'), t('u.d')], 'wc.Pp': [t('f.wc.bPp'), t('u.d')], 'wc.Rc': [t('f.wc.Rc'), t('u.d')], 'transit.Da': [t('f.transit.Da'), t('u.d')]
+    };
+    return map[f];
+  }
+  /* Access code for the Netlify site (FBC_ACCESS_CODE). Asked once and kept in this browser. */
+  const CODE_KEY = 'fbc.code';
+  function getCode() { try { return localStorage.getItem(CODE_KEY) || ''; } catch (e) { return ''; } }
+  function setCode(v) { try { if (v) localStorage.setItem(CODE_KEY, v); else localStorage.removeItem(CODE_KEY); } catch (e) { /* storage off */ } }
+  /* true when the AI can be called now; asks for the code first when the site needs one. */
+  function ensureCode() {
+    if (!agent || !agent.needsCode || getCode()) return true;
+    let v = null;
+    try { v = window.prompt(t('code.ask')); } catch (e) { v = null; }
+    v = String(v || '').trim().slice(0, 100);
+    if (v) setCode(v);
+    return !!v;
+  }
+  function advFields(c, id) { return (ADV[id] || []).filter((f) => (biz(c) ? f !== 'transit.Da' : !/^wc\.Rc$/.test(f))); }
+  function renderAdv() {
+    const box = $('#advbox'), c = curCase();
+    if (!box || !c) return;
+    const id = stepsOf(c)[S.step || 0], fields = advFields(c, id);
+    if (!agent || !fields.length) { box.innerHTML = ''; return; }
+    const a = ui.adv && ui.adv.step === id ? ui.adv : null;
+    const ctx = { b: caseName(c), city: cityOf(c) || t('adv.anywhere') };
+    const qs = [1, 2].map((n) => 'aq.' + id + '.' + n).filter(has).map((k) => t(k, ctx.b, ctx.city));
+    let res = '';
+    const said = a && a.thread && a.thread.length ? `<div class="advt">${a.thread.map(() => '<p class="sm mut"></p>').join('')}</div>` : '';
+    if (a && a.busy) res = said + `<p class="ans"><span class="spin"></span>${esc(t('adv.busy'))}</p>`;
+    else if (a && a.need) res = said + `<div class="ans need"><p id="adv-need"></p>${a.need.options.length ? `<div class="qs">${a.need.options.map((o, i) => `<button class="chip" data-a="advans" data-v="${i}">${esc(o)}</button>`).join('')}</div>` : ''}<p class="sm mut">${esc(t('adv.orType'))}</p></div>`;
+    else if (a && a.err) res = `<p class="ans no">${esc(a.err)}</p>`;
+    else if (a && a.res) {
+      const r = a.res;
+      res = said + `<div class="ans"><p id="adv-ans"></p><div class="bubact">${sayBtn('adv')}</div>${r.suggestions.length ? `<div class="sugs">${r.suggestions.map((s, i) => `<button class="chip" data-a="advuse" data-v="${i}"${s.used ? ' disabled' : ''}>${s.used ? ICON.check : ICON.plus}<span></span></button>`).join('')}</div>` : ''}
+        ${r.sources.length ? `<ol class="srcs">${r.sources.map(() => '<li><a target="_blank" rel="noopener noreferrer"></a></li>').join('')}</ol>` : ''}<p class="disc">${esc(t('adv.disc'))}</p></div>`;
+    }
+    box.innerHTML = `<section class="adv"><div class="adv-h">${ICON.spark}<b>${t('adv.t')}</b></div><p class="sm mut" style="margin:6px 0 0">${t('adv.d')}</p>
+      <div class="qs">${qs.map((q, i) => `<button class="chip" data-a="advq" data-v="${i}">${esc(q)}</button>`).join('')}</div>
+      <div class="ask"><div class="in"><input type="text" id="adv-q" placeholder="${esc(t(a && a.need ? 'adv.ph2' : 'adv.ph'))}" aria-label="${esc(t(a && a.need ? 'adv.ph2' : 'adv.ph'))}" value="${esc(ui.advq || '')}"></div>${micBtn('adv-q', a && a.busy)}<button class="btn" data-a="advask"${a && a.busy ? ' disabled' : ''}>${t(a && a.need ? 'adv.reply' : 'adv.ask')}</button></div>${micNote('adv-q')}${res}</section>`;
+    if (a && a.thread) $$('.advt p', box).forEach((el, i) => { const x = a.thread[i]; el.textContent = `${x.q} → ${x.a}`; });
+    if (a && a.need) { const el = $('#adv-need', box); if (el) el.textContent = a.need.question; }
+    if (a && a.res && !a.busy) {
+      const r = a.res, ans = $('#adv-ans', box);
+      if (ans) ans.textContent = r.answer;
+      $$('.sugs .chip span', box).forEach((sp, i) => { const s = r.suggestions[i], d = advFieldDesc(c, s.field); sp.textContent = `${s.label || (d && d[0])}: ${nf(s.value, 2)} ${d ? d[1].replace(/\s*\(.*\)/, '') : ''}`; });
+      $$('.srcs a', box).forEach((el, i) => { el.href = r.sources[i].url; el.textContent = r.sources[i].title || r.sources[i].url; });
+    }
+    box._qs = qs;
+  }
+  function advCtx(c) {
+    const b = c.blocks, o = { type: c.tpl, cur: c.cur };
+    if (biz(c)) Object.assign(o, { price: c.core.P, unitCost: c.core.Cu }); else Object.assign(o, { [coreLabel(c, 'Ca')]: c.core.Ca, [coreLabel(c, 'Cp')]: c.core.Cp });
+    if (c.core.V) o.volume = `${c.core.V} per ${c.core.per}`;
+    for (const k of ['tax', 'freight']) if (b[k].on && b[k].lines.length) o[k] = b[k].lines.map((l) => `${l.name} ${l.val}${l.kind === 'pct' ? '%' : ' per unit'}`);
+    if (E.subsOf(c).length) o.subcomponents = E.subsOf(c).map((x) => x.name).filter(Boolean);
+    return JSON.stringify(o).slice(0, 1200);
+  }
+  /* q: a new question; ans: the user's answer to the Advisor's own question about a missing detail. */
+  async function askAdv(q, ans) {
+    const c = curCase();
+    if (!c || !agent) return;
+    const id = stepsOf(c)[S.step || 0], fields = advFields(c, id);
+    const prev = ui.adv && ui.adv.step === id && ui.adv.need ? ui.adv : null;
+    let q0, thread;
+    if (ans != null && prev) { q0 = prev.q0; thread = prev.thread.concat([{ q: prev.need.question, a: String(ans).slice(0, 300) }]); }
+    else { if (!q) return; q0 = q; thread = []; }
+    q = q0;
+    const canAsk = thread.length < 2;
+    ui.adv = { step: id, busy: true, q0, thread };
+    ui.advq = '';
+    renderAdv();
+    const desc = fields.map((f) => { const d = advFieldDesc(c, f); return `- "${f}": ${d[0]} (${d[1]})`; }).join('\n');
+    const prompt = `You are the market advisor inside Fast Business Case, an app for simple business cases. Reply in ${S.lang === 'pt' ? 'Brazilian Portuguese' : 'English'}.
+Context: business or project: "${caseName(c)}". Location: "${cityOf(c) || 'not given'}". Currency: ${c.cur}. Current step: ${t('st.' + id + '.t')}.
+If the business is an app, website or online service, do not assume a physical store, rent or street location unless the user says so; give ranges that fit a digital service.
+Case data already in the app: ${advCtx(c)}
+Question from the user: "${q}"
+${thread.length ? `Details the user already gave you when you asked:\n${thread.map((x) => `- You asked: "${x.q}" The user answered: "${x.a}"`).join('\n')}\n` : ''}Be sharp, like a senior specialist, not a generic chatbot. ${canAsk ? `First check whether a precise answer depends on a detail you do not have, neither in the case data, the question nor the details above. Examples: import duties and taxes depend on the product (what it is, its material, ideally its HS/NCM code), the country of origin, the destination country and the transport mode; freight depends on origin, destination, mode and size or weight of the shipment; rent and salaries depend on the city and the area; a tooling cost depends on the process (injection, stamping, machining) and the part size. If such a detail is missing, do NOT answer yet: return {"need": {"question": one short question about the single most important missing detail, "options": up to 4 short likely answers, max 40 characters each}} and nothing else.` : 'Do not ask anything else now: answer with what you have and say which assumption you made.'}
+When you answer: at most 3 short sentences, specific to those details (name the actual rates, ranges or values that apply, e.g. the duty rate for that product from that origin), no generic lists of possibilities, and say they are estimates to check. Then suggest values the user may copy into the app, using only these fields:
+${desc}
+For an answer return only JSON of this shape: {"answer": string, "suggestions": [{"field": one of the field keys above, "value": number, "label": short name}], "sources": [{"title": string, "url": string}]}. Use at most 5 suggestions. Numbers only in "value", no units.`;
+    if (!ensureCode()) { ui.adv = { step: id, q0, thread, err: t('ag.e.need_code') }; renderAdv(); return; }
+    void prompt; // the same prompt is built in agentPrompts.buildAdvisorPrompt, shared with the Netlify function
+    try {
+      const v = await agent.advisor({ lang: S.lang, name: caseName(c), city: cityOf(c) || '', cur: c.cur, step: t('st.' + id + '.t'), ctx: advCtx(c), q, thread,
+        fields: fields.map((f) => { const d = advFieldDesc(c, f); return { key: f, desc: d[0], unit: d[1] }; }), research: agent.mode === 'netlify' || advWeb });
+      const nd = v && v.need && typeof v.need === 'object' ? v.need : null;
+      if (canAsk && nd && typeof nd.question === 'string' && nd.question.trim() && !(v.answer && String(v.answer).trim())) {
+        const opts = (Array.isArray(nd.options) ? nd.options : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 4).map((x) => x.trim().slice(0, 40));
+        ui.adv = { step: id, q0, thread, need: { question: nd.question.trim().slice(0, 260), options: opts } };
+        if (S.view === 'setup' && stepsOf(c)[S.step || 0] === id) renderAdv();
+        return;
+      }
+      const r = { answer: String((v && v.answer) || '').slice(0, 600), suggestions: [], sources: [] };
+      for (const s of (v && Array.isArray(v.suggestions) ? v.suggestions : []).slice(0, 5)) {
+        if (s && fields.includes(s.field) && isFinite(+s.value) && +s.value >= 0) r.suggestions.push({ field: s.field, value: +s.value, label: String(s.label || '').slice(0, 50) });
+      }
+      for (const s of (v && Array.isArray(v.sources) ? v.sources : []).slice(0, 4)) {
+        if (s && typeof s.url === 'string' && /^https:\/\//i.test(s.url)) r.sources.push({ url: s.url, title: String(s.title || '').slice(0, 90) });
+      }
+      ui.adv = { step: id, res: r, q0, thread };
+    } catch (err) {
+      const code = err && err.code;
+      if (code === 'not_granted') { smp = null; if (agent && agent.mode === 'artifact') agent = null; }
+      if (code === 'need_code') setCode('');
+      ui.adv = { step: id, q0, thread, err: code === 'rate_limited' ? t('adv.rate') : code === 'not_granted' ? t('adv.denied') : code === 'need_code' ? t('ag.e.need_code') : t('adv.err') };
+    }
+    if (S.view === 'setup' && stepsOf(c)[S.step || 0] === id) renderAdv();
+  }
+  function advUse(i) {
+    const c = curCase(), r = ui.adv && ui.adv.res, s = r && r.suggestions[i];
+    if (!c || !s || s.used) return;
+    const b = c.blocks, v = s.value, nm = s.label || '';
+    const same = (arr) => (nm ? arr.find((x) => String(x.name || '').trim().toLowerCase() === nm.trim().toLowerCase()) : null);
+    switch (s.field) {
+      case 'market.pop': case 'market.share': case 'market.freq': b.market.on = true; b.market[s.field.split('.')[1]] = v; break;
+      case 'core.P': case 'core.Cu': case 'core.Ca': case 'core.Cp': c.core[s.field.split('.')[1]] = v; break;
+      case 'tax.add': case 'freight.add': { const k = s.field.split('.')[0], ex = same(b[k].lines); b[k].on = true; if (ex) { ex.kind = 'pct'; ex.val = v; } else b[k].lines.push(cost(nm || t('b.' + k), 'pct', v, 'a')); break; }
+      case 'capex.add': { b.capex.on = true; if (!b.capex.items.length && b.capex.I) b.capex.items.push(item(t('b.capex'), b.capex.I)); const ex = same(b.capex.items); if (ex) ex.val = v; else b.capex.items.push(item(nm || t('b.capex'), v)); break; }
+      case 'fixed.add': { b.fixed.on = true; const ex = same(b.fixed.lines); if (ex) ex.p = v; else b.fixed.lines.push(fixl(nm || t('b.fixed'), 0, v)); break; }
+      case 'wc.Sp': case 'wc.Pp': case 'wc.Rc': b.wc.on = true; b.wc[s.field.split('.')[1]] = v; break;
+      case 'transit.Da': b.transit.on = true; b.transit.Da = v; break;
+    }
+    s.used = true; c.example = false;
+    render(true);
+  }
+
+  /* ---------- brand ---------- */
+  let embN = 0;
+  function brandEmblem(size, o) {
+    o = o || {};
+    const id = 'emb' + ++embN, mono = !!o.mono;
+    const st = mono ? 'stroke:currentColor' : `stroke:url(#${id}g)`;
+    return `<svg class="emblem" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--brand-accent)"/><stop offset="1" style="stop-color:var(--brand-coral)"/></linearGradient></defs>` +
+      `<path d="M24 3.5 41.8 13.8v20.4L24 44.5 6.2 34.2V13.8Z" style="fill:${mono ? 'none' : 'var(--brand-surface)'};${st};stroke-width:3;stroke-linejoin:round"/>` +
+      `<path d="M24 10.5 35.7 17.3v13.4L24 37.5 12.3 30.7V17.3Z" style="fill:none;stroke:${mono ? 'currentColor' : 'var(--brand-primary)'};stroke-width:1.6;opacity:.75"/>` +
+      `<path d="M15.5 29.5 21.5 23.5l4 3.6 7.5-8.1" style="fill:none;${st};stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round"/>` +
+      `<path d="M28 19h5v5" style="fill:none;${st};stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round"/></svg>`;
+  }
+
+  /* ---------- small text helpers ---------- */
+  const plur = (n, one, many) => t(+n === 1 ? one : many, n);
+  const mos = (n) => plur(Math.round(+n || 0), 'n.mo1', 'n.mos');
+  function pbLong(pb) {
+    if (pb == null) return t('pb.none');
+    const y = Math.floor(pb / 12), m = pb % 12;
+    const ys = y ? plur(y, 'n.yr1', 'n.yrs') : '', ms = m ? mos(m) : '';
+    return ys && ms ? t('n.and', ys, ms) : ys || ms || mos(0);
+  }
+
+  /* ---------- AI interviewer agent ---------- */
+  let agent = null, agentChecked = false, tts = null, briefState = null;
+  const TPLS = ['biz', 'mob', 'imp', 'roi'];
+  const AG_MAX = (self.FBCAgent && self.FBCAgent.LIMITS && self.FBCAgent.LIMITS.story) || 15000;
+  const agentOf = (c) => (c.agent = c.agent || { tplLock: false, missing: [], questions: [], devil: [], assumptions: [], done: false });
+
+  function compactCase(c) {
+    const b = c.blocks, o = { tpl: c.tpl, name: c.name, city: c.city, cur: c.cur, H: c.H, r: c.r, sens: c.sens || 0, core: {} };
+    for (const k in c.core) if (c.core[k] && k !== 'per') o.core[k] = c.core[k];
+    if (c.core.V) o.core.per = c.core.per;
+    if (b.market.on) o.market = { pop: b.market.pop, share: b.market.share, freq: b.market.freq };
+    if (b.capex.on && E.capex(c)) o.capex = { items: b.capex.items.length ? b.capex.items.map((x) => ({ name: x.name, val: x.val })) : [{ name: t('b.capex'), val: b.capex.I }], Nd: b.capex.Nd };
+    for (const k of ['tax', 'freight']) if (b[k].on && b[k].lines.length) o[k] = b[k].lines.map((l) => ({ name: l.name, kind: l.kind, val: l.val, side: l.side }));
+    if (b.fixed.on && b.fixed.lines.length) o.fixed = b.fixed.lines.map((l) => ({ name: l.name, a: l.a, p: l.p }));
+    if (b.wc.on) o.wc = { Sa: b.wc.Sa, Sp: b.wc.Sp, Pa: b.wc.Pa, Pp: b.wc.Pp, Rc: b.wc.Rc };
+    if (b.transit.on) o.transit = { Da: b.transit.Da, Dp: b.transit.Dp };
+    if (E.subsOf(c).length) o.subcomponents = E.subsOf(c).map((x) => ({ name: x.name, qty: x.q, unitCost: x.val, tooling: x.tool, taxesAndLogistics: x.mode === 'sub' ? { taxPct: x.tax, logisticsPerPiece: x.log } : 'with parent part' }));
+    return o;
+  }
+  const sameName = (arr, nm) => arr.findIndex((x) => String(x.name || '').trim().toLowerCase() === String(nm || '').trim().toLowerCase());
+  const n0 = (v, lo, hi) => (isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : null);
+
+  /* Applies the AI's extraction. Only whitelisted fields; the engine does all the math. */
+  function applyPatch(c, p) {
+    if (!p || typeof p !== 'object') return;
+    const b = c.blocks;
+    if (typeof p.name === 'string' && p.name.trim()) c.name = p.name.trim().slice(0, 80);
+    if (typeof p.city === 'string') c.city = p.city.replace(/[\s,;.]+$/, '').trim().slice(0, 60);
+    if (['USD', 'EUR', 'BRL'].includes(p.cur)) c.cur = p.cur;
+    if (n0(p.H, 1, 10) != null) c.H = Math.round(n0(p.H, 1, 10));
+    if (n0(p.r, 0, 40) != null) c.r = n0(p.r, 0, 40);
+    if (n0(p.sens, 0, 50) != null) c.sens = Math.round(n0(p.sens, 0, 50));
+    const core = p.core || {};
+    for (const k of ['Ca', 'Cp', 'V', 'P', 'Cu']) if (n0(core[k], 0, 1e12) != null) c.core[k] = n0(core[k], 0, 1e12);
+    for (const k of ['LT', 'R']) if (n0(core[k], 0, 60) != null) c.core[k] = Math.round(n0(core[k], 0, 60));
+    if (['y', 'm', 'w'].includes(core.per)) c.core.per = core.per;
+    if (p.market && typeof p.market === 'object') {
+      b.market.on = true;
+      for (const k of ['pop', 'share', 'freq']) if (n0(p.market[k], 0, 1e9) != null) b.market[k] = k === 'share' ? Math.min(100, +p.market[k]) : +p.market[k];
+    } else if (core.V != null && biz(c)) b.market.on = false;
+    if (p.capex && typeof p.capex === 'object') {
+      b.capex.on = true;
+      if (!b.capex.items.length && b.capex.I) b.capex.items.push(item(t('b.capex'), b.capex.I));
+      b.capex.I = 0;
+      for (const x of p.capex.items || []) {
+        const i = sameName(b.capex.items, x.name);
+        if (x.remove) { if (i >= 0) b.capex.items.splice(i, 1); continue; }
+        const v = n0(x.val, 0, 1e12); if (v == null) continue;
+        if (i >= 0) b.capex.items[i].val = v; else b.capex.items.push(item(String(x.name).slice(0, 60), v));
+      }
+      if (n0(p.capex.Nd, 1, 30) != null) b.capex.Nd = Math.round(+p.capex.Nd);
+      b.capex.on = b.capex.items.length > 0;
+    }
+    for (const k of ['tax', 'freight']) {
+      if (!Array.isArray(p[k])) continue;
+      const L = b[k].lines;
+      for (const x of p[k]) {
+        const i = sameName(L, x.name);
+        if (x.remove) { if (i >= 0) L.splice(i, 1); continue; }
+        const kind = x.kind === 'unit' ? 'unit' : 'pct', v = n0(x.val, 0, kind === 'pct' ? 300 : 1e9), side = ['a', 'p', 'both'].includes(x.side) ? x.side : 'a';
+        if (v == null) continue;
+        if (i >= 0) Object.assign(L[i], { kind, val: v, side }); else L.push(cost(String(x.name).slice(0, 60), kind, v, side));
+      }
+      b[k].on = L.length > 0;
+    }
+    if (Array.isArray(p.fixed)) {
+      const L = b.fixed.lines;
+      for (const x of p.fixed) {
+        const i = sameName(L, x.name);
+        if (x.remove) { if (i >= 0) L.splice(i, 1); continue; }
+        const a = n0(x.a, 0, 1e12) || 0, pp = n0(x.p, 0, 1e12) || 0;
+        if (i >= 0) Object.assign(L[i], { a, p: pp }); else L.push(fixl(String(x.name).slice(0, 60), a, pp));
+      }
+      b.fixed.on = L.length > 0;
+    }
+    if (Array.isArray(p.subs)) {
+      const L = subsBlk(c).items;
+      for (const x of p.subs) {
+        const i = sameName(L, x.name);
+        if (x.remove) { if (i >= 0) L.splice(i, 1); continue; }
+        const own = x.mode === 'sub', v = { q: n0(x.q, 0, 1e6) ?? 1, val: n0(x.val, 0, 1e9) || 0, tool: n0(x.tool, 0, 1e12) || 0, mode: own ? 'sub' : 'pai', tax: own ? n0(x.tax, 0, 300) || 0 : 0, log: own ? n0(x.log, 0, 1e9) || 0 : 0 };
+        if (i >= 0) Object.assign(L[i], v); else L.push(Object.assign({ id: uid(), name: String(x.name).slice(0, 60) }, v));
+      }
+      b.subs.on = L.length > 0;
+    }
+    if (p.wc && typeof p.wc === 'object') { b.wc.on = true; for (const k of ['Sa', 'Sp', 'Pa', 'Pp', 'Rc']) if (n0(p.wc[k], 0, 730) != null) b.wc[k] = +p.wc[k]; }
+    if (p.transit && typeof p.transit === 'object') { b.transit.on = true; for (const k of ['Da', 'Dp']) if (n0(p.transit[k], 0, 730) != null) b.transit[k] = +p.transit[k]; }
+    c.example = false;
+  }
+
+  function engineSnap(c) {
+    const e = blank(E.evalCase(c));
+    if (e.v === 'none') return null;
+    return { verdict: t('v.' + e.v), npv: money(e.base.npv, c), payback: e.base.pb != null ? t('mo.m', e.base.pb) : t('pb.none'), breakEven: pct(e.be, 1) };
+  }
+  const snapLine = (s) => (s ? t('ag.engine', s.verdict, s.npv, s.payback) : '');
+
+  /* What the app holds right now (deterministic, from the case itself). */
+  function capturedRows(c) {
+    const b = c.blocks, B = biz(c), r = [];
+    const add = (k, v) => r.push([k, v]);
+    if (c.name) add(t('f.name'), c.name);
+    add(t('ag.kind'), t('tpl.' + c.tpl));
+    if (B) {
+      if (c.core.P) add(t('f.P'), money(c.core.P, c, true));
+      if (c.core.Cu) add(t('f.Cu'), money(c.core.Cu, c, true));
+      const vm = E.annV(c) / 12;
+      if (vm) add(t('ag.sales'), `${nf(vm)} ${t('u.permo')}`);
+    } else {
+      if (c.core.Ca) add(coreLabel(c, 'Ca'), money(c.core.Ca, c, true));
+      if (c.core.Cp) add(coreLabel(c, 'Cp'), money(c.core.Cp, c, true));
+      if (E.annV(c)) add(t('ag.vol'), `${nf(E.annV(c))}\u00a0${t('u.peryr')}`);
+    }
+    if (E.capex(c)) add(t('b.capex'), money(E.capex(c), c));
+    if (c.core.LT) add(t(B ? 'ag.open' : 'f.LT'), mos(c.core.LT));
+    if (B ? E.fixedSum(c, 'p') : E.fixedSum(c, 'a') || E.fixedSum(c, 'p')) add(t('b.fixed'), B ? money(E.fixedSum(c, 'p'), c) + t('u.mo') : `${money(E.fixedSum(c, 'a'), c)} → ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}`);
+    const lines = ['tax', 'freight'].flatMap((k) => (b[k].on ? b[k].lines : [])).map((l) => `${l.name} ${l.kind === 'pct' ? nf(l.val, 1) + '%' : money(l.val, c, true)}`);
+    if (lines.length) add(t('ag.extra'), lines.join(' · '));
+    if (b.transit.on && !B && b.transit.Da) add(t('b.transit'), `${nf(b.transit.Da)} ${t('u.d')}`);
+    if (b.wc.on && E.wcNeed(c)) add(t('b.wc'), money(E.wcNeed(c), c));
+    add(t('f.r'), `${nf(c.r, 1)}% ${t('ag.pa')}`);
+    add(t('f.H'), `${c.H} ${t('years')}`);
+    return r;
+  }
+
+  /* WhatsApp-style chat: header with the live verdict, messages in the body, composer fixed at the bottom. */
+  const lastAiIdx = (chat) => { for (let i = chat.length - 1; i >= 0; i--) if (chat[i].role === 'assistant') return i; return -1; };
+  const safeLink = (u) => (typeof u === 'string' && /^https:\/\/[^\s/?#]+/i.test(u) ? u : '');
+  function agentHTML(c) {
+    const A = agentOf(c), chat = c.chat || [], busy = ui.ag && ui.ag.busy;
+    const e = blank(E.evalCase(c)), ready = e.v !== 'none';
+    const pill = ready
+      ? `<button class="wa-pill badge v-${e.v}" data-a="ag-chart" aria-label="${esc(t('ag.a.chart'))}"><i></i><b>${t('v.' + e.v)}</b><span class="n">${esc(money(e.base.npv, c))}</span></button>`
+      : '';
+    const readOn = !!S.read;
+    const BRD = isBoard(c);
+    const head = `<div class="wa-top"><button class="back" data-a="${BRD ? 'home' : 'new'}" aria-label="${esc(t(BRD ? 'menu' : 'm.new'))}">${ICON.back}</button><span class="wa-av">${brandEmblem(30)}</span><span class="wa-id"><b>${esc(chat.length ? caseName(c) : t(BRD ? 'brd.t' : 'ag.t'))}</b><small>${esc(busy ? t(ui.ag.web ? 'ag.busy.web' : 'ag.typing') : t(BRD ? 'brd.who' : 'ag.who'))}</small></span><span class="grow"></span>${pill}<button class="wa-ib${readOn ? ' on' : ''}" data-a="ag-read" aria-pressed="${readOn}" aria-label="${esc(t('say.read'))}" title="${esc(t('say.read'))}">${ICON.speaker}</button></div>`;
+    const mesa = BRD ? boardMesa(c) : '';
+    if (!agent) {
+      return head + mesa + `<section class="wa-list"><div class="bub ai"><p><b>${t('ag.off.t')}</b></p><p>${esc(t(agentChecked ? 'ag.off' : 'ag.checking'))}</p></div><div class="wa-quick"><button class="chip" data-a="ag-wz">${t('new.wz.t')}</button></div></section>`;
+    }
+    const hiB = `<div class="bub ai${BRD ? ' brd r-vp" data-role="vp' : ''}">${BRD ? `<small class="who">${esc(seatName('vp'))}</small>` : ''}<p>${esc(t(BRD ? 'brd.hi' : 'ag.hi'))}</p><small class="wa-priv">${esc(t('ag.priv', agent.mode === 'artifact' ? t('ag.m.art') : t('ag.m.net')))}</small></div>`;
+    const hi = (BRD ? contact('vp', hiB) : hiB) +
+      (chat.length ? '' : `<div class="wa-quick" role="group" aria-label="${esc(t('ag.start'))}">${TPLS.map((k) => `<button class="chip" data-a="ag-start" data-v="${k}"${busy ? ' disabled' : ''}>${esc(t('ag.st.' + k))}</button>`).join('')}</div>`);
+    const last = lastAiIdx(chat);
+    let lastHand = -1; chat.forEach((m, k) => { if (m.hand) lastHand = k; });
+    const bubbles = chat.map((m, i) => {
+      if (m.role === 'user') return `<div class="bub me${m.failed ? ' failed' : ''}"><p>${esc(m.text)}</p></div>`;
+      const isLast = i === last && !busy;
+      const q = m.q && m.q.length ? `<ol class="agq">${m.q.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+      const dev = isLast && m.devil && m.devil.length ? `<div class="wa-dev"><small>${t('ag.devil')}</small><ul>${m.devil.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+      const src = m.src && m.src.length ? `<div class="wa-src"><small>${t('ag.src')} · ${t('ag.src.note')}</small>${m.src.map((s) => safeLink(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>` : '').join('')}</div>` : '';
+      const bub = m.board ? boardBubbles(m, i, sayBtn('ag:' + i), src, dev, i === lastHand) : `<div class="bub ai"><p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${dev}<div class="bubact">${sayBtn('ag:' + i)}</div></div>`;
+      if (!isLast) return bub;
+      // Ready answers for each question; a tap fills the reply, and the last one sends it.
+      const pk = ui.agPick && ui.agPick.i === i ? ui.agPick.p : {};
+      const opts = (m.q || []).map((qq, qi) => {
+        const list = (m.opts && m.opts[qi]) || [];
+        if (!list.length) return '';
+        const lab = m.q.length > 1 ? `<small class="wa-ql">${qi + 1}.</small>` : '';
+        return `<div class="wa-quick" role="group" aria-label="${esc(qq)}">${lab}${list.map((o, oi) => `<button class="chip${pk[qi] === o ? ' on' : ''}" data-a="ag-opt" data-v="${i}:${qi}:${oi}" aria-pressed="${pk[qi] === o}">${esc(o)}</button>`).join('')}</div>`;
+      }).join('');
+      const sug = m.sug && m.sug.length ? `<div class="wa-quick wa-sug" role="group" aria-label="${esc(t('ag.sug'))}"><small>${t('ag.sug')}</small>${m.sug.map((s, si) => `<button class="chip" data-a="ag-sug" data-v="${i}:${si}">${ICON.plus}${esc(s)}</button>`).join('')}</div>` : '';
+      return bub + blkHTML(m, i) + opts + sug;
+    }).join('');
+    const typing = busy ? `<div class="bub ai wa-typing" aria-label="${esc(t(ui.ag.web ? 'ag.busy.web' : 'ag.typing'))}"><span></span><span></span><span></span>${ui.ag.web ? `<small>${t('ag.busy.web')}</small>` : ''}</div>` : '';
+    const errMsg = ui.ag && ui.ag.err ? `<div class="wa-card err" role="alert"><p>${esc(t('ag.e.' + ui.ag.err))}</p><div class="wa-quick">${ui.ag.err === 'not_granted' ? '' : `<button class="chip" data-a="ag-retry">${t('ag.retry')}</button>`}<button class="chip" data-a="ag-wz">${t('new.wz.t')}</button></div></div>` : '';
+    let cards = '';
+    const showRes = BRD && ui.showRes === c.id;
+    if (chat.length && !busy && !(BRD && !A.done && !showRes)) {
+      const rows = capturedRows(c).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="n">${esc(v)}</dd></div>`).join('');
+      const li = (arr) => arr.map((x) => `<li>${esc(x)}</li>`).join('');
+      const types = `<div class="agtype" role="group" aria-label="${esc(t('ag.type'))}"><span class="mut sm">${t('ag.type')}</span>${TPLS.map((k) => `<button class="chip${c.tpl === k ? ' on' : ''}" data-a="ag-tpl" data-v="${k}" aria-pressed="${c.tpl === k}">${t('tag.' + k)}</button>`).join('')}</div>`;
+      const und = `<details class="wa-card wa-und"${ui.agUnd ? ' open' : ''}><summary>${ICON.table}<b>${t('ag.und')}</b>${A.missing && A.missing.length ? `<small class="warn">${t('ag.pend')}: ${A.missing.length}</small>` : ''}</summary>${types}<dl class="agdl">${rows}</dl>
+        ${A.missing && A.missing.length ? `<h3 class="agh3 warn">${t('ag.pend')}</h3><ul class="agl">${li(A.missing)}</ul>` : ''}
+        ${A.assumptions && A.assumptions.length ? `<h3 class="agh3">${t('ag.assumed')}</h3><ul class="agl">${li(A.assumptions)}</ul>` : ''}</details>`;
+      const res = !ready && showRes ? `<div class="wa-card" id="brd-resc"><p>${esc(t('brd.res.miss', t('ag.und')))}</p></div>` : ready ? `<div class="wa-card wa-res" id="brd-resc"><div class="wa-resh"><span class="badge v-${e.v}"><i></i><b>${t('v.' + e.v)}</b></span><span class="agk"><small>${t('k.npv')}</small><b class="n">${esc(money(e.base.npv, c))}</b></span><span class="agk"><small>${t('k.pb')}</small><b class="n">${esc(e.base.pb != null ? t('mo.m', e.base.pb) : t('pb.none'))}</b></span></div>
+        ${sensCard(c)}<button class="btn pri big" data-a="brief">${ICON.play}<span>${t('bf.btn')}</span></button>
+        <div class="wa-quick"><button class="chip" data-a="ag-chart">${ICON.chart}${t('ag.a.chart')}</button><button class="chip" data-a="ag-review">${ICON.edit}${t('ag.a.review')}</button></div>
+        <div class="wa-quick"><small>${t('ag.wi')}</small>${[1, 2, 3].map((n) => `<button class="chip" data-a="ag-wi" data-v="${n}">${esc(t('ag.wi.' + n))}</button>`).join('')}</div></div>` : '';
+      const research = !BRD && (c.tpl === 'biz' || !c.tpl) ? `<div class="wa-quick"><button class="chip" data-a="ag-research">${ICON.search}${t('ag.research')}</button></div>` : '';
+      cards = und + res + research;
+    }
+    return head + mesa + `<section class="wa-list" id="agchat" aria-live="polite">${hi}${bubbles}${typing}${errMsg}${cards}</section>` + composerHTML();
+  }
+
+  /* Cost in blocks: the chair names the typical blocks of the process; the user adds each one with its value and sends the sum. */
+  const blkNum = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? x : null; };
+  const blkFmt = (x) => Number(x).toLocaleString(S.lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: 2 });
+  const blkRows = (i) => (ui.blk && ui.blk.i === i ? ui.blk.rows : []);
+  const blkTotal = (rows) => rows.reduce((a, r) => a + (blkNum(r.v) || 0), 0);
+  function blkHTML(m, i) {
+    if (!m.blocks || !m.blocks.length) return '';
+    const rows = blkRows(i), used = rows.map((r) => r.n);
+    const chips = m.blocks.filter((b) => !used.includes(b)).map((b) => `<button class="chip" data-a="blk-add" data-v="${esc(b)}">${ICON.plus}${esc(b)}</button>`).join('') + `<button class="chip" data-a="blk-add" data-v="">${ICON.plus}${esc(t('blk.other'))}</button>`;
+    const list = rows.map((r, k) => `<div class="blkr"><input class="blkn" data-bi="${k}" data-bf="n" value="${esc(r.n)}" placeholder="${esc(t('blk.name'))}" aria-label="${esc(t('blk.name'))}" maxlength="30"><input class="blkv n" data-bi="${k}" data-bf="v" value="${esc(r.v)}" inputmode="decimal" placeholder="0" aria-label="${esc(t('blk.val', r.n || t('blk.other')))}"><button class="wa-ib" data-a="blk-del" data-v="${k}" aria-label="${esc(t('blk.del'))}" title="${esc(t('blk.del'))}">${ICON.trash}</button></div>`).join('');
+    const ok = rows.some((r) => blkNum(r.v) != null);
+    return `<div class="wa-blk" role="group" aria-label="${esc(t('blk.t'))}"><small>${esc(t('blk.t'))}</small><div class="wa-quick">${chips}</div>${list}${rows.length ? `<div class="blkf"><span>${esc(t('blk.tot'))}</span><b class="n" id="blk-tot">${esc(blkFmt(blkTotal(rows)))}</b><button class="btn pri sm" data-a="blk-send" id="blk-send"${ok ? '' : ' disabled'}>${ICON.send}<span>${esc(t('blk.send'))}</span></button></div>` : ''}</div>`;
+  }
+  /* A small chart drawn only from the figures the agent quoted from the conversation. */
+  function miniChart(ch) {
+    if (!ch || !Array.isArray(ch.items) || ch.items.length < 2) return '';
+    const items = ch.items.filter((x) => x && isFinite(x.value)).slice(0, 6);
+    if (items.length < 2) return '';
+    const u = String(ch.unit || ''), fv = (v) => (u === '%' ? blkFmt(v) + '%' : (u ? u + ' ' : '') + blkFmt(v));
+    const cap = ch.title ? `<figcaption>${esc(ch.title)}</figcaption>` : '';
+    if (ch.kind === 'parts' && items.every((x) => x.value >= 0)) {
+      const tot = items.reduce((a, x) => a + x.value, 0) || 1;
+      return `<figure class="minic" role="img" aria-label="${esc(ch.title || t('mc.aria'))}">${cap}<div class="mcbar">${items.map((x, k) => `<i class="mc${k}" style="width:${((x.value / tot) * 100).toFixed(1)}%"></i>`).join('')}</div>
+        <ul class="mcl">${items.map((x, k) => `<li><i class="mc${k}"></i><span>${esc(x.label)}</span><b class="n">${esc(fv(x.value))}</b><small>${Math.round((x.value / tot) * 100)}%</small></li>`).join('')}</ul></figure>`;
+    }
+    const mx = Math.max(...items.map((x) => Math.abs(x.value))) || 1;
+    return `<figure class="minic" role="img" aria-label="${esc(ch.title || t('mc.aria'))}">${cap}<ul class="mcb">${items.map((x, k) => `<li><span>${esc(x.label)}</span><div class="mct"><i class="mc${k}${x.value < 0 ? ' neg' : ''}" style="width:${Math.max(2, (Math.abs(x.value) / mx) * 100).toFixed(1)}%"></i></div><b class="n">${esc(fv(x.value))}</b></li>`).join('')}</ul></figure>`;
+  }
+  function blkSend(c) {
+    const i = lastAiIdx(c.chat || []), rows = blkRows(i).filter((r) => blkNum(r.v) != null);
+    if (!rows.length || ui.ag && ui.ag.busy) return;
+    const list = rows.map((r) => `${(r.n || t('blk.other')).trim()} ${blkFmt(blkNum(r.v))}`).join('; ');
+    ui.blk = null;
+    agentSend(t('blk.msg', list, blkFmt(blkTotal(rows))));
+  }
+
+  function composerHTML() {
+    const busy = ui.ag && ui.ag.busy, rec = micOn('ag-in');
+    const draft = (ui.ag && ui.ag.draft) || '';
+    const sheet = micS.sheet ? `<div class="wa-sheet" role="alertdialog" aria-labelledby="wa-sh-t" aria-describedby="wa-sh-d"><b id="wa-sh-t">${ICON.mic}<span>${t('mic.sheet.t')}</span></b><p id="wa-sh-d">${esc(micS.sheet)}</p><button class="btn sm" data-a="mic-sheet-x">${t('mic.sheet.ok')}</button></div>` : '';
+    const note = !rec && !micS.sheet && micS.noteFor === 'ag-in' && micS.note ? `<p class="wa-note" role="status">${esc(micS.note)}</p>` : '';
+    const ta = `<textarea id="ag-in" maxlength="${AG_MAX}" rows="1" placeholder="${esc(t('ag.ph3'))}" aria-label="${esc(t('ag.in'))}"${busy ? ' disabled' : ''}${rec ? ' hidden' : ''}>${esc(draft)}</textarea>`;
+    if (rec) {
+      const fin = micS.state === 'finishing';
+      return `<div class="wa-comp rec" id="wa-comp">${sheet}<p class="wa-live" id="rec-txt" aria-live="polite">${esc(liveTail() || t(fin ? 'mic.fin' : 'rec.speak'))}</p>
+        <div class="wa-rec" role="group" aria-label="${esc(t('rec.on'))}"><button class="wa-ib" data-a="rec-x" aria-label="${esc(t('rec.cancel'))}" title="${esc(t('rec.cancel'))}">${ICON.trash}</button><span class="wa-dot" aria-hidden="true"></span><span class="wa-time n" id="rec-t">${recClock()}</span><span class="wa-wave${micS.lively ? ' lively' : ''}" id="rec-w" aria-hidden="true">${'<i></i>'.repeat(22)}</span><button class="wa-ib" data-a="rec-ok" aria-label="${esc(t('rec.ok'))}" title="${esc(t('rec.ok'))}">${ICON.check}</button><button class="wa-send" data-a="rec-send" aria-label="${esc(t('rec.send'))}" title="${esc(t('rec.send'))}">${ICON.send}</button></div>
+        <p class="wa-awake">${t(micS.awake ? 'rec.awake' : 'rec.keep')}</p>${ta}</div>`;
+    }
+    const off = !(stt && stt.available), cc = curCase();
+    const vpl = cc && isBoard(cc) ? `<div class="wa-bar">${S.vpOff ? `<div class="wa-vpoff" role="status"><span>${esc(t('vp.offd'))}</span><button class="chip" data-a="vp-on">${esc(t('vp.on'))}</button></div>` : ''}<button class="chip res" data-a="brd-res"${busy || !(cc.chat || []).length ? ' disabled' : ''}>${ICON.chart}${esc(t('brd.res'))}</button></div>` : '';
+    return `<div class="wa-comp${draft.trim() ? ' has' : ''}" id="wa-comp">${vpl}${sheet}${note}<div class="wa-row"><div class="wa-box">${ta}</div>
+      <button type="button" class="wa-send s" data-a="ag-send" aria-label="${esc(t('ag.send'))}" title="${esc(t('ag.send'))}"${busy ? ' disabled' : ''}>${ICON.send}</button>
+      <button type="button" class="wa-send m${off ? ' off' : ''}" data-a="mic" data-v="ag-in" aria-label="${esc(t('mic.go'))}" title="${esc(t('mic.go'))}"${busy ? ' disabled' : ''}>${ICON.mic}</button></div></div>`;
+  }
+  function paintComposer() {
+    const el = $('#wa-comp');
+    if (!el) return;
+    const w = document.createElement('div'); w.innerHTML = composerHTML();
+    el.replaceWith(w.firstElementChild);
+    sizeComposer();
+  }
+  function sizeComposer() {
+    const ta = $('#ag-in');
+    if (ta && !ta.hidden) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * 0.4)) + 'px'; }
+    const el = $('#wa-comp'), hd = document.querySelector('claude-header');
+    if (el) document.documentElement.style.setProperty('--wa-h', el.offsetHeight + 'px');
+    if (hd) document.documentElement.style.setProperty('--hdr-h', hd.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', () => { if (S && S.view === 'agent') sizeComposer(); });
+  function agentPick(i, qi, oi) {
+    const c = curCase(), m = c && c.chat && c.chat[i];
+    if (!m || !m.opts || !m.opts[qi] || ui.ag && ui.ag.busy) return;
+    const o = m.opts[qi][oi];
+    if (!o) return;
+    if (!ui.agPick || ui.agPick.i !== i) ui.agPick = { i, p: {} };
+    ui.agPick.p[qi] = ui.agPick.p[qi] === o ? undefined : o;
+    const need = (m.q || []).map((_, k) => k).filter((k) => m.opts[k] && m.opts[k].length);
+    const picks = need.map((k) => ui.agPick.p[k]).filter(Boolean);
+    const text = need.length > 1 ? need.map((k) => (ui.agPick.p[k] ? `${k + 1}. ${ui.agPick.p[k]}` : '')).filter(Boolean).join('\n') : picks.join('');
+    if (picks.length && picks.length === need.length) { ui.agPick = null; ui.ag = null; agentSend(text); return; }
+    ui.ag = Object.assign(ui.ag || {}, { draft: text });
+    render(true); scrollChat();
+  }
+
+  function agentSend(text, retry) {
+    const c = curCase();
+    if (!c || !agent || (ui.ag && ui.ag.busy)) return;
+    const A = agentOf(c);
+    c.chat = c.chat || [];
+    let msg = String(text || '').trim().slice(0, AG_MAX);
+    if (retry) { const last = c.chat[c.chat.length - 1]; if (!last || last.role !== 'user') return; msg = last.text; last.failed = false; }
+    if (!msg) return;
+    if (!retry) c.chat.push({ role: 'user', text: msg });
+    if (!ensureCode()) { c.chat[c.chat.length - 1].failed = true; ui.ag = { err: 'need_code' }; save(); render(); scrollChat(); return; }
+    const readReply = !!(S.read || pendingVoice); pendingVoice = false;
+    const history = c.chat.slice(0, -1).slice(-30).map((m) => ({ role: m.role, text: m.role === 'assistant' ? [m.text].concat(m.q || []).join(' ') : m.text }));
+    const canWeb = agent.mode === 'netlify' || advWeb;
+    const firstTurn = !c.chat.some((m) => m.role === 'assistant');
+    const topic = canWeb && A.lookup ? A.lookup : '';
+    const research = canWeb && (!!ui.agWeb || !!topic || ((firstTurn || biz(c)) && (!c.core.P && !c.core.Ca || !E.annV(c))));
+    if (topic) { A.looked = (A.looked || []).concat([topic]).slice(-8); A.lookup = null; }
+    ui.agWeb = false; ui.agPick = null;
+    ui.ag = { busy: true, web: research };
+    const input = { lang: S.lang, tpl: c.tpl, tplLocked: !!A.tplLock, current: compactCase(c), engine: engineSnap(c), history, message: msg, research, rules: ruleTexts(c) };
+    if (topic) input.researchTopic = topic;
+    const called = isBoard(c) && ui.call ? ui.call : null; ui.call = null; ui.showRes = null;
+    if (isBoard(c)) { input.board = { roles: boardRoles(c) }; if (S.vpOff) input.board.quiet = true; if (called) input.board.call = called; } // one call per round answers for every chair
+    const p = agent.interview(input); // called inside the click, so the first-use consent can show
+    render(); scrollChat();
+    p.then((turn) => {
+      if (turn.tpl && !A.tplLock && turn.tpl !== c.tpl && TPLS.includes(turn.tpl)) { c.tpl = turn.tpl; c.lock.solve = turn.tpl === 'biz' ? 'P' : 'Cp'; }
+      applyPatch(c, turn.patch);
+      Object.assign(A, { missing: turn.missing, questions: turn.questions, devil: turn.devil, assumptions: turn.assumptions, done: turn.done, conf: turn.confidence });
+      // The agent may flag one market fact to research next round; at most 4 per case, never the same topic twice.
+      if (turn.lookup && (A.looked || []).length < 4 && !(A.looked || []).includes(turn.lookup)) A.lookup = turn.lookup;
+      const firstDone = turn.done && !A.briefed;
+      const BRD = isBoard(c), seats = BRD ? boardRoles(c) : [];
+      const chairs = BRD ? (turn.chairs || []).filter((x) => seats.includes(x.role) && x.role !== 'vp') : [];
+      if (BRD) { A.chairs = A.chairs || {}; chairs.forEach((x) => { A.chairs[x.role] = x.status; }); }
+      const vpSt = BRD ? boardStatus(c).vp : null;
+      // Board: one chair speaks per round, with one question (calm, step by step).
+      const q0 = (turn.qby || [])[0], spk = !BRD ? null : turn.done || firstTurn ? 'vp' : seats.includes(q0) ? q0 : ((chairs.find((x) => x.say) || {}).role || 'vp');
+      const prevSpk = BRD ? ((c.chat.slice().reverse().find((m) => m.role === 'assistant' && m.spk) || {}).spk || 'vp') : null;
+      const hand = BRD && !S.vpOff && !called && spk !== 'vp' && spk !== prevSpk ? (turn.handoff || t('brd.hand', seatName(spk))) : '';
+      const spkSay = BRD && !turn.reply ? ((chairs.find((x) => x.role === spk) || {}).say || '') : '';
+      c.chat.push({ role: 'assistant', text: turn.reply || spkSay || t('ag.ok'), q: BRD ? (turn.questions || []).slice(0, 1) : turn.questions, opts: BRD ? (turn.options || []).slice(0, 1) : turn.options || [], sug: BRD ? [] : turn.suggest || [], spk: spk || undefined, hand: hand || undefined, src: (turn.sources || []).filter((x) => safeLink(x.url)), devil: BRD ? [] : turn.devil || [], blocks: (turn.blocks || []).length ? turn.blocks.slice(0, 6) : undefined, chart: turn.chart || undefined, snap: snapLine(engineSnap(c)),
+        board: BRD || undefined, chairs: BRD ? chairs : undefined, qby: BRD ? turn.qby || [] : undefined, vp: vpSt || undefined });
+      if (c.chat.length > 60) c.chat = c.chat.slice(-60);
+      ui.ag = null;
+      if (S.view === 'agent' && S.cid === c.id) {
+        render(); scrollChat();
+        if (firstDone && engineSnap(c)) { A.briefed = true; save(); openBrief(false); }
+        else if (readReply) say('ag:' + (c.chat.length - 1));
+      } else save();
+    }).catch((err) => {
+      const code = (err && err.code) || 'unavailable';
+      const last = c.chat[c.chat.length - 1];
+      if (last && last.role === 'user') last.failed = true;
+      if (code === 'not_granted') agent = agent && agent.mode === 'artifact' ? null : agent;
+      if (code === 'need_code') setCode('');
+      ui.ag = { err: ['not_granted', 'rate_limited', 'refused', 'network', 'bad_output', 'need_code'].includes(code) ? code : 'unavailable' };
+      if (S.view === 'agent' && S.cid === c.id) { render(); scrollChat(); }
+    });
+  }
+  /* Height covered by the sticky bars (header, chat top and the board table). */
+  function stickyOff() {
+    let off = 0;
+    for (const el of [$('claude-header.top'), $('.wa-top'), $('.v-agent .mesa')]) {
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'sticky' || cs.position === 'fixed') off = Math.max(off, el.getBoundingClientRect().height + (parseFloat(cs.top) || 0));
+    }
+    return off;
+  }
+  /* Show the start of the user's last message; when the answer also fits, both stay in view. Never jump to the very end. */
+  function scrollChat() {
+    sizeComposer();
+    const list = $('#agchat');
+    if (!list) return;
+    const me = $$('.bub.me', list).pop();
+    if (!me) { window.scrollTo(0, 0); return; }
+    let ai = me.nextElementSibling;
+    while (ai && !(ai.matches('.bub.ai') || ai.matches('.brow'))) ai = ai.nextElementSibling;
+    const off = stickyOff() + 8, comp = $('#wa-comp'), view = innerHeight - off - (comp ? comp.getBoundingClientRect().height : 0);
+    const r = (el) => el.getBoundingClientRect();
+    const target = !ai || r(ai).bottom - r(me).top <= view ? me : ai;
+    window.scrollTo(0, Math.max(0, r(target).top + window.scrollY - off));
+  }
+  function agentNew() {
+    const n = addCase(mk('biz', {}, {}, { example: false, H: 5, name: '' }));
+    n.chat = []; n.agent = { tplLock: false, missing: [], questions: [], devil: [], assumptions: [], done: false };
+    S.cid = n.id; ui.ag = null; ui.agPick = null; go('agent');
+  }
+
+  /* ---------- voice: microphone in the message box, and read answers aloud ---------- */
+  // Real speech only: the platform's dictation and Claude voice inside Claude, the browser's
+  // Web Speech outside it, or the Netlify functions. When none is available the app says so.
+  const VS = self.FBCSTT;
+  const inClaudeV = !!(window.claude && window.claude.use);
+  let stt = null, sttNs = null, ttsNs = null, voiceChecked = !inClaudeV, pendingVoice = false, sayKey = null;
+  const micS = { for: null, state: 'idle', base: '', orig: '', discard: false, note: null, noteFor: null, voice: {}, sheet: null, t0: 0, awake: false, lively: false, sendAfter: false };
+  let wakeL = null, recTick = 0, livelyT = 0;
+  // Keeps the screen on while recording, where the browser allows it (Screen Wake Lock).
+  function wakeOn() {
+    try {
+      if (!navigator.wakeLock || wakeL) return;
+      navigator.wakeLock.request('screen').then((l) => {
+        if (micS.state === 'idle') { l.release().catch(() => {}); return; }
+        wakeL = l; micS.awake = true; paintAwake();
+        l.addEventListener('release', () => { wakeL = null; micS.awake = false; paintAwake(); });
+      }, () => { micS.awake = false; paintAwake(); });
+    } catch (err) { micS.awake = false; }
+  }
+  function wakeOff() { if (wakeL) { const l = wakeL; wakeL = null; l.release().catch(() => {}); } micS.awake = false; }
+  function paintAwake() { const p = $('.wa-awake'); if (p) p.textContent = t(micS.awake ? 'rec.awake' : 'rec.keep'); }
+  const recClock = () => { const s2 = micS.t0 ? Math.max(0, Math.floor((Date.now() - micS.t0) / 1000)) : 0; return `${Math.floor(s2 / 60)}:${String(s2 % 60).padStart(2, '0')}`; };
+  function liveTail() { const el = $('#ag-in'); const v = el ? el.value : ''; return v.length > 160 ? '…' + v.slice(-160) : v; }
+  function liveBump() {
+    const p = $('#rec-txt'); if (p) p.textContent = liveTail() || t('rec.speak');
+    const w = $('#rec-w'); micS.lively = true; if (w) w.classList.add('lively');
+    clearTimeout(livelyT); livelyT = setTimeout(() => { micS.lively = false; const w2 = $('#rec-w'); if (w2) w2.classList.remove('lively'); }, 900);
+  }
+  function micSheet(id) {
+    const msg = t(!voiceChecked ? 'mic.checking' : inClaudeV ? 'mic.sheet.claude' : 'mic.sheet.web');
+    if (id === 'ag-in') { micS.sheet = msg; micS.noteFor = null; micS.note = null; } else { micS.noteFor = id; micS.note = msg; }
+  }
+  function initVoice() {
+    const lang = S && S.lang === 'en' ? 'en' : 'pt';
+    if (!VS) { stt = null; return; }
+    const mode = VS.pickSTTMode({ native: sttNs, inClaude: inClaudeV, win: window, doc: document });
+    stt = VS.createSTT({ mode, native: sttNs, lang });
+  }
+  function getTTS() {
+    if (!tts && self.FBCTTS) {
+      const meta = document.querySelector('meta[name="fbc-tts"]');
+      const want = S.lang === 'pt' ? /^pt/i : /^en/i;
+      let local = false;
+      try { local = 'speechSynthesis' in window && !!window.SpeechSynthesisUtterance && speechSynthesis.getVoices().some((v) => want.test(v.lang)); } catch (err) { local = false; }
+      const mode = meta && meta.content === 'api' ? 'api' : local || !ttsNs ? 'browser' : 'artifact';
+      tts = self.FBCTTS.createTTS({ mode, native: mode === 'artifact' ? ttsNs : null, lang: S.lang === 'pt' ? 'pt' : 'en' });
+    }
+    return tts;
+  }
+  const micOn = (id) => micS.for === id && micS.state !== 'idle';
+  function micBtn(id, dis) {
+    const on = micOn(id), off = !(stt && stt.available);
+    return `<button type="button" class="mic${on ? ' on' : ''}${off ? ' off' : ''}" data-a="mic" data-v="${id}" aria-pressed="${on}" aria-label="${esc(t(on ? 'mic.stop' : 'mic.go'))}" title="${esc(t(on ? 'mic.stop' : 'mic.go'))}"${dis && !on ? ' disabled' : ''}>${on ? ICON.stopsq : ICON.mic}</button>`;
+  }
+  function micNote(id) {
+    const live = micOn(id), txt0 = live ? t(micS.state === 'finishing' ? 'mic.fin' : 'mic.live') : micS.noteFor === id ? micS.note : '';
+    return `<p class="micnote${live ? ' live' : ''}" id="mn-${id}" role="status" aria-live="polite"${txt0 ? '' : ' hidden'}>${esc(txt0 || '')}</p>`;
+  }
+  function paintMic() {
+    if ($('#wa-comp')) paintComposer();
+    $$('[data-a=mic]:not(.wa-send)').forEach((b) => { const w = document.createElement('div'); w.innerHTML = micBtn(b.dataset.v, b.disabled && !micOn(b.dataset.v)); b.replaceWith(w.firstChild); });
+    $$('.micnote').forEach((p) => { const w = document.createElement('div'); w.innerHTML = micNote(p.id.slice(3)); p.replaceWith(w.firstChild); });
+  }
+  const joinTxt = (base, add) => { const a = String(add || ''); if (!a.trim()) return base; if (!base.trim()) return a.trim(); return /\s$/.test(base) || /^\s/.test(a) ? base + a : base + ' ' + a; };
+  function syncInput(el) {
+    if (el.id === 'ag-in') {
+      if (el.value.length > AG_MAX) el.value = el.value.slice(0, AG_MAX);
+      ui.ag = Object.assign(ui.ag || {}, { draft: el.value });
+      const comp = $('#wa-comp'); if (comp && !micOn('ag-in')) { comp.classList.toggle('has', !!el.value.trim()); sizeComposer(); }
+    }
+    if (el.id === 'adv-q') ui.advq = el.value;
+    if (el.id === 'xr-in' && ui.xr) ui.xr.draft = el.value;
+  }
+  const MIC_ERR = { not_granted: 'mic.denied', rate_limited: 'mic.busy', no_speech: 'mic.nospeech', time_limit: 'mic.limit', upstream_error: 'mic.err', hidden: 'rec.hidden', viewer_stopped: 'rec.hidden' };
+  function micReasonNote(id, reason) {
+    if (reason === 'unavailable') { stt = VS ? VS.createSTT({ mode: null }) : null; micSheet(id); return; }
+    if (MIC_ERR[reason]) { micS.note = t(MIC_ERR[reason]); micS.noteFor = id; }
+  }
+  function micToggle(id) {
+    const el = $('#' + id);
+    if (!el) return;
+    if (micOn(id)) { if (stt) stt.stop(); return; }
+    if (!stt || !stt.available) { micSheet(id); paintMic(); return; }
+    if (micS.state !== 'idle') stt.stop();
+    const p = stt.start({ // straight from the click: nothing is awaited before it
+      onPartial: (tx) => { const e2 = $('#' + micS.for); if (!e2 || micS.discard) return; e2.value = joinTxt(micS.base, tx ? ' ' + tx : ''); syncInput(e2); liveBump(); },
+      onFinal: (tx) => { if (micS.discard) return; const e2 = $('#' + micS.for); micS.base = joinTxt(micS.base, tx); micS.voice[micS.for] = true; if (e2) { e2.value = micS.base; syncInput(e2); } liveBump(); },
+      onState: (st, reason) => {
+        const who = micS.for, was = micS.state;
+        micS.state = st;
+        if (st === 'idle') {
+          micS.for = null; micS.discard = false; micS.t0 = 0; clearInterval(recTick); wakeOff();
+          if (who) micReasonNote(who, reason);
+          const send = micS.sendAfter && who === 'ag-in'; micS.sendAfter = false;
+          paintMic();
+          if (send) { act('ag-send'); return; }
+          const e2 = who && $('#' + who); if (e2 && !micS.note && !micS.sheet) e2.focus();
+          return;
+        }
+        if (st === 'finishing') { paintMic(); return; }
+        if (who !== 'ag-in' || !$('#rec-w')) paintMic();
+      },
+    });
+    if (tts) tts.stop(); sayKey = null; paintSay();
+    micS.for = id; micS.base = el.value; micS.orig = el.value; micS.discard = false; micS.noteFor = null; micS.note = null; micS.sheet = null; micS.sendAfter = false;
+    if (micS.state === 'idle') micS.state = 'starting';
+    micS.t0 = Date.now(); clearInterval(recTick);
+    recTick = setInterval(() => { const tEl = $('#rec-t'); if (tEl) tEl.textContent = recClock(); }, 500);
+    wakeOn();
+    paintMic();
+    p.catch((err) => {
+      const code = err && err.code;
+      if (code === 'stopped') return;
+      micS.state = 'idle'; micS.for = null; micS.t0 = 0; micS.sendAfter = false; clearInterval(recTick); wakeOff();
+      if (code === 'dismissed' || code === 'no_gesture') { paintMic(); return; }
+      micReasonNote(id, code === 'invalid_argument' ? 'upstream_error' : code);
+      paintMic();
+    });
+  }
+  function micHalt() { if (stt && micS.state !== 'idle') { micS.discard = true; stt.stop(); } }
+  // Read aloud
+  function sayBtn(key) {
+    const on = sayKey === key;
+    return `<span class="sayw"><button type="button" class="spk${on ? ' on' : ''}" data-a="say" data-v="${key}" aria-pressed="${on}">${on ? ICON.stopsq : ICON.speaker}<span>${t(on ? 'say.stop' : 'say.go')}</span></button><small class="saynote" role="status" hidden></small></span>`;
+  }
+  function paintSay() {
+    $$('[data-a=say]').forEach((b) => { const on = b.dataset.v === sayKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = (on ? ICON.stopsq : ICON.speaker) + `<span>${t(on ? 'say.stop' : 'say.go')}</span>`; });
+  }
+  function sayNote(key, msg) {
+    const b = $$('[data-a=say]').find((x) => x.dataset.v === key), n = b && b.nextElementSibling;
+    if (n) { n.textContent = msg; n.hidden = false; }
+  }
+  function sayTextOf(key) {
+    if (key === 'adv') return ui.adv && ui.adv.res ? ui.adv.res.answer : '';
+    const c = curCase(), m = c && c.chat && c.chat[+key.split(':')[1]];
+    if (!m) return '';
+    return [m.text].concat((m.q || []).map((q, i) => `${i + 1}. ${q}`)).join(' ');
+  }
+  function say(key) {
+    const T = getTTS();
+    if (!T) return;
+    if (sayKey === key) { T.stop(); sayKey = null; paintSay(); return; }
+    micHalt();
+    if (T.muted) T.setMuted(false);
+    if (!T.canSpeak) { sayNote(key, t(T.mode === 'artifact' ? 'say.denied' : inClaudeV ? 'say.off.claude' : 'say.off.web')); return; }
+    const segs = saySegs(key);
+    if (segs && segs.length) {
+      sayKey = key; paintSay();
+      let k = 0;
+      const fin = () => { setSpk(null); if (sayKey === key) { sayKey = null; paintSay(); } };
+      const next = () => {
+        if (sayKey !== key) return;
+        if (k >= segs.length) return fin();
+        const sg = segs[k++];
+        setSpk(sg.role);
+        T.speak(sg.text, { voice: VOX[sg.role], onEnd: next, onCancel: fin, onFallback: () => { T.stop(); fin(); sayNote(key, t(T.mode === 'artifact' && !T.canSpeak ? 'say.denied' : 'say.novoice')); } });
+      };
+      next();
+      return;
+    }
+    const text = sayTextOf(key);
+    if (!text) return;
+    sayKey = key; paintSay();
+    const done = () => { if (sayKey === key) { sayKey = null; paintSay(); } };
+    T.speak(text, { onEnd: done, onCancel: done, onFallback: () => { T.stop(); done(); sayNote(key, t(T.mode === 'artifact' && !T.canSpeak ? 'say.denied' : 'say.novoice')); } });
+  }
+  function readTog() {
+    return `<label class="readtog"><input type="checkbox" id="readtog"${S.read ? ' checked' : ''}> ${ICON.speaker}<span>${t('say.read')}</span></label>`;
+  }
+
+  /* ---------- narrated briefing ---------- */
+  const briefCache = {};
+  function mainLever(c, e) {
+    if (e.v === 'green') return t('bf.lv.green', pct(e.be, 1));
+    const opts = biz(c) ? ['P', 'Cu', 'V', 'I'] : ['Cp', 'V', 'I'];
+    let best = null;
+    for (const k of opts) {
+      if (k === 'I' && !E.capex(c)) continue;
+      const r = E.solve(c, { kpi: 'green', solve: k });
+      if (r.value == null) continue;
+      const cur = E.curSolve(c, k);
+      if (!cur) continue;
+      const rel = Math.abs(r.value - cur) / cur;
+      if (!best || rel < best.rel) best = { k, rel, value: r.value };
+    }
+    if (!best) return t('bf.lv.none');
+    const v = best.k === 'V' ? `${nf(best.value)}\u00a0${t('u.peryr')}` : money(best.value, c, best.value < 1000);
+    return t(E.SOLVE[best.k].dir > 0 ? 'bf.lv.up' : 'bf.lv.down', t('sv.' + best.k).toLowerCase(), v);
+  }
+  function briefFacts(c) {
+    const e = blank(E.evalCase(c)), e20 = E.evalCase(c, 0.2).at, e30 = E.evalCase(c, 0.3).at;
+    const pb = e.base.pb;
+    return {
+      lang: S.lang, name: caseName(c), kind: t('tpl.' + c.tpl), verdict: e.v, verdictText: t('v.' + e.v).toUpperCase(),
+      npv: money(e.base.npv, c), payback: pb != null ? `${t('bf.month', pb)} (${pbLong(pb)})` : t('bf.nopb'), paybackMonth: pb,
+      capex: money(e.I, c), leadTime: mos(e.LT), ramp: mos(e.R), rate: `${nf(c.r, 1)}% ${t('ag.pa')}`, horizon: plur(c.H, 'n.yr1', 'n.yrs'),
+      npv20: money(e20.npv, c), npv30: money(e30.npv, c), breakEven: pct(e.be, 1), monthly: money(e.monthly, c) + t('u.mo'),
+      lever: e.v === 'none' ? '' : mainLever(c, e), ref: t('bf.ref'),
+      speakers: briefSpeakers(c).map((r, i) => `${['verdict', 'invest', 'payback', 'risk', 'action'][i]}: ${seatName(r)}`).join('; '),
+    };
+  }
+  function briefTemplates(f, e) {
+    const V = f.verdict;
+    const s1 = V === 'none' ? t('bf.t1.none') : t('bf.t1.' + V, f.name, f.verdictText, f.breakEven);
+    const s2 = (e.I > 0 ? t('bf.t2', f.capex) : t('bf.t2.0')) + ' ' + (e.LT ? t(e.R ? 'bf.t2.wr' : 'bf.t2.w', f.leadTime, f.ramp) : t(e.R ? 'bf.t2.r' : 'bf.t2.now', f.ramp));
+    const s3 = f.paybackMonth != null ? t('bf.t3', f.paybackMonth, pbLong(f.paybackMonth), f.horizon, f.npv) : !(e.I > 0) ? t('bf.t3.ni', f.horizon, f.npv) : t('bf.t3.no', f.horizon, f.npv);
+    const s4 = t('bf.t4', f.npv20, f.npv30, f.breakEven);
+    const s5 = f.lever ? t(V === 'green' ? 'bf.t5.g' : 'bf.t5', f.lever) : t('bf.t5.none');
+    return [s1, s2, s3, s4, s5].map((n, i) => ({ id: ['verdict', 'invest', 'payback', 'risk', 'action'][i], title: t('bf.h' + (i + 1)), narration: n, auto: true }));
+  }
+
+  function openBrief(autoplay) {
+    const c = curCase();
+    if (!c) return;
+    const f = briefFacts(c), key = JSON.stringify(f);
+    micHalt(); if (tts) tts.stop(); sayKey = null;
+    getTTS();
+    if (autoplay && tts && tts.mode === 'browser' && 'speechSynthesis' in window && window.SpeechSynthesisUtterance) {
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (err) { /* priming only */ }
+    }
+    const cached = briefCache[key];
+    briefState = { cid: c.id, f, key, slides: cached || briefTemplates(f, blank(E.evalCase(c))), i: 0, playing: false, speaking: false, word: -1, loading: !cached && !!agent, fallback: false, open: true };
+    paintBrief(true);
+    if (!cached && agent) {
+      const st = briefState;
+      agent.briefing(f).then((s) => {
+        const tp = briefTemplates(f, blank(E.evalCase(c)));
+        const slides = tp.map((d, i) => {
+          const a = s.slides[i];
+          return a && a.narration && self.FBCAgent.narrationUsesOnlyFacts(a.narration, f) ? { id: d.id, title: a.title || d.title, narration: a.narration, auto: false } : d;
+        });
+        briefCache[key] = slides;
+        if (briefState !== st) return;
+        st.slides = slides; st.loading = false;
+        paintBrief();
+        if (autoplay) briefPlay();
+      }).catch(() => { if (briefState !== st) return; st.loading = false; paintBrief(); if (autoplay) briefPlay(); });
+    } else if (autoplay) briefPlay();
+  }
+  function closeBrief() {
+    if (tts) tts.stop();
+    briefState = null;
+    const ov = $('#brief'); if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+    document.body.classList.remove('rp-open');
+  }
+
+  function briefVisual(c, e, f, id) {
+    const W = 320, H = 170;
+    if (id === 'verdict') {
+      return `<div class="bfseal v-${f.verdict}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" class="sring"/><circle cx="100" cy="100" r="74" class="sfill"/><path d="M100 30 160.6 65v70L100 170 39.4 135V65Z" class="shex"/></svg><b>${esc(f.verdictText)}</b></div>`;
+    }
+    if (id === 'invest') {
+      const Hi = 190, ax = Hi - 52;
+      const N = Math.min(e.N, Math.max(12, e.LT + e.R + 6)), X = (m) => 24 + (m / N) * (W - 40);
+      const band = e.LT ? `<rect x="${X(0.5)}" y="24" width="${(X(e.LT + 0.5) - X(0.5)).toFixed(1)}" height="${ax - 24}" class="bfband"/><text x="${((X(0.5) + X(e.LT + 0.5)) / 2).toFixed(1)}" y="40" class="bft" text-anchor="middle">${esc(f.leadTime)}</text>` : '';
+      const ramp = e.R ? `<rect x="${X(e.LT + 0.5)}" y="24" width="${(X(e.LT + e.R + 0.5) - X(e.LT + 0.5)).toFixed(1)}" height="${ax - 24}" class="bframp"/>` : '';
+      return `<svg class="bfsvg" viewBox="0 0 ${W} ${Hi}" role="img" aria-label="${esc(t('bf.h2'))}">${band}${ramp}<line x1="20" x2="${W - 10}" y1="${ax}" y2="${ax}" class="bfax"/>
+        <rect x="${X(0) - 9}" y="${ax}" width="18" height="0" class="bfcx"><animate attributeName="height" from="0" to="30" dur=".8s" fill="freeze"/></rect>
+        <text x="${X(0) + 16}" y="${ax + 16}" class="bfs bfm0">${esc(t('bf.m0'))}</text><text x="${X(0) + 16}" y="${ax + 36}" class="bft neg bfcap0">${esc(f.capex)}</text></svg>`;
+    }
+    if (id === 'payback') {
+      const cum = e.base.cum, N = e.N;
+      let mn = Math.min(0, ...cum), mx = Math.max(0, ...cum); const pd = (mx - mn) * 0.12 || 1; mn -= pd; mx += pd;
+      const X = (m) => 16 + (m / N) * (W - 32), Y = (v) => 14 + ((mx - v) / (mx - mn)) * (H - 40);
+      const pts = cum.map((v, m) => `${X(m).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+      const pb = e.base.pb, mk2 = pb != null ? `<line x1="${X(pb).toFixed(1)}" x2="${X(pb).toFixed(1)}" y1="12" y2="${H - 22}" class="bfpbl"/><circle cx="${X(pb).toFixed(1)}" cy="${Y(0).toFixed(1)}" r="7" class="bfpbd"/><text x="${Math.min(W - 70, X(pb) + 8).toFixed(1)}" y="${(Y(0) - 12).toFixed(1)}" class="bft pos">${esc(t('bf.month', pb))}</text>` : '';
+      return `<svg class="bfsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('bf.h3'))}"><line x1="10" x2="${W - 10}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="bfax"/><polyline points="${pts}" class="bfcurve" pathLength="1"/>${mk2}</svg>`;
+    }
+    if (id === 'risk') {
+      const rows = [[t('rp.base'), e.base.npv], ['−20%', E.evalCase(c, 0.2).at.npv], ['−30%', E.evalCase(c, 0.3).at.npv]];
+      const mx = Math.max(1, ...rows.map((r) => Math.abs(r[1]))), mid = W / 2;
+      return `<svg class="bfsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('bf.h4'))}"><line x1="${mid}" x2="${mid}" y1="8" y2="${H - 8}" class="bfax"/>${rows.map((r, i) => {
+        const w = (Math.abs(r[1]) / mx) * (W / 2 - 70), y = 18 + i * 50, x = r[1] >= 0 ? mid : mid - w;
+        return `<text x="8" y="${y + 18}" class="bfs">${esc(r[0])}</text><rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="26" rx="5" class="${r[1] >= 0 ? 'bfpos' : 'bfneg'}" style="animation-delay:${i * 0.25}s"/><text x="${(r[1] >= 0 ? mid + w + 6 : mid - w - 6).toFixed(1)}" y="${y + 18}" class="bft ${r[1] >= 0 ? 'pos' : 'neg'}" text-anchor="${r[1] >= 0 ? 'start' : 'end'}">${esc(money(r[1], c))}</text>`;
+      }).join('')}</svg>`;
+    }
+    return `<div class="bflever">${ICON.spark}<p>${esc(f.lever || t('bf.lv.none'))}</p></div><div class="bfx"><button class="btn" data-a="bf-x" data-v="chart">${ICON.chart}<span>${t('bf.x.explore')}</span></button><button class="btn" data-a="bf-x" data-v="live">${ICON.live}<span>${t('bf.x.live')}</span></button><button class="btn" data-a="bf-x" data-v="adjust">${ICON.edit}<span>${t('bf.x.adjust')}</span></button><button class="btn pri" data-a="bf-x" data-v="report">${ICON.report}<span>${t('bf.x.report')}</span></button></div>`;
+  }
+
+  function paintBrief(focus) {
+    const ov = $('#brief'), B = briefState;
+    if (!ov || !B) return;
+    const c = S.cases.find((x) => x.id === B.cid);
+    if (!c) return closeBrief();
+    const e = blank(E.evalCase(c)), s = B.slides[B.i], last = B.i === B.slides.length - 1;
+    const words = s.narration.split(/(\s+)/);
+    let wi = -1;
+    const cap = words.map((w) => (/^\s+$/.test(w) ? w : `<span${++wi === B.word ? ' class="on"' : ''}>${esc(w)}</span>`)).join('');
+    const rate = tts ? tts.rate : 1, muted = tts ? tts.muted : false;
+    ov.innerHTML = `<div class="bfin" role="dialog" aria-modal="true" aria-labelledby="bf-title">
+      <div class="bftop">${brandEmblem(26)}<span class="kick">${t('bf.kick')} · ${B.i + 1}/${B.slides.length}</span><span class="grow"></span><button class="hb" data-a="bf-close" id="bf-close" aria-label="${esc(t('bf.close'))}">✕</button></div>
+      <div class="bfdots">${B.slides.map((x, i) => `<button class="${i === B.i ? 'on' : i < B.i ? 'done' : ''}" data-a="bf-go" data-v="${i}" aria-label="${esc(t('bf.h' + (i + 1)))}"></button>`).join('')}</div>
+      ${briefChairs(c, B.i)}
+      <div class="bfslide s-${s.id}"><span class="bfk">${t('bf.h' + (B.i + 1))} · ${esc(seatName(briefSpeakers(c)[B.i] || 'narr'))}</span><h2 id="bf-title">${esc(s.title || t('bf.h' + (B.i + 1)))}</h2><div class="bfvis">${briefVisual(c, e, B.f, s.id)}</div></div>
+      <div class="bfcap" aria-live="off"><p>${B.loading ? `<span class="spin"></span>${t('bf.load')}` : cap}</p><small class="mut">${B.loading ? '' : s.auto ? t('bf.auto') : t('bf.ai')}${B.fallback ? ' · ' + t('bf.novoice') : ''}</small></div>
+      <div class="bfctl" role="group" aria-label="${esc(t('bf.controls'))}">
+        <button class="hb" data-a="bf-prev"${B.i === 0 ? ' disabled' : ''} aria-label="${esc(t('bf.prev'))}">‹</button>
+        <button class="hb play" data-a="bf-play"${B.loading ? ' disabled' : ''} aria-label="${esc(t(B.playing ? 'bf.pause' : 'bf.play'))}">${B.playing ? '❚❚' : '▶'}</button>
+        <button class="hb" data-a="bf-next"${last ? ' disabled' : ''} aria-label="${esc(t('bf.next'))}">›</button>
+        <button class="hb" data-a="bf-mute" aria-pressed="${muted}" aria-label="${esc(t('bf.mute'))}">${muted ? t('bf.muted') : t('bf.sound')}</button>
+        <button class="hb" data-a="bf-rate" aria-label="${esc(t('bf.rate'))}">${String(rate).replace('.', S.lang === 'pt' ? ',' : '.')}x</button>
+      </div></div>`;
+    ov.hidden = false; B.painted = B.i;
+    document.body.classList.add('rp-open');
+    if (focus) { const b = $('#bf-close'); if (b) b.focus(); }
+  }
+  function briefChairs(c, i) {
+    const sp = briefSpeakers(c), roles = sp.filter((r, k) => r !== 'narr' && sp.indexOf(r) === k);
+    if (!roles.length) return '';
+    return `<div class="bfch" aria-hidden="true">${roles.map((r) => `<span class="chair${sp[i] === r ? ' spk' : ''}"><span class="cs">${CHAIR_SVG}</span><span class="plate">${esc(seatName(r))}</span></span>`).join('')}</div>`;
+  }
+  function paintCtl() {
+    const B = briefState, ov = $('#brief');
+    if (!B || !ov) return;
+    const pb = $('[data-a="bf-play"]', ov), mb = $('[data-a="bf-mute"]', ov), rb = $('[data-a="bf-rate"]', ov);
+    if (pb) { pb.textContent = B.playing ? '❚❚' : '▶'; pb.setAttribute('aria-label', t(B.playing ? 'bf.pause' : 'bf.play')); }
+    if (mb && tts) { mb.textContent = tts.muted ? t('bf.muted') : t('bf.sound'); mb.setAttribute('aria-pressed', String(tts.muted)); }
+    if (rb && tts) rb.textContent = String(tts.rate).replace('.', S.lang === 'pt' ? ',' : '.') + 'x';
+  }
+  function briefSpeak() {
+    const B = briefState;
+    if (!B || !tts) return;
+    const my = B.i, s = B.slides[my];
+    const repaint = B.painted !== my;
+    B.speaking = true; B.word = -1; B.fallback = false;
+    if (repaint) { B.painted = my; paintBrief(); } else { paintCtl(); $$('#brief .bfcap p span').forEach((el) => el.classList.remove('on')); }
+    const cc = S.cases.find((x) => x.id === B.cid), who = cc ? briefSpeakers(cc)[my] : 'narr';
+    tts.speak(s.narration, {
+      voice: VOX[who],
+      onBoundary: (ci) => {
+        if (!briefState || briefState.i !== my) return;
+        const spoken = self.FBCTTS.toSpeech(s.narration, S.lang === 'pt' ? 'pt' : 'en');
+        const n = spoken.slice(0, ci).split(/\s+/).filter(Boolean).length;
+        B.word = n; $$('#brief .bfcap p span').forEach((el, i) => el.classList.toggle('on', i === n));
+      },
+      onFallback: () => { if (briefState && briefState.i === my) { B.fallback = !tts.muted; const sm = $('#brief .bfcap small'); if (sm && B.fallback) sm.textContent += ' · ' + t('bf.novoice'); } },
+      onEnd: () => {
+        if (!briefState || briefState.i !== my) return;
+        B.speaking = false; B.word = -1;
+        if (B.playing && B.i < B.slides.length - 1) setTimeout(() => { if (briefState === B && B.playing && B.i === my) { B.i++; briefSpeak(); } }, 650);
+        else { B.playing = false; paintCtl(); }
+      },
+    });
+  }
+  function briefPlay() {
+    const B = briefState;
+    if (!B || B.loading) return;
+    if (!tts) { B.playing = false; paintBrief(); return; }
+    if (B.playing) { B.playing = false; tts.pause(); paintCtl(); return; }
+    B.playing = true;
+    if (B.speaking) { tts.resume(); paintCtl(); } else briefSpeak();
+  }
+  function briefGo(i) {
+    const B = briefState;
+    if (!B) return;
+    B.i = Math.max(0, Math.min(B.slides.length - 1, i));
+    if (tts) tts.stop();
+    B.speaking = false; B.word = -1; B.painted = B.i;
+    paintBrief();
+    if (B.playing) briefSpeak();
+  }
+
+  /* ---------- report ---------- */
+  function reportHTML(c) {
+    const e = blank(E.evalCase(c));
+    const sens = [0, 0.2, 0.3].map((d) => { const x = E.evalCase(c, d).at; return [d ? '−' + d * 100 + '%' : t('rp.base'), money(x.npv, c), pbF(x.pb), x.npv >= 0 ? t('rp.viable') : t('rp.not')]; });
+    let rec = e.v === 'none' ? t('vs.none') + '.' : e.v === 'green' ? t('rec.green', pbF(e.base.pb)) : e.v === 'amber' ? t('rec.amber', pct(e.be, 1)) : t('rec.red', vSub(e) + '.');
+    if (e.v !== 'green' && e.v !== 'none') {
+      const k1 = biz(c) ? 'P' : 'Cp', a = E.solve(c, { kpi: 'green', solve: k1 }), b = c.blocks.capex.on ? E.solve(c, { kpi: 'green', solve: 'I' }) : { value: null };
+      const parts = [];
+      if (a.value != null) parts.push(`${t('sv.' + k1)} ${biz(c) ? '≥' : '≤'} ${money(a.value, c, true)}`);
+      if (b.value != null) parts.push(`${t('sv.I')} ≤ ${money(b.value, c, true)}`);
+      rec += ' ' + (parts.length ? `${t('rec.reach')} ${parts.join(' · ')}.` : t('rec.none'));
+    }
+    const sum = [[t('k.npv'), money(e.base.npv, c, true)], [t('k.pb'), e.base.pb != null ? `${pbF(e.base.pb)} (${t('mo.m', e.base.pb)})` : t('pb.none')],
+      [t('sv.I'), money(e.I, c, true)], [t('f.r'), c.r + '%'], [t('f.H'), `${c.H} ${t('years')} (${e.N} ${t('u.mos')})`],
+      [t('k.be'), `${pct(e.be, 1)} · ${nf(e.beV)}\u00a0${t('u.peryr')}`], [t('k.roi'), e.roi == null ? t('noinv') : pct(e.roi)], [t(biz(c) ? 'k.bann' : 'k.ann'), money(e.ann, c, true)]];
+    if (e.wc) sum.push([t('k.wc'), money(e.wc, c, true)]);
+    if (e.ros != null) sum.push([t('k.ros'), pct(e.ros)]);
+    const prem = [];
+    for (const s of stepsOf(c)) prem.push([t('st.' + s + '.t'), summary(c, s)]);
+    for (const k of ['tax', 'freight', 'fixed']) if (c.blocks[k].on) c.blocks[k].lines.forEach((l) => prem.push(['', `${l.name || t('b.' + k)}: ${k === 'fixed' ? (biz(c) ? '' : money(l.a, c) + ' → ') + money(l.p, c) + t('u.mo') : l.kind === 'unit' ? money(l.val, c, true) + t('u.pc') : nf(l.val, 2) + '%'}${k !== 'fixed' && !biz(c) ? ' · ' + coreSide(c, l.side) : ''}`]));
+    if (c.blocks.capex.on) c.blocks.capex.items.forEach((x) => prem.push(['', `${x.name || t('b.capex')}: ${money(x.val, c, true)}`]));
+    E.subsOf(c).forEach((x) => prem.push(['', `${t('b.subs')} · ${x.name || '—'}: ${nf(x.q === '' || x.q == null ? 1 : x.q)} × ${money(x.val, c, true)}` +
+      (num(x.tool) ? ` · ${t('sb.tool')} ${money(x.tool, c, true)}` : '') + ` · ${x.mode === 'sub' ? `${nf(x.tax, 2)}% + ${money(x.log, c, true)}${t('u.pc')}` : t('sb.mode.pai')}`]));
+    const r = chartSVG({ w: 680, h: 330, N: e.N, LT: e.LT, R: e.R, cum: e.base.cum, f: e.base.f, upto: e.N, pb: e.base.pb, I: e.I, id: 'r', fmt: (v) => money(v, c),
+      lab: Object.assign(chartLabels(c, Object.assign({}, e, { at: e.base }), e.N)), aria: t('rp.chart') });
+    const date = new Date().toLocaleDateString(loc(), { day: '2-digit', month: 'long', year: 'numeric' });
+    const tbl = cashTable(c, Object.assign({}, e, { at: e.base, d: E.detail(c, 0) })).replace('class="cf"', 'class="cft"');
+    return `<header class="rph"><div><p class="rpk"><span class="rpe">${brandEmblem(22, { mono: true })}</span>${t('rp.title')}</p><h1>${esc(caseName(c))}</h1><p class="rpm">${t('rp.tpl')}: ${t('tpl.' + c.tpl)}${cityOf(c) ? ' · ' + esc(cityOf(c)) : ''} · ${t('rp.date')} ${esc(date)} · ${c.cur}</p></div>
+      <div class="seal v-${e.v}"><b>${t('v.' + e.v)}</b><small>${vSub(e)}</small></div></header>
+      <div class="rgrid"><section><h2>${t('rp.sum')}</h2><table class="kv"><tbody>${sum.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></section>
+      <section><h2>${t('rp.rec')}</h2><p class="rec">${esc(rec)}</p><h2>${t('rp.sens')}</h2><table class="tb"><thead><tr><th>${t('rp.scn')}</th><th>${t('k.npv')}</th><th>${t('k.pb')}</th><th>${t('rp.status')}</th></tr></thead>
+      <tbody>${sens.map((x) => `<tr>${x.map((y) => `<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></section></div>
+      ${reportOpinions(c, e)}
+      <section><h2>${t('rp.chart')}</h2><div class="rchart">${r.svg}</div></section>
+      <section><h2>${t('rp.cash')}</h2><div class="tw">${tbl}</div></section>
+      <section><h2>${t('rp.prem')}</h2><table class="tb prem"><tbody>${prem.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table></section>
+      <footer class="rpf">${t('rp.foot', c.cur)}</footer>`;
+  }
+  function reportText(c) {
+    const e = blank(E.evalCase(c));
+    return [`${t('rp.title')}: ${caseName(c)}`, `${t('v.' + e.v)}: ${vSub(e)}`, `${t('k.npv')}: ${money(e.base.npv, c, true)}`,
+      `${t('k.pb')}: ${pbF(e.base.pb)}`, `${t('sv.I')}: ${money(e.I, c, true)}`, `${t('f.r')}: ${c.r}%`, `${t('f.H')}: ${c.H} ${t('years')}`,
+      `${t('k.be')}: ${pct(e.be, 1)} (${nf(e.beV)}\u00a0${t('u.peryr')})`, `${t('k.roi')}: ${e.roi == null ? t('noinv') : pct(e.roi)}`].join('\n');
+  }
+  function openReport() {
+    const c = curCase();
+    if (!c) return;
+    rep.innerHTML = `<div class="rtool"><button class="btn" data-a="rclose">${t('rp.close')}</button><span class="grow"></span><button class="btn" data-a="rcopy" id="rcopy">${t('rp.copy')}</button>
+      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn pri" data-a="rprint">${t('rp.print')}</button></div>
+      <p class="rnote" id="rnote" hidden>${t('rp.pnote')}</p><article class="rp" id="rp">${reportHTML(c)}</article>`;
+    rep.hidden = false;
+    document.body.classList.add('rp-open');
+    rep.scrollTop = 0;
+  }
+  function closeReport() { rep.hidden = true; rep.innerHTML = ''; document.body.classList.remove('rp-open'); }
+
+  /* ---------- actions ---------- */
+  function twoTap(b, key, fn) {
+    if (b.dataset.armed) { fn(); return; }
+    b.dataset.armed = '1';
+    const old = b.innerHTML;
+    b.textContent = t(key);
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.innerHTML = old; } }, 3000);
+  }
+  function go(view) { S.view = view; resetSim(); render(); if (view === 'agent') scrollChat(); else window.scrollTo(0, 0); }
+  function openCase(id) {
+    const c = S.cases.find((x) => x.id === id);
+    S.cid = id; editAct = null; resetSim();
+    if (c && !c.done) { S.step = S.step || 0; go('setup'); } else go('case');
+  }
+  function addCase(c) { c.id = uid(); S.cases.unshift(c); return c; }
+  function stepTo(i) {
+    const c = curCase(), n = stepsOf(c).length;
+    S.step = Math.max(0, Math.min(n - 1, i)); ui.adv = null;
+    render(); window.scrollTo(0, 0);
+  }
+  function addLine(c, k, key) {
+    const B = biz(c), pre = PRE[k][B ? 'biz' : 'swap'].find((x) => x[0] === key), arr = arrOf(c, k);
+    c.blocks[k].on = true;
+    const name = key ? t('pl.' + key) : '';
+    if (k === 'capex') { if (!arr.length && c.blocks.capex.I) arr.push(item(t('b.capex'), c.blocks.capex.I)); arr.push(item(name, 0)); }
+    else if (k === 'subs') arr.push({ id: uid(), name: '', q: 1, val: 0, tool: 0, mode: 'pai', tax: 0, log: 0 });
+    else if (k === 'freight' && !B && (key === 'sea' || key === 'air')) {
+      arr.push(cost(name, pre[1], pre[2], pre[3] || 'a'));
+      const tb = c.blocks.tax;
+      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], pre[3] || 'a')); ui.taxHint = c.id; }
+      render(true); flash(document.getElementById('blk-tax'), 'snap');
+      return;
+    }
+    else if (k === 'fixed') arr.push(fixl(name, 0, 0));
+    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, pre ? pre[3] || 'a' : 'a'));
+    render(true);
+    const ins = $$(`[data-k^="${arrPath(k)}.${arr.length - 1}."]`).filter((x) => x.type !== 'text' && x.tagName === 'INPUT');
+    const target = key ? ins[ins.length - 1] : $(`[data-k="${arrPath(k)}.${arr.length - 1}.name"]`);
+    if (target) target.focus();
+  }
+  /* ---------- V4: account, menu, learn, board chairs, personas and cross rules ---------- */
+  const XR = self.FBCRules, VOX = (self.FBCTTS && self.FBCTTS.VOICES) || {};
+  const metaC = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? m.content : ''; };
+  let auth = null;
+  try { if (self.FBCAuth) auth = self.FBCAuth.createAuth({ mode: metaC('fbc-auth') === 'supabase' ? 'supabase' : 'local', url: metaC('fbc-supabase-url'), anonKey: metaC('fbc-supabase-anon') }); } catch (err) { auth = null; }
+  const user = () => (auth ? auth.current() : null);
+  const initials = (u) => { const s = (u.name || u.email || '?').trim(); const p = s.split(/[\s@._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); };
+
+  function paintUser() {
+    const b = $('#userb');
+    if (!b) return;
+    const u = user();
+    b.innerHTML = u ? `<span class="av">${esc(initials(u))}</span>` : `<span class="av guest">${ICON.user}</span>`;
+    b.setAttribute('aria-label', t('um.acct'));
+    b.setAttribute('aria-expanded', String(!!ui.menu));
+    const m = $('#umenu');
+    if (m) { m.hidden = !ui.menu; m.innerHTML = ui.menu ? umenuHTML() : ''; }
+    const lg = $('#login');
+    if (lg) { lg.hidden = !ui.login; lg.innerHTML = ui.login ? loginHTML() : ''; }
+  }
+  function umenuHTML() {
+    const u = user(), it = (a, ic, b, s) => `<button class="umi" role="menuitem" data-a="${a}">${ICON[ic]}<span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
+    return `<div class="um-h">${u ? `<span class="av">${esc(initials(u))}</span><span><b>${esc(u.name || u.email)}</b>${u.name ? `<small>${esc(u.email)}</small>` : ''}</span>` : `<span class="av guest">${ICON.user}</span><span><small>${t('um.guest')}</small></span>`}</div>
+      ${u ? '' : it('login', 'user', t('um.login'))}
+      ${it('cases', 'folder', t('um.cases', S.cases.length))}
+      ${it('learn', 'learn', t('um.learn'), t('um.learn.d'))}
+      ${u ? it('logout', 'back', t('um.out'), auth && auth.mode === 'local' ? t('um.local') : '') : ''}`;
+  }
+  function loginHTML() {
+    const L = ui.login, up = L.tab === 'up';
+    return `<div class="lgin" role="dialog" aria-modal="true" aria-labelledby="lg-t"><div class="lg-h">${brandEmblem(30)}<h2 id="lg-t">${t(up ? 'lg.up' : 'lg.in')}</h2><span class="grow"></span><button class="hb" data-a="lg-x" aria-label="${esc(t('lg.x'))}">✕</button></div>
+      ${L.why === 'sync' ? `<p class="mut sm">${t('lg.sync')}</p>` : ''}
+      <form id="lg-form" novalidate>
+      ${up ? `<label class="lgf"><span>${t('lg.name')}</span><input id="lg-n" autocomplete="name" maxlength="60" value="${esc(L.n || '')}"></label>` : ''}
+      <label class="lgf"><span>${t('lg.email')}</span><input id="lg-e" type="email" inputmode="email" autocomplete="email" required value="${esc(L.e || '')}"></label>
+      <label class="lgf"><span>${t('lg.pw')}</span><input id="lg-p" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="8" required></label>
+      ${L.err ? `<p class="lg-err" role="alert">${esc(t('lg.e.' + L.err))}</p>` : ''}
+      <button class="btn pri big" type="submit" data-a="lg-go"${L.busy ? ' disabled' : ''}>${L.busy ? '<span class="spin"></span>' : ''}<span>${t(up ? 'lg.up' : 'lg.in')}</span></button></form>
+      <button class="lnk" data-a="lg-tab">${t(up ? 'lg.sw.in' : 'lg.sw.up')}</button>
+      <div class="lg-or"><span>${t('lg.or')}</span></div>
+      <button class="btn lg-g" data-a="lg-google"${auth && auth.googleReady ? '' : ' disabled'}>${ICON.google}<span>${t('lg.google')}</span></button>
+      ${auth && auth.googleReady ? '' : `<p class="mut sm">${t('lg.google.off')}</p>`}
+      ${!auth || auth.mode === 'local' ? `<p class="mut sm lg-note">${t('lg.local')}</p>` : ''}</div>`;
+  }
+  function openLogin(why) { ui.menu = false; ui.login = { tab: 'in', why: why || '', err: null, busy: false }; paintUser(); const e = $('#lg-e'); if (e) e.focus(); }
+  function closeLogin() { ui.login = null; paintUser(); }
+  function loginGo() {
+    const L = ui.login;
+    if (!L || L.busy) return;
+    if (!auth) { L.err = 'unavailable'; paintUser(); return; }
+    const e = ($('#lg-e') || {}).value || '', p = ($('#lg-p') || {}).value || '', n = ($('#lg-n') || {}).value || '';
+    L.e = e; L.n = n; L.busy = true; L.err = null; paintUser();
+    (L.tab === 'up' ? auth.signUp(e, p, n) : auth.signIn(e, p)).then(() => {
+      ui.login = null; paintUser(); render(true);
+    }, (err) => { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); const f = $('#lg-p'); if (f) f.focus(); });
+  }
+
+  /* Learn: short guides and the training missions. */
+  const GUIDES = ['npv', 'pb', 'slack', 'wacc', 'capex', 'lt', 'wc', 'transit', 'dep'];
+  function learnHTML() {
+    const tab = ui.learnTab === 'train' ? 'train' : 'guides';
+    const tabs = `<div class="seg ltabs" role="tablist">${['guides', 'train'].map((k) => `<button role="tab" data-a="ltab" data-v="${k}" aria-selected="${tab === k}" aria-pressed="${tab === k}">${t('tab.' + k)}</button>`).join('')}</div>`;
+    const body = tab === 'guides'
+      ? `<div class="guides">${GUIDES.map((g) => `<details class="card guide"><summary><b>${t('g.' + g + '.t')}</b>${ICON.next}</summary><p>${t('g.' + g + '.d')}</p></details>`).join('')}</div>`
+      : `<p class="lead">${t('train.d')}</p>${trainList()}`;
+    return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div>
+      <section><span class="kick">${t('learn.kick')}</span><h1 class="ttl1">${t('learn.t')}</h1></section>${tabs}${body}`;
+  }
+
+  /* Chairs. All chairs share the same drawing and color; only the nameplate and status square differ. */
+  const CHAIR_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="3" width="20" height="18" rx="6"/><rect x="6" y="20" width="28" height="8" rx="3.5"/><path d="M11 28v9M29 28v9"/></svg>';
+  const seatName = (r) => t('seat.' + r);
+  const SEVR = { red: 3, amber: 2, green: 1, info: 1, wait: 0 };
+  const worst = (a, b) => ((SEVR[a] || 0) >= (SEVR[b] || 0) ? a : b);
+  const sqOf = (st) => (st === 'info' ? 'green' : st || 'wait');
+  function chairHTML(role, st, spk, info, off) {
+    // A chair in the talk shows a ticked box in its status color; a chair left out shows an empty box.
+    const q = off ? `<button class="sq off" data-a="risk-tog" role="checkbox" aria-checked="false" aria-label="${esc(t('risk.on') + ': ' + seatName(role))}"></button>`
+      : st == null ? '' : `<i class="sq on s-${sqOf(st)}" role="img" aria-label="${esc(t('sq.' + sqOf(st)))}">${ICON.check}</i>`;
+    const ib = info ? `<button class="cinfo" data-a="risk-info" aria-label="${esc(t('risk.i'))}" aria-expanded="${!!ui.riskInfo}">i<span class="tip" role="tooltip">${esc(t('risk.info'))}</span></button>` : '';
+    const tog = info ? `<button class="ctog" data-a="risk-tog">${esc(t(off ? 'risk.on' : 'risk.off'))}</button>` : '';
+    return `<div class="chair r-${role}${spk ? ' spk' : ''}${role === 'you' ? ' you' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${CHAIR_SVG}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
+  }
+  function mesaHTML(roles, stat, extra, mini, infoRole, after, offRoles) {
+    const spk = ui.spk || null, offs = offRoles || [];
+    return `<div class="mesa${mini ? ' mini' : ''}${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">
+      <div class="arc n${roles.length}">${roles.map((r) => chairHTML(r, stat[r] || 'wait', spk === r, r === infoRole, offs.includes(r))).join('')}</div>
+      <div class="desk" aria-hidden="true"></div>
+      <div class="you-row">${chairHTML('you', null, false)}${extra ? `<div class="mtog">${extra}</div>` : ''}</div>${after || ''}</div>`;
+  }
+  function setSpk(role) {
+    ui.spk = role || null;
+    const m = $('#mesa');
+    if (!m) return;
+    m.classList.toggle('has-spk', !!role);
+    $$('.chair', m).forEach((el) => el.classList.toggle('spk', el.dataset.role === role));
+
+  }
+  let spkT = 0;
+  function playSpk(list) {
+    clearTimeout(spkT);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !list.length) { setSpk(null); return; }
+    let k = 0;
+    const tick = () => { if (k >= list.length) { setSpk(null); return; } setSpk(list[k++]); spkT = setTimeout(tick, 1500); };
+    tick();
+  }
+
+  /* Cross rules (deterministic, free, instant). */
+  function alertsOf(c) {
+    if (!XR || !c) return [];
+    try { return XR.evaluate(c, E, { money: (v) => money(v, c), pct: (f) => pct(f, 1), n: (v) => nf(v, 1) }); } catch (err) { return []; }
+  }
+  const alertText = (a) => t('cr.' + a.id, ...a.args);
+  const ruleTexts = (c) => alertsOf(c).filter((a) => a.sev !== 'info').map(alertText);
+
+  /* Board room. */
+  const SEATS = ['eng', 'ops', 'vp', 'fin', 'mkt', 'risk']; // every chair sits at the table; the Risk Director joins the talk once turned on
+  const boardRoles = (c) => SEATS.filter((r) => r !== 'risk' || agentOf(c).risk);
+  const isBoard = (c) => !!(c && c.room === 'board');
+  function boardStatus(c) {
+    const A = agentOf(c), ai = A.chairs || {}, out = {}, started = (c.chat || []).some((m) => m.role === 'assistant');
+    for (const r of boardRoles(c)) out[r] = ai[r] || 'wait';
+    if (started) for (const a of alertsOf(c)) {
+      if (a.sev === 'info') continue;
+      if (out[a.role] != null) out[a.role] = worst(out[a.role] === 'wait' ? 'green' : out[a.role], a.sev);
+      if (a.kind === 'risk' && out.risk != null) out.risk = worst(out.risk === 'wait' ? 'green' : out.risk, a.sev);
+    }
+    const e = blank(E.evalCase(c));
+    out.vp = e.v === 'none' ? 'wait' : e.v;
+    return out;
+  }
+  function boardMesa(c) {
+    const info = ui.riskInfo ? `<div class="rinfo r-risk" role="dialog" aria-label="${esc(t('risk.i'))}"><p>${esc(t('risk.info'))}</p><div class="wa-quick"><button class="chip" data-a="risk-call"${ui.ag && ui.ag.busy ? ' disabled' : ''}>${esc(t('risk.call'))}</button><button class="chip" data-a="risk-x">${esc(t('risk.x'))}</button></div></div>` : '';
+    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info, agentOf(c).risk ? [] : ['risk']);
+  }
+  function boardNew() {
+    const n = addCase(mk('biz', {}, {}, { example: false, H: 3, name: '' }));
+    n.room = 'board'; n.chat = []; n.agent = { tplLock: false, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} };
+    S.cid = n.id; ui.ag = null; ui.agPick = null; ui.spk = null; go('agent');
+  }
+  /* Compact 3-column fire test inside the chat (no wide tables). */
+  function sensCard(c) {
+    const row = [0, 0.2, 0.3].map((d) => E.evalCase(c, d).at.npv);
+    return `<div class="wa-sens" role="table" aria-label="${esc(t('brd.sens'))}"><div role="row"><span role="columnheader">${t('brd.base')}</span><span role="columnheader">−20%</span><span role="columnheader">−30%</span></div>
+      <div role="row">${row.map((v) => `<b class="n ${v >= 0 ? 'pos' : 'neg'}" role="cell">${esc(money(v, c))}</b>`).join('')}</div></div>`;
+  }
+  /* Board answer: the VP speaks first, then each chair that raised a hand; each question sits with the chair that asks it. */
+  function boardBubbles(m, i, sayB, src, dev, vpBtn) {
+    const lab = (r) => `<small class="who">${esc(seatName(r))}</small>`;
+    if (m.spk) {
+      const q = m.q && m.q[0] ? `<p class="brd-q">${esc(m.q[0])}</p>` : '';
+      const hand = m.hand && !S.vpOff ? contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.hand)}</p>${vpBtn ? `<div class="bubact"><button class="vpx" data-a="vp-off">${esc(t('vp.off'))}</button></div>` : ''}</div>`) : '';
+      return hand + contact(m.spk, `<div class="bub ai brd r-${m.spk}" data-role="${m.spk}">${lab(m.spk)}<p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}<div class="bubact">${sayB}</div></div>`);
+    }
+    const qs = {};
+    (m.q || []).forEach((q, k) => { const r = (m.qby && m.qby[k]) || 'vp'; const has = r === 'vp' || (m.chairs || []).some((x) => x.role === r && x.say); (qs[has ? r : 'vp'] = qs[has ? r : 'vp'] || []).push(q); });
+    const ql = (r) => (qs[r] && qs[r].length ? `<ol class="agq">${qs[r].map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '');
+    let h = contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.text)}</p>${miniChart(m.chart)}${ql('vp')}${src}${dev}<div class="bubact">${sayB}</div></div>`);
+    for (const x of m.chairs || []) if (x.say) h += contact(x.role, `<div class="bub ai brd r-${x.role}" data-role="${x.role}">${lab(x.role)}<p>${esc(x.say)}</p>${ql(x.role)}</div>`);
+    return h;
+  }
+  /* A chat row like a contact in a group chat: round photo with the chair drawing, in the chair's color. */
+  const contact = (role, bub) => `<div class="brow r-${role}"><span class="bav" aria-hidden="true">${CHAIR_SVG}</span>${bub}</div>`;
+  function saySegs(key) {
+    const c = curCase(), m = /^ag:/.test(key) && c && c.chat && c.chat[+key.split(':')[1]];
+    if (!m || !m.board) return null;
+    if (m.spk) return [{ role: 'vp', text: S.vpOff ? '' : m.hand || '' }, { role: m.spk, text: m.text }, { role: m.spk, text: (m.q || [])[0] || '' }].filter((x) => x.text);
+    const segs = [{ role: 'vp', text: m.text }];
+    (m.chairs || []).forEach((x) => { if (x.say) segs.push({ role: x.role, text: x.say }); });
+    (m.q || []).forEach((q, k) => segs.push({ role: (m.qby && m.qby[k]) || 'vp', text: q }));
+    return segs.filter((s) => s.text);
+  }
+
+  /* Wizard personas: Business Consultant (+ The Pessimist) for a new business; Project Manager and Risk Manager for industrial cases. */
+  const persOf = (c) => (c.pers = c.pers || { adv: true, risk: false });
+  const advRole = (c) => (biz(c) ? 'consult' : 'pm');
+  const riskRole = (c) => (biz(c) ? 'pess' : 'rm');
+  const roleKind = (r) => (r === 'consult' || r === 'pm' ? 'advisor' : 'risk');
+  function persRoles(c) { const P = persOf(c), r = []; if (biz(c) || P.adv) r.push(advRole(c)); if (P.risk) r.push(riskRole(c)); return r; }
+  function xrAll(c) {
+    const steps = stepsOf(c), i = Math.min(S.step || 0, steps.length - 1);
+    return alertsOf(c).filter((a) => { const k = steps.indexOf(a.step); return k >= 0 && k <= i; });
+  }
+  function persStatus(c, role, list) {
+    let s = 'green';
+    for (const a of list || xrAll(c)) if (a.kind === roleKind(role) && a.sev !== 'info') s = worst(s, a.sev);
+    return s;
+  }
+  function wzMesa(c) {
+    const roles = persRoles(c), list = xrAll(c), st = {};
+    for (const r of roles) st[r] = persStatus(c, r, list);
+    const P = persOf(c), B = biz(c);
+    const tog = (id, on, r) => `<label class="sw sm"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${seatName(r)}</span></label>`;
+    const extra = (B ? '' : tog('pers-adv', P.adv, 'pm')) + tog('pers-risk', P.risk, riskRole(c));
+    return `<div class="pers"><span class="kick">${t('pers.t')}</span>${mesaHTML(roles, st, extra, true)}</div>`;
+  }
+  const xrKey = (a) => a.id + ':' + a.sev;
+  function xrVisible(c) {
+    const kinds = persRoles(c).map(roleKind), seen = c.xrSeen || [];
+    return xrAll(c).filter((a) => kinds.includes(a.kind) && !seen.includes(xrKey(a))).sort((a, b) => SEVR[b.sev] - SEVR[a.sev]);
+  }
+  function paintXR() {
+    const c = curCase(), box = $('#xrb');
+    if (!c || !box || S.view !== 'setup') return;
+    const list = xrAll(c);
+    for (const r of persRoles(c)) { const el = $(`#mesa .chair[data-role="${r}"] .sq`); if (el) { const s = sqOf(persStatus(c, r, list)); el.className = 'sq s-' + s; el.setAttribute('aria-label', t('sq.' + s)); } }
+    const x = ui.xr && ui.xr.cid === c.id ? ui.xr : null;
+    const vis = xrVisible(c), a = x && x.open ? x.alert : vis[0];
+    if (!a) { box.hidden = true; box.innerHTML = ''; return; }
+    const role = a.kind === 'advisor' ? advRole(c) : riskRole(c), open = !!(x && x.open), more = vis.filter((z) => xrKey(z) !== xrKey(a)).length;
+    box.hidden = false;
+    box.className = 'xrb s-' + sqOf(a.sev);
+    box.innerHTML = `<div class="xr-row"><button class="xr-main" data-a="xr-open" aria-expanded="${open}"><span class="cs mini">${CHAIR_SVG}<i class="sq s-${sqOf(a.sev)}"></i></span><span class="xr-tx"><small>${esc(seatName(role))}${more ? ` · ${t('xr.more', more)}` : ''}</small><span>${esc(alertText(a))}</span></span></button>
+      <button class="lnk xr-ok" data-a="xr-ok">${t('xr.ok')}</button></div>
+      ${open ? `<div class="xr-reply">${x.res ? `<p class="xr-res"><b>${esc(seatName(role))}:</b> ${esc(x.res)}</p>` : ''}${x.err ? `<p class="warn sm">${esc(x.err)}</p>` : ''}
+        <div class="xr-in"><textarea id="xr-in" rows="2" maxlength="4000" placeholder="${esc(t('xr.ph'))}"${x.busy ? ' disabled' : ''}>${esc(x.draft || '')}</textarea>${micBtn('xr-in', x.busy)}<button class="hb send" data-a="xr-send" aria-label="${esc(t('xr.send'))}"${x.busy ? ' disabled' : ''}>${x.busy ? '<span class="spin"></span>' : ICON.send}</button></div>
+        ${x.busy ? `<small class="mut">${t('xr.busy')}</small>` : ''}</div>` : `<button class="lnk xr-ans" data-a="xr-open">${t('xr.reply')}</button>`}`;
+  }
+  function xrSend() {
+    const c = curCase(), x = ui.xr;
+    if (!c || !x || !x.alert || x.busy) return;
+    const el = $('#xr-in'), msg = String((el ? el.value : x.draft) || '').trim().slice(0, 4000);
+    if (!msg) { if (el) el.focus(); return; }
+    micHalt();
+    x.draft = msg; x.err = null;
+    if (!agent) { x.err = t('xr.noai'); paintXR(); return; }
+    if (!ensureCode()) { x.err = t('ag.e.need_code'); paintXR(); return; }
+    const a = x.alert, role = a.kind === 'advisor' ? advRole(c) : riskRole(c);
+    x.busy = true;
+    const p = agent.interview({ lang: S.lang, tpl: c.tpl, tplLocked: true, current: compactCase(c), engine: engineSnap(c), history: [], message: msg, research: false,
+      persona: role, step: { id: a.step, title: t('st.' + a.step + '.t'), alert: alertText(a) }, rules: ruleTexts(c) });
+    paintXR();
+    p.then((turn) => {
+      applyPatch(c, turn.patch);
+      x.busy = false; x.draft = '';
+      x.res = [turn.reply].concat(turn.questions || []).filter(Boolean).join(' ');
+      save();
+      if (S.view === 'setup' && S.cid === c.id) render(true);
+    }).catch((err) => {
+      const code = (err && err.code) || 'unavailable';
+      if (code === 'need_code') setCode('');
+      x.busy = false; x.err = t('ag.e.' + (['not_granted', 'rate_limited', 'refused', 'network', 'bad_output', 'need_code'].includes(code) ? code : 'unavailable'));
+      if (code === 'not_granted' && agent && agent.mode === 'artifact') agent = null;
+      paintXR();
+    });
+  }
+
+  /* Board opinions on the result screen. */
+  function opinionsHTML(c) {
+    const list = alertsOf(c);
+    const B = biz(c), who = (a) => (isBoard(c) ? (a.kind === 'risk' && agentOf(c).risk ? 'risk' : a.role) : a.kind === 'advisor' ? (B ? 'consult' : 'pm') : (B ? 'pess' : 'rm'));
+    const items = list.map((a) => `<li class="s-${sqOf(a.sev)}"><i class="sq s-${sqOf(a.sev)}"></i><span><small>${esc(seatName(who(a)))}</small>${esc(alertText(a))}</span></li>`).join('');
+    return `<section class="card ops"><div class="ch-head"><h2>${t('pa.t')}</h2></div>${items ? `<ul class="opl">${items}</ul>` : `<p class="mut sm">${t('pa.none')}</p>`}</section>`;
+  }
+  /* Report sections built from the same rules (white, editorial, no chairs). */
+  function reportOpinions(c, e) {
+    const list = alertsOf(c), ul = (arr) => (arr.length ? `<ul class="rop">${arr.map((a) => `<li><b class="rsv s-${sqOf(a.sev)}">${esc(t('sq.' + sqOf(a.sev)))}</b> ${esc(alertText(a))}</li>`).join('')}</ul>` : `<p class="rop0">${t('rp.noalert')}</p>`);
+    const adv = (r) => list.filter((a) => a.kind === 'advisor' && a.role === r);
+    const risks = list.filter((a) => a.kind === 'risk');
+    const be = e.v !== 'none' ? `<p class="rop0">${esc(t('rp.beline', pct(e.be, 1)))}</p>` : '';
+    return `<div class="rgrid rops"><section><h2>${t('rp.tech')}</h2>${ul(adv('eng'))}</section><section><h2>${t('rp.opsp')}</h2>${ul(adv('ops'))}</section>
+      <section><h2>${t('rp.finp')}</h2>${ul(adv('fin'))}</section><section><h2>${t('rp.risks')}</h2>${ul(risks)}${be}</section></div>`;
+  }
+  /* Who speaks each briefing slide. */
+  function briefSpeakers(c) {
+    if (isBoard(c)) return ['vp', 'eng', 'fin', agentOf(c).risk ? 'risk' : 'mkt', 'vp'];
+    const P = persOf(c);
+    if (biz(c)) return ['consult', 'consult', 'consult', P.risk ? 'pess' : 'consult', 'consult'];
+    if (P.adv || P.risk) { const a = P.adv ? 'pm' : 'narr'; return [a, a, a, P.risk ? 'rm' : a, a]; }
+    return ['narr', 'narr', 'narr', 'narr', 'narr'];
+  }
+
+  function act(a, v, b) {
+    const c = curCase(), now = Date.now(), s = c && sess(c);
+    switch (a) {
+      case 'home': ui.menu = false; go('home'); break;
+      case 'new': ui.door = null; go('new'); break;
+      case 'cases': ui.menu = false; ui.syncNote = false; go('cases'); break;
+      case 'skin': S.skin = S.skin === 'night' ? 'day' : 'night'; render(true); break;
+      case 'lang': S.lang = S.lang === 'en' ? 'pt' : 'en'; ui.adv = null; micHalt(); if (tts) tts.stop(); tts = null; sayKey = null; initVoice(); render(true); break;
+      case 'help': {
+        ui.help[v] = !ui.help[v];
+        $$(`[data-a="help"][data-v="${v}"]`).forEach((x) => x.setAttribute('aria-expanded', String(!!ui.help[v])));
+        $$('#' + hid(v)).forEach((x) => (x.hidden = !ui.help[v]));
+        break;
+      }
+      case 'tpl': { const n = addCase(PRESET[v]()); S.cid = n.id; S.step = 0; ui.adv = null; go('setup'); break; }
+      case 'open': openCase(v); break;
+      case 'train': ui.learnTab = 'train'; go('learn'); break;
+      case 'learn': ui.menu = false; ui.learnTab = ui.learnTab || 'guides'; go('learn'); break;
+      case 'ltab': ui.learnTab = v; render(true); break;
+      case 'board': boardNew(); break;
+      case 'umenu': ui.menu = !ui.menu; ui.login = null; paintUser(); { const f = ui.menu && $('#umenu .umi'); if (f) f.focus(); } break;
+      case 'login': openLogin(''); break;
+      case 'logout': ui.menu = false; if (auth) auth.signOut().then(() => render(true)); break;
+      case 'lg-x': closeLogin(); break;
+      case 'lg-tab': if (ui.login) { ui.login.tab = ui.login.tab === 'up' ? 'in' : 'up'; ui.login.err = null; paintUser(); } break;
+      case 'lg-go': break; // handled by the form's submit
+      case 'lg-google': if (auth && auth.googleReady) auth.google().catch(() => {}); break;
+      case 'sync': if (!user()) openLogin('sync'); else { ui.syncNote = true; render(true); } break;
+      case 'xr-open': {
+        const vis = xrVisible(c), cur = ui.xr && ui.xr.cid === c.id && ui.xr.open ? ui.xr : null;
+        if (cur) { cur.open = false; ui.xr = null; } else if (vis[0]) ui.xr = { cid: c.id, open: true, alert: vis[0], draft: '', res: null, err: null, busy: false };
+        paintXR(); { const ta = $('#xr-in'); if (ta) ta.focus(); } break;
+      }
+      case 'xr-ok': {
+        const a = ui.xr && ui.xr.cid === c.id && ui.xr.open ? ui.xr.alert : xrVisible(c)[0];
+        if (a) { c.xrSeen = (c.xrSeen || []).concat(xrKey(a)).slice(-80); }
+        if (ui.xr && ui.xr.busy) break;
+        ui.xr = null; micHalt(); paintXR(); save(); break;
+      }
+      case 'xr-send': xrSend(); break;
+      case 'chal': S.chid = v; go('chal'); break;
+      case 'next': c.example = c.example; stepTo((S.step || 0) + 1); break;
+      case 'prev': stepTo((S.step || 0) - 1); break;
+      case 'goto': stepTo(+v); break;
+      case 'edit': S.step = +v || 0; ui.adv = null; go('setup'); break;
+      case 'finish': case 'tocase': c.done = true; go('case'); break;
+      case 'bon': { const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
+      case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
+      case 'ldel': { const [k, i] = v.split(':'); arrOf(c, k).splice(+i, 1); render(true); break; }
+      case 'tab': ui.tab = v; $$('[data-a="tab"]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === v))); $('#pane-chart').hidden = v !== 'chart'; $('#pane-table').hidden = v !== 'table'; update(false); break;
+      case 'play': {
+        const e = lastEval;
+        if (sim.playing) { sim.playing = false; cancelAnimationFrame(raf); }
+        else { if (sim.m == null || sim.m >= e.N) sim.m = 0; sim.playing = true; sim.t = performance.now(); raf = requestAnimationFrame(step); }
+        updateSim(); break;
+      }
+      case 'sreset': sim.playing = false; cancelAnimationFrame(raf); sim.m = 0; updateSim(); break;
+      case 'speed': sim.speed = +v; updateSim(); break;
+      case 'drop': c.sens = +v; $('#s-drop').value = v; update(true); save(); break;
+      case 'toggle': set(c, v, !get(c, v)); pulseSrc = null; render(true); break;
+      case 'clear': {
+        const B = biz(c), b = c.blocks;
+        c.core = { Ca: 0, Cp: 0, V: 0, per: c.core.per, LT: 0, R: 0, P: 0, Cu: 0 };
+        for (const k of ['tax', 'freight', 'fixed']) b[k].lines = [];
+        b.capex.items = []; b.capex.I = 0;
+        for (const k of ['transit', 'wc', 'margin', 'sales', 'market']) for (const f in b[k]) if (typeof b[k][f] === 'number') b[k][f] = 0;
+        if (B) c.city = '';
+        c.example = false; ui.adv = null; render(); break;
+      }
+      case 'clone': { const n = clone(c); n.name = caseName(c) + ' 2'; n.example = false; openCase(addCase(n).id); break; }
+      case 'del': twoTap(b, 'del2', () => { S.cases = S.cases.filter((x) => x.id !== c.id); delete S.live[c.id]; if (S.cid === c.id) S.cid = null; go('home'); }); break;
+      case 'apply': {
+        const val = +v, k = c.lock.solve;
+        if (k === 'I') capexSet(c, val); else if (k === 'V') { c.blocks.market.on = false; c.core.per = 'y'; c.core.V = val; } else c.core[k] = val;
+        render(true); break;
+      }
+      case 'report': openReport(); break;
+      case 'rclose': closeReport(); break;
+      case 'rprint': $('#rnote').hidden = false; try { window.print(); } catch (err) { /* blocked in this frame */ } break;
+      case 'rcopy':
+        try { navigator.clipboard.writeText(reportText(c)).then(() => { b.textContent = t('rp.copied'); }, () => {}); } catch (err) { /* refused */ }
+        break;
+      case 'rdl': {
+        const html = `<!DOCTYPE html><html lang="${S.lang === 'pt' ? 'pt-BR' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(caseName(c))}</title>` +
+          `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap"><style>${$('#rpcss').textContent}body{margin:0;background:#fff}</style></head><body><article class="rp">${reportHTML(c)}</article></body></html>`;
+        const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report') + '.html';
+        if (dl) dl.save({ filename: fname, data: html }).catch(() => {});
+        else {
+          try {
+            const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+            const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+          } catch (err) { /* download blocked */ }
+        }
+        break;
+      }
+      case 'live': if (!S.live[c.id]) S.live[c.id] = E.newSession(c, now); else S.live[c.id].active = true; resetSim(); render(); break;
+      case 'live-exit': if (s) s.active = false; editAct = null; render(); break;
+      case 'cad': E.setCadence(s, v, now); render(true); break;
+      case 'lplay': if (s.paused) E.play(s, now); else E.pause(s, now); update(false); save(); break;
+      case 'lreset': twoTap(b, 'reset2', () => { const n = E.newSession(c, Date.now()); n.cad = s.cad; n.ev = s.ev; S.live[c.id] = n; editAct = null; render(); }); break;
+      case 'logact': editAct = +v; update(false); break;
+      case 'saveact': {
+        const m = +v, V = +$('#act-V').value, Cp = +$('#act-Cp').value;
+        if (isFinite(V) && isFinite(Cp)) { s.act[m] = { V, Cp }; E.relog(c, s, m); }
+        editAct = null; update(true); save(); break;
+      }
+      case 'hint': { const st = chState(S.chid); st.hints = Math.min(3, st.hints + 1); render(true); break; }
+      case 'chreset': twoTap(b, 'reset2', () => { const st = chState(S.chid); st.cur = chDef(S.chid).mk(); st.hints = 0; resetSim(); render(); }); break;
+      case 'chclone': case 'chlive': {
+        const n = clone(c); n.name = t(S.chid + '.t'); n.example = false; n.done = true;
+        addCase(n);
+        if (a === 'chlive') S.live[n.id] = E.newSession(n, now);
+        openCase(n.id); break;
+      }
+      case 'advq': askAdv(($('#advbox') || {})._qs[+v]); break;
+      case 'advask': { const q = ($('#adv-q') || {}).value; if (q && q.trim()) { if (ui.adv && ui.adv.need) askAdv(null, q.trim().slice(0, 300)); else askAdv(q.trim().slice(0, 300)); } break; }
+      case 'advans': { const a = ui.adv; if (a && a.need && a.need.options[+v] != null) askAdv(null, a.need.options[+v]); break; }
+      case 'advuse': advUse(+v); break;
+      case 'door': ui.door = v || null; render(); window.scrollTo(0, 0); break;
+      case 'ai-new': if (agent) agentNew(); else { ui.door = 'aioff'; render(); } break;
+      case 'ag-send': { const ta = $('#ag-in'); const val = ta ? ta.value : ''; if (val.trim()) { pendingVoice = !!micS.voice['ag-in']; micS.voice['ag-in'] = false; micHalt(); ui.ag = null; ui.agPick = null; agentSend(val); } else if (ta && !ta.hidden) ta.focus(); break; }
+      case 'mic': micToggle(v); break;
+      case 'mic-sheet-x': micS.sheet = null; paintComposer(); { const ta = $('#ag-in'); if (ta) ta.focus(); } break;
+      case 'rec-x': { const orig = micS.orig || ''; micHalt(); const el = $('#ag-in'); if (el) { el.value = orig; syncInput(el); } micS.voice['ag-in'] = false; paintComposer(); break; }
+      case 'rec-ok': if (stt && micOn('ag-in')) stt.stop(); break;
+      case 'rec-send': if (stt && micOn('ag-in')) { micS.sendAfter = true; stt.stop(); } break;
+      case 'ag-read': S.read = !S.read; save(); { const bb = $('[data-a=ag-read]'); if (bb) { bb.classList.toggle('on', S.read); bb.setAttribute('aria-pressed', String(S.read)); } } if (!S.read && tts) { tts.stop(); sayKey = null; paintSay(); } break;
+      case 'ag-start': agentSend(t('ag.st.' + v)); break;
+      case 'brd-res': { ui.showRes = c.id; render(true); const el = $('#brd-resc'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
+      case 'risk-info': ui.riskInfo = !ui.riskInfo; render(true); break;
+      case 'risk-x': ui.riskInfo = false; render(true); break;
+      case 'risk-call': ui.riskInfo = false; agentOf(c).risk = true; save(); ui.call = 'risk'; agentSend(t('risk.call.msg')); break;
+      case 'risk-tog': agentOf(c).risk = !agentOf(c).risk; save(); render(true); break;
+      case 'vp-off': S.vpOff = true; save(); render(true); paintComposer(); break;
+      case 'vp-on': S.vpOff = false; save(); render(true); paintComposer(); break;
+      case 'blk-add': {
+        const i = lastAiIdx(c.chat || []);
+        if (!ui.blk || ui.blk.i !== i) ui.blk = { i, rows: [] };
+        if (ui.blk.rows.length < 10) ui.blk.rows.push({ n: String(v || ''), v: '' });
+        render(true);
+        const k = ui.blk.rows.length - 1, f = $(`[data-bi="${k}"][data-bf="${v ? 'v' : 'n'}"]`);
+        if (f) f.focus();
+        break;
+      }
+      case 'blk-del': { if (ui.blk) { ui.blk.rows.splice(+v, 1); render(true); } break; }
+      case 'blk-send': blkSend(c); break;
+      case 'ag-opt': { const [i, qi, oi] = String(v).split(':').map(Number); agentPick(i, qi, oi); break; }
+      case 'ag-sug': { const [i, si] = String(v).split(':').map(Number); const m = c.chat && c.chat[i]; if (m && m.sug && m.sug[si]) agentSend(t('ag.sug.msg', m.sug[si])); break; }
+      case 'ag-research': ui.agWeb = true; agentSend(t('ag.research.msg')); break;
+      case 'say': say(v); break;
+      case 'ag-retry': agentSend('', true); break;
+      case 'ag-wz': S.view = 'new'; ui.door = 'wz'; render(); window.scrollTo(0, 0); break;
+      case 'ag-tpl': { const A = agentOf(c); A.tplLock = true; c.tpl = v; c.lock.solve = v === 'biz' ? 'P' : 'Cp'; render(true); break; }
+      case 'ag-wi': agentSend(t('ag.wi.' + v)); break;
+      case 'ag-chart': c.done = true; go('case'); break;
+      case 'ag-review': S.step = 0; ui.adv = null; go('setup'); break;
+      case 'ag-more': { const ta = $('#ag-in'); if (ta) ta.focus(); break; }
+      case 'brief': openBrief(true); break;
+      case 'bf-close': closeBrief(); break;
+      case 'bf-play': briefPlay(); break;
+      case 'bf-prev': if (briefState) briefGo(briefState.i - 1); break;
+      case 'bf-next': if (briefState) briefGo(briefState.i + 1); break;
+      case 'bf-go': briefGo(+v); break;
+      case 'bf-mute': if (tts) { tts.setMuted(!tts.muted); paintCtl(); if (briefState && briefState.playing) briefSpeak(); } break;
+      case 'bf-rate': if (tts) { const R = [1, 1.25, 1.5], nx = R[(R.indexOf(tts.rate) + 1) % R.length]; tts.setRate(nx); paintCtl(); if (briefState && briefState.playing) briefSpeak(); } break;
+      case 'bf-x': {
+        const cid = briefState && briefState.cid; closeBrief();
+        if (cid) S.cid = cid;
+        if (v === 'adjust') { S.step = 0; ui.adv = null; go('setup'); }
+        else { const cc = S.cases.find((x) => x.id === S.cid); if (cc) cc.done = true; go('case'); if (v === 'live') act('live'); else if (v === 'report') openReport(); }
+        break;
+      }
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    if (ui.menu && !ev.target.closest('#umenu') && !ev.target.closest('#userb')) { ui.menu = false; paintUser(); }
+    const b = ev.target.closest('[data-a]');
+    if (!b || b.disabled) return;
+    act(b.dataset.a, b.dataset.v, b);
+  });
+  app.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.id === 'adv-q') { ev.preventDefault(); act('advask'); }
+    // Enter sends on a computer keyboard; on a phone Enter makes a new line, like WhatsApp.
+    if (ev.key === 'Enter' && ev.target.id === 'ag-in' && (ev.ctrlKey || ev.metaKey || (!ev.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches))) { ev.preventDefault(); act('ag-send'); }
+  });
+  document.addEventListener('submit', (ev) => { if (ev.target && ev.target.id === 'lg-form') { ev.preventDefault(); loginGo(); } });
+  app.addEventListener('input', (ev) => {
+    const el = ev.target, c = curCase();
+    if (el.id === 'xr-in') { syncInput(el); if (micOn(el.id)) micS.base = el.value; return; }
+    if (el.id === 'ag-in' || el.id === 'adv-q') { syncInput(el); if (micOn(el.id)) micS.base = el.value; return; }
+    if (el.dataset && el.dataset.bf && ui.blk) {
+      const r = ui.blk.rows[+el.dataset.bi];
+      if (r) r[el.dataset.bf] = el.value;
+      const tot = $('#blk-tot'), b = $('#blk-send');
+      if (tot) tot.textContent = blkFmt(blkTotal(ui.blk.rows));
+      if (b) b.disabled = !ui.blk.rows.some((x) => blkNum(x.v) != null);
+      return;
+    }
+    if (!c) return;
+    if (el.id === 'scrub') {
+      const target = +el.value, s = liveOn(c) && sess(c);
+      if (s) {
+        const now = Date.now(), cur = E.liveMonth(s, now);
+        if (target < cur) E.rewind(s, target);
+        E.setMonth(s, target, now);
+        update(false);
+      } else { sim.playing = false; cancelAnimationFrame(raf); sim.m = target; updateSim(); }
+      return;
+    }
+    const k = el.dataset.k;
+    if (!k || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+    let v = el.type === 'number' || el.type === 'range' ? (el.value === '' ? 0 : +el.value) : el.value;
+    if (typeof v === 'number' && !isFinite(v)) return;
+    const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
+    if (lev) v = Math.min(lev[1], Math.max(lev[0], v));
+    pset(c, k, v);
+    if (c.example && el.type !== 'text') c.example = c.example;
+    $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
+    const mo = el.parentElement && el.parentElement.querySelector('[data-mos]');
+    if (mo) mo.textContent = +v === 1 ? t('u.mo1') : t('u.mos');
+    pulseSrc = el.closest('.sub,.qrow');
+    update(true);
+    save();
+  });
+  app.addEventListener('toggle', (ev) => { if (ev.target && ev.target.classList && ev.target.classList.contains('wa-und')) ui.agUnd = ev.target.open; }, true);
+  app.addEventListener('change', (ev) => {
+    const el = ev.target, c = curCase();
+    if (el.id === 'readtog') { S.read = el.checked; save(); return; }
+    if (!c) return;
+    if (el.id === 'risktog') { agentOf(c).risk = el.checked; save(); render(true); return; }
+    if (el.id === 'pers-adv' || el.id === 'pers-risk') { persOf(c)[el.id === 'pers-adv' ? 'adv' : 'risk'] = el.checked; ui.xr = null; save(); render(true); return; }
+    if (S.view === 'setup' && el.dataset.k && !(ui.xr && ui.xr.open)) setTimeout(paintXR, 0);
+    if (el.id === 'evtog') { const s = sess(c); if (s) { s.ev = el.checked; save(); } return; }
+    if (el.id === 'cfm') { ui.months = el.checked; update(false); return; }
+    const k = el.dataset.k;
+    if (!k) return;
+    if (el.tagName === 'SELECT') {
+      set(c, k, k === 'H' ? +el.value : el.value);
+      if (k === 'H') resetSim();
+      render(true);
+      save();
+      return;
+    }
+    if (el.type === 'number') {
+      const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
+      if (lev) el.value = get(c, k);
+    }
+    if (k === 'name') { const tt = $('.bar2 .ttl'); if (tt) tt.textContent = caseName(c); }
+    if (k === 'city') { const cv = cityOf(c); if (cv !== c.city) { c.city = cv; el.value = cv; save(); } }
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (ui.login) { closeLogin(); return; }
+    if (ui.menu) { ui.menu = false; paintUser(); const u = $('#userb'); if (u) u.focus(); return; }
+    if (briefState) closeBrief(); else if (!rep.hidden) closeReport();
+  });
+  setInterval(() => {
+    if (S && S.view === 'case' && rep.hidden) {
+      const c = curCase(), s = sess(c);
+      if (s && s.active && s.cad !== 'manual') update(false);
+    }
+  }, 1000);
+
+  /* ---------- boot ---------- */
+  function fresh() {
+    const pt = typeof navigator !== 'undefined' && /^pt/i.test(navigator.language || '');
+    return { v: 2, skin: 'night', lang: pt ? 'pt' : 'en', view: 'home', cid: null, chid: null, step: 0, cases: [], ch: {}, live: {} };
+  }
+  function start(d) {
+    S = (d && d.S && d.S.v === 2 && d.S) || load() || fresh();
+    if (S.view === 'chal' && !chDef(S.chid)) S.view = 'home';
+    if ((S.view === 'case' || S.view === 'setup' || S.view === 'agent') && !S.cases.find((x) => x.id === S.cid)) S.view = 'home';
+    if (!inClaudeV || voiceChecked) initVoice();
+    const br = $('.brand'); if (br) br.innerHTML = brandEmblem(34) + '<span>Fast <em>BC</em></span>';
+    const hot = window.claude && window.claude.hot;
+    if (hot && hot.snapshot) hot.snapshot(() => ({ S }));
+    if (auth) auth.onChange(() => paintUser());
+    render();
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+  function agentReady(a) {
+    agent = a || null; agentChecked = true;
+    if (S && (S.view === 'new' || S.view === 'agent')) render(true);
+    else if (S && S.view === 'setup') renderAdv();
+  }
+  const AG = self.FBCAgent;
+  if (window.claude && window.claude.use) {
+    window.claude.use('downloads').then((x) => { dl = x; }).catch(() => {});
+    Promise.all([window.claude.use('dictation').catch(() => null), window.claude.use('tts').catch(() => null)]).then(([d, v]) => {
+      sttNs = d || null; ttsNs = v || null; voiceChecked = true;
+      if (tts && !(briefState && briefState.speaking)) { tts.stop(); tts = null; }
+      initVoice(); paintMic();
+    });
+    window.claude.use('sample').then((x) => {
+      smp = x || null;
+      if (smp && smp.limits) smp.limits().then((l) => { advWeb = !!(l && l.webSearch); }).catch(() => {});
+      if (S && S.view === 'setup') renderAdv();
+      if (AG) AG.detectAgent({ sample: smp, inClaude: true }).then(agentReady, () => agentReady(null)); else agentReady(null);
+    }).catch(() => agentReady(null));
+  }
+  if (inClaudeV) { /* agent detection runs above */ } else if (AG) AG.detectAgent({ inClaude: false, code: getCode }).then(agentReady, () => agentReady(null));
+  else agentReady(null);
+}

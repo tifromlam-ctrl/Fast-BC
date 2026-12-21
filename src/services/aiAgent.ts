@@ -1,0 +1,160 @@
+/*
+ * Fast BC: every text/extraction call to the AI goes through this file.
+ *
+ * mode 'artifact': the Claude app's own "sample" capability (real Claude call,
+ *                  consented by the user on claude.ai). No key in the page.
+ * mode 'netlify':  POST /.netlify/functions/agent. The API key lives only in the
+ *                  server's environment (ANTHROPIC_API_KEY). The server owns the
+ *                  prompts, so the endpoint is not an open LLM proxy.
+ *
+ * There is no third mode: if neither is available the agent is null and the UI
+ * says so honestly. No keyword matching, no canned answers.
+ */
+import {
+  buildAdvisorPrompt, buildBriefingPrompt, buildInterviewPrompt, sanitizeAdvisor, sanitizeBriefing, sanitizeTurn,
+  type AdvisorAnswer, type AdvisorInput, type AgentTurn, type BriefFacts, type BriefScript, type InterviewInput,
+} from './agentPrompts';
+
+export type AgentMode = 'artifact' | 'netlify';
+export type AgentErrorCode = 'not_granted' | 'rate_limited' | 'unavailable' | 'bad_output' | 'refused' | 'network' | 'need_code';
+
+export class AgentError extends Error {
+  code: AgentErrorCode;
+  constructor(code: AgentErrorCode, message?: string) { super(message || code); this.code = code; this.name = 'AgentError'; }
+}
+
+/** Minimal shape of the Claude app's sample capability. */
+export interface SampleFn {
+  (input: unknown, opts?: Record<string, unknown>): Promise<{ text: string; truncated?: boolean }>;
+  json: (input: unknown, opts?: Record<string, unknown>) => Promise<unknown>;
+}
+
+export interface AgentOptions {
+  mode: AgentMode;
+  sample?: SampleFn | null;
+  endpoint?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  /** Netlify only: returns the access code the person typed (FBC_ACCESS_CODE on the server). */
+  code?: () => string;
+  needsCode?: boolean;
+}
+
+export interface Agent {
+  mode: AgentMode;
+  interview(input: InterviewInput, signal?: AbortSignal): Promise<AgentTurn>;
+  briefing(facts: BriefFacts, signal?: AbortSignal): Promise<BriefScript>;
+  advisor(input: AdvisorInput, signal?: AbortSignal): Promise<AdvisorAnswer>;
+  /** True when the server asks for an access code before using the AI. */
+  needsCode: boolean;
+}
+
+export const DEFAULT_ENDPOINT = '/.netlify/functions/agent';
+
+function mapSampleError(err: unknown): AgentError {
+  if (err instanceof AgentError) return err;
+  const code = (err as { code?: string } | null)?.code;
+  if (code === 'not_granted') return new AgentError('not_granted');
+  if (code === 'rate_limited') return new AgentError('rate_limited');
+  if (err instanceof SyntaxError) return new AgentError('bad_output');
+  return new AgentError('unavailable', (err as Error)?.message);
+}
+
+function parseLoose(text: string): unknown {
+  const s = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  try { return JSON.parse(s); } catch { /* fall through */ }
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch { /* fall through */ } }
+  throw new AgentError('bad_output');
+}
+
+export function createAgent(o: AgentOptions): Agent {
+  const endpoint = o.endpoint || DEFAULT_ENDPOINT;
+  const timeoutMs = o.timeoutMs || 90000;
+
+  async function viaSample(prompt: string, search = false): Promise<unknown> {
+    const s = o.sample;
+    if (!s) throw new AgentError('unavailable');
+    // webSearch lets Claude look up real market data; the URLs come back inside the JSON.
+    const opts: Record<string, unknown> = search ? { cache: false, webSearch: true } : { cache: false };
+    try {
+      return await s.json(prompt, opts);
+    } catch (e) {
+      const m = mapSampleError(e);
+      if (m.code !== 'bad_output') throw m;
+      const r = await s(prompt, opts).catch((x) => { throw mapSampleError(x); });
+      return parseLoose(r.text);
+    }
+  }
+
+  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor', input: unknown, signal?: AbortSignal): Promise<unknown> {
+    const f = o.fetchImpl || fetch;
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), timeoutMs);
+    if (signal) signal.addEventListener('abort', () => ctl.abort(), { once: true });
+    let res: Response;
+    try {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      const code = o.code ? String(o.code() || '').slice(0, 100) : '';
+      if (code) headers['x-fbc-code'] = code;
+      res = await f(endpoint, { method: 'POST', headers, body: JSON.stringify({ task, input }), signal: ctl.signal });
+    } catch {
+      throw new AgentError('network');
+    } finally { clearTimeout(tm); }
+    const body = await res.json().catch(() => null) as { ok?: boolean; data?: unknown; code?: string } | null;
+    if (res.status === 429) throw new AgentError('rate_limited');
+    if (res.status === 401 || body?.code === 'need_code') throw new AgentError('need_code');
+    if (!res.ok || !body || body.ok !== true) {
+      const c = body?.code;
+      throw new AgentError(c === 'refused' ? 'refused' : c === 'bad_output' ? 'bad_output' : c === 'rate_limited' ? 'rate_limited' : 'unavailable');
+    }
+    return body.data;
+  }
+
+  return {
+    mode: o.mode,
+    needsCode: o.mode === 'netlify' && !!o.needsCode,
+    async interview(input, signal) {
+      const raw = o.mode === 'artifact' ? await viaSample(buildInterviewPrompt(input), !!input.research) : await viaNetlify('interview', input, signal);
+      const turn = sanitizeTurn(raw);
+      if (!turn.reply && !Object.keys(turn.patch).length) throw new AgentError('bad_output');
+      return turn;
+    },
+    async briefing(facts, signal) {
+      const raw = o.mode === 'artifact' ? await viaSample(buildBriefingPrompt(facts)) : await viaNetlify('briefing', facts, signal);
+      return sanitizeBriefing(raw);
+    },
+    async advisor(input, signal) {
+      const raw = o.mode === 'artifact' ? await viaSample(buildAdvisorPrompt(input), !!input.research) : await viaNetlify('advisor', input, signal);
+      const a = sanitizeAdvisor(raw, input.fields.map((f) => f.key));
+      if (!a.answer && !a.need) throw new AgentError('bad_output');
+      return a;
+    },
+  };
+}
+
+/**
+ * Picks the mode for this page.
+ * - The Claude app's sample capability present -> 'artifact'.
+ * - Otherwise, outside the Claude app, ask the server whether the function has a key.
+ * <meta name="fbc-ai" content="off|artifact|netlify"> can force a mode.
+ */
+export async function detectAgent(opts: { sample?: SampleFn | null; endpoint?: string; fetchImpl?: typeof fetch; doc?: Document; inClaude?: boolean; code?: () => string } = {}): Promise<Agent | null> {
+  const doc = opts.doc || (typeof document !== 'undefined' ? document : undefined);
+  const forced = doc?.querySelector('meta[name="fbc-ai"]')?.getAttribute('content') || '';
+  if (forced === 'off') return null;
+  if (opts.sample && forced !== 'netlify') return createAgent({ mode: 'artifact', sample: opts.sample });
+  if (forced === 'artifact') return null;
+  if (opts.inClaude && forced !== 'netlify') return null;
+  const endpoint = opts.endpoint || DEFAULT_ENDPOINT;
+  try {
+    const f = opts.fetchImpl || fetch;
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), 5000);
+    const r = await f(endpoint, { method: 'GET', signal: ctl.signal }).finally(() => clearTimeout(tm));
+    const b = await r.json().catch(() => null) as { ready?: boolean; code?: boolean } | null;
+    return r.ok && b && b.ready ? createAgent({ mode: 'netlify', endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true }) : null;
+  } catch {
+    return null;
+  }
+}

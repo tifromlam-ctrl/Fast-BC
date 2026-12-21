@@ -1,0 +1,19 @@
+{
+  "name": "fast-business-case",
+  "private": true,
+  "version": "4.9.0",
+  "description": "Fast Business Case: business case simulator with an AI interviewer and a narrated briefing",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/browser.ts --bundle --format=iife --target=es2019 --outfile=public/services.js --legal-comments=none",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
