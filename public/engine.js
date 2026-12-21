@@ -54,6 +54,29 @@
   function opqMo(c, k) { return opqLines(c).reduce((s, l) => s + (l.kind === 'mo' && (isBiz(c) || onSide(l, k)) ? num(l.val) : 0), 0); }
   /* Total investment at month 0: the investment block, subcomponent tooling and the one-off packaging and quality lines. */
   function capex(c) { return capexOwn(c) + subTool(c) + opqInv(c); }
+  /* Development and validation: one-off costs that are not depreciated. Development lines (hours x cost per hour, or a fixed value)
+     are spread over the development months, from month 1; test lines are paid in the month right after the development.
+     The development time is the one typed in, or the hours divided by HPM hours per month. */
+  const HPM = 160;
+  function devLines(c) { return lines(c, 'dev'); }
+  const devCost = (l) => (l.kind === 'hrs' ? num(l.h) * num(l.val) : num(l.val));
+  function devHours(c) { return devLines(c).reduce((s, l) => s + (l.kind === 'hrs' ? num(l.h) : 0), 0); }
+  function devSum(c, ph) { return devLines(c).reduce((s, l) => s + ((l.ph === 'test') === (ph === 'test') ? devCost(l) : 0), 0); }
+  function devTot(c) { return devLines(c).reduce((s, l) => s + devCost(l), 0); }
+  function devMonths(c) {
+    const b = c.blocks.dev, typed = b ? Math.round(num(b.Dm)) : 0;
+    if (typed > 0) return Math.min(120, typed);
+    const h = devHours(c);
+    return h > 0 ? Math.min(120, Math.ceil(h / HPM)) : 1;
+  }
+  function devFlows(c, n) {
+    const f = new Array(n + 1).fill(0);
+    if (!devTot(c)) return f;
+    const D = devMonths(c), a = devSum(c, 'dev'), t = devSum(c, 'test');
+    for (let m = 1; m <= D; m++) f[Math.min(m, n)] -= a / D;
+    f[Math.min(D + 1, n)] -= t;
+    return f;
+  }
   function fixedSum(c, k) { return lines(c, 'fixed').reduce((s, l) => s + num(l[k]), 0) + opqMo(c, k); }
   function lt(c) { return Math.max(0, Math.round(num(c.core.LT))); }
   function ramp(c) { return Math.max(0, Math.round(num(c.core.R))); }
@@ -111,17 +134,21 @@
     const n = horizon(c), vol = 1 - (drop || 0), p = parts(c, { vol });
     const inv = new Array(n + 1).fill(0), op = new Array(n + 1).fill(0), wc = wcFlows(c, vol, n), f = new Array(n + 1).fill(0);
     inv[0] = -capex(c);
+    const dv = devFlows(c, n);
+    for (let m = 1; m <= n; m++) inv[m] += dv[m];
     for (let m = 1; m <= n; m++) { const k = rampK(c, m); if (k > 0) op[m] = p.v * k + p.fx; }
     for (let m = 0; m <= n; m++) f[m] = inv[m] + op[m] + wc[m];
     return { inv, op, wc, f, n };
   }
   function flows(c, drop) { return detail(c, drop).f; }
 
-  function stats(f, r) {
-    const i = mrate(r), cum = []; let s = 0, npv = 0, pb = null;
+  /* anyNeg: payback also counts when the cash first goes below zero after month 0 (development paid in later months). */
+  function stats(f, r, anyNeg) {
+    const i = mrate(r), cum = []; let s = 0, npv = 0, pb = null, neg = f[0] < 0;
     for (let m = 0; m < f.length; m++) {
       s += f[m]; cum.push(s); npv += f[m] / Math.pow(1 + i, m);
-      if (pb === null && m > 0 && f[0] < 0 && s >= -1e-6) pb = m;
+      if (anyNeg && s < -1e-6) neg = true;
+      if (pb === null && m > 0 && neg && s >= -1e-6) pb = m;
     }
     return { f, cum, npv, pb, net: s };
   }
@@ -142,16 +169,17 @@
   }
 
   function evalCase(c, drop) {
-    const base = stats(flows(c, 0), c.r);
-    const at = drop ? stats(flows(c, drop), c.r) : base;
+    const dv = devTot(c) > 0;
+    const base = stats(flows(c, 0), c.r, dv);
+    const at = drop ? stats(flows(c, drop), c.r, dv) : base;
     const be = breakEven((d) => stats(flows(c, d), c.r).npv);
-    const I = capex(c), ann = benefit(c) * 12, b = c.blocks;
+    const I = capex(c), Dv = devTot(c), ann = benefit(c) * 12, b = c.blocks;
     const dep = b.capex.on && num(b.capex.Nd) > 0 ? I / num(b.capex.Nd) : 0;
     let ros = null, rev = null;
     if (isBiz(c)) rev = num(c.core.P) * annV(c);
     else if (b.sales.on) rev = num(b.sales.P) * num(b.sales.Vp);
     if (rev > 0) ros = (ann - dep) / rev;
-    return { base, at, be, v: verdict(base.npv, be), I, roi: I > 0 ? base.net / I : null, ann, monthly: benefit(c, { vol: 1 - (drop || 0) }),
+    return { base, at, be, v: verdict(base.npv, be), I, Dv, It: I + Dv, Dm: Dv ? devMonths(c) : 0, roi: I + Dv > 0 ? base.net / (I + Dv) : null, ann, monthly: benefit(c, { vol: 1 - (drop || 0) }),
       beV: annV(c) * (1 - be), ros, rev, dep, wc: wcNeed(c), N: horizon(c), LT: lt(c), R: ramp(c), d: detail(c, drop) };
   }
 
@@ -279,21 +307,23 @@
   }
   function relog(c, s, m) { s.real[m] = flowAt(c, s, m, 0); }
   function liveSeries(c, s, cur, drop) {
-    const wc = wcFlows(c, 1, s.N), f = new Array(s.N + 1).fill(0);
+    const wc = wcFlows(c, 1, s.N), dv = devFlows(c, s.N), f = new Array(s.N + 1).fill(0);
     f[0] = s.f0;
-    for (let m = 1; m <= s.N; m++) f[m] = (m <= cur && s.real[m] != null ? s.real[m] : flowAt(c, s, m, m <= cur ? 0 : drop)) + wc[m];
+    for (let m = 1; m <= s.N; m++) f[m] = (m <= cur && s.real[m] != null ? s.real[m] : flowAt(c, s, m, m <= cur ? 0 : drop)) + wc[m] + dv[m];
     return f;
   }
   function liveEval(c, s, cur, drop) {
-    const st = stats(liveSeries(c, s, cur, 0), c.r);
-    const at = drop ? stats(liveSeries(c, s, cur, drop), c.r) : st;
+    const dz = devTot(c) > 0;
+    const st = stats(liveSeries(c, s, cur, 0), c.r, dz);
+    const at = drop ? stats(liveSeries(c, s, cur, drop), c.r, dz) : st;
     const be = breakEven((d) => stats(liveSeries(c, s, cur, d), c.r).npv);
-    const wc = wcFlows(c, 1, s.N), inv = new Array(s.N + 1).fill(0); inv[0] = s.f0;
+    const wc = wcFlows(c, 1, s.N), dv = devFlows(c, s.N), inv = dv.slice(); inv[0] = s.f0;
     const op = at.f.map((x, m) => x - inv[m] - wc[m]);
-    return { base: st, at, be, v: verdict(st.npv, be), partial: npvTo(st.f, c.r, cur), N: s.N, LT: lt(c), R: ramp(c), I: -s.f0, d: { inv, op, wc, f: at.f, n: s.N } };
+    const Dv = devTot(c);
+    return { base: st, at, be, v: verdict(st.npv, be), partial: npvTo(st.f, c.r, cur), N: s.N, LT: lt(c), R: ramp(c), I: -s.f0, Dv, It: -s.f0 + Dv, Dm: Dv ? devMonths(c) : 0, d: { inv, op, wc, f: at.f, n: s.N } };
   }
 
-  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, OPQ, opqLines, opqInv, opqMo, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
+  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, OPQ, opqLines, opqInv, opqMo, HPM, devLines, devCost, devHours, devSum, devTot, devMonths, devFlows, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
     detail, flows, stats, npvTo, breakEven, verdict, evalCase, meets, solve, setSolve, curSolve, SOLVE,
     drawEvent, mods, newSession, liveMonth, setMonth, play, pause, setCadence, msToNext, flowAt, realize, rewind, relog, liveSeries, liveEval };
   root.FBC = FBC;

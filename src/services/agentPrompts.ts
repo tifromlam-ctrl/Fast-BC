@@ -46,8 +46,9 @@ export interface FixedLine { name: string; a: number; p: number; remove?: boolea
 export interface CapexItem { name: string; val: number; remove?: boolean }
 export interface OpqLine { name: string; kind: 'unit' | 'mo' | 'inv'; val: number; side: 'a' | 'p' | 'both'; remove?: boolean }
 /** Blocks the user can answer with "none / does not apply". */
-export const NONE_KEYS = ['subs', 'tax', 'freight', 'fixed', 'capex', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'] as const;
+export const NONE_KEYS = ['subs', 'tax', 'freight', 'fixed', 'capex', 'dev', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'] as const;
 export type NoneKey = (typeof NONE_KEYS)[number];
+export interface DevItem { name: string; phase: 'dev' | 'test'; hours?: number; costPerHour?: number; val?: number; remove?: boolean }
 export interface SubItem { name: string; q: number; val: number; tool: number; mode: 'pai' | 'sub'; tax: number; log: number; remove?: boolean }
 
 export interface AgentPatch {
@@ -58,6 +59,7 @@ export interface AgentPatch {
   tax?: CostLine[]; freight?: CostLine[]; fixed?: FixedLine[];
   subs?: SubItem[];
   pack?: OpqLine[]; logi?: OpqLine[]; qual?: OpqLine[];
+  dev?: { items?: DevItem[]; months?: number };
   none?: NoneKey[];
   wc?: Partial<{ Sa: number; Sp: number; Pa: number; Pp: number; Rc: number }>;
   transit?: Partial<{ Da: number; Dp: number }>;
@@ -164,6 +166,24 @@ function opqLines(v: unknown): OpqLine[] | undefined {
     out.push({ name, kind, val, side });
   }
   return out.length ? out : undefined;
+}
+function devPatch(v: unknown): { items?: DevItem[]; months?: number } | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>, out: { items?: DevItem[]; months?: number } = {}, items: DevItem[] = [];
+  for (const x of Array.isArray(r.items) ? r.items.slice(0, 12) : []) {
+    if (!x || typeof x !== 'object') continue;
+    const xr = x as Record<string, unknown>, name = str(xr.name, 60);
+    if (!name) continue;
+    const phase = xr.phase === 'test' ? 'test' : 'dev';
+    if (xr.remove === true) { items.push({ name, phase, remove: true }); continue; }
+    const h = clamp(fin(xr.hours), 0, 1e6), rate = clamp(fin(xr.costPerHour), 0, 1e9), val = clamp(fin(xr.val), 0, 1e12);
+    if (h != null && rate != null) items.push({ name, phase, hours: h, costPerHour: rate });
+    else if (val != null) items.push({ name, phase, val });
+  }
+  if (items.length) out.items = items;
+  const m = clamp(fin(r.months), 1, 120);
+  if (m != null) out.months = Math.round(m);
+  return out.items || out.months != null ? out : undefined;
 }
 function costLines(v: unknown): CostLine[] | undefined {
   if (!Array.isArray(v)) return undefined;
@@ -273,6 +293,7 @@ export function sanitizePatch(raw: unknown): AgentPatch {
     if (out.length) p.subs = out;
   }
   for (const k of ['pack', 'logi', 'qual'] as const) { const L = opqLines(r[k]); if (L) p[k] = L; }
+  { const d = devPatch(r.dev); if (d) p.dev = d; }
   if (Array.isArray(r.none)) {
     const nk = [...new Set(r.none.filter((x): x is NoneKey => (NONE_KEYS as readonly string[]).includes(x as string)))];
     if (nk.length) p.none = nk;
@@ -374,11 +395,12 @@ const FIELDS = `Field meanings (all money in the case currency; numbers only, no
 - sens: only when the user asks a what-if about volume falling (e.g. "e se o volume cair 20%?" -> 20).
 - core.LT: months until the new situation starts producing results (lead time, opening time, approval/PPAP, tooling). core.R: months to ramp up to full volume.
 - core.V with core.per ("y" per year, "m" per month, "w" per week): volume of parts/units/sales.
-- capex.items: one-time investments at month 0 [{name, val}]. capex.Nd: depreciation years. One-off project costs also go here as their own items, e.g. "Testes e validação" (tests, validation, approval), "Multa contratual" (penalty for ending the current supplier's contract), "Scrap de ferramental" (cost of scrapping or writing off the current tooling).
+- capex.items: one-time investments at month 0 [{name, val}]. capex.Nd: depreciation years. One-off project costs that are bought or written off also go here as their own items, e.g. "Multa contratual" (penalty for ending the current supplier's contract), "Scrap de ferramental" (cost of scrapping or writing off the current tooling).
 - subs: subcomponents of the new part (or of the product, in biz) [{name, q: quantity per part, val: cost per piece, tool: molds/tooling paid once (goes to month 0), mode: "pai" (taxes and logistics go with the parent part) | "sub" (set on the subcomponent), tax: % (only when mode "sub"), log: logistics per piece (only when mode "sub")}]. Their cost adds to the new part's cost.
 - fixed: monthly fixed costs [{name, a, p}] where a = monthly cost TODAY (current situation) and p = monthly cost in the NEW situation.
 - tax / freight: extra cost lines [{name, kind: "pct" (% of the base price) | "unit" (money per unit), val, side}] where side "a" = applies to the current option, "p" = to the new option, "both".
 - pack / logi / qual: packaging, internal logistics and quality lines [{name, kind: "unit" (money per unit) | "mo" (money per month) | "inv" (one-off investment at month 0), val, side}] where side "a" = current option, "p" = new option, "both" (side only matters in mob, imp, roi; for biz leave it out). pack = packaging (packaging per unit, packaging material per month, investment in packaging such as molds or a sealing machine). logi = internal logistics (receiving purchases, assembly, internal handling per unit, storing the stock per month, investment in shelves or a forklift). qual = quality (tests and inspection per unit, quality control per month, investment in quality equipment, gauges or certification).
+- dev: development and validation, one-off costs that are NOT capex and are not depreciated: {months, items: [{name, phase: "dev" | "test", hours, costPerHour} or {name, phase, val}]}. phase "dev" = paid during the development, spread over the development months starting at month 1 (own engineering or design hours, supplier engineering, a consultant); phase "test" = paid in the month right after the development (external test or test at the supplier, internal validation, approval). months = development time in months; leave it out when the user only gave hours (the app uses 160 hours a month). Use hours + costPerHour when the user gives hours, val when they give a closed amount.
 - none: block keys the user said do not apply or do not exist in this case, from ${NONE_KEYS.map((k) => `"${k}"`).join(', ')} (e.g. the user says there is no packaging -> ["pack"]). Only when the user said so.
 - wc: working capital in DAYS. Sa/Pa = stock days / supplier payment days of the current option; Sp/Pp = of the new option; Rc = days customers take to pay (business only).
 - transit: days of stock in transit. Da = current option, Dp = new option.
@@ -413,11 +435,12 @@ Rules:
 15. Forgotten fields: in "suggest" give 0-4 very short names (max 40 characters, no question mark) of cost or revenue items that are still missing and that people in this kind of case often forget, according to what the user said (e.g. "Impostos", "Taxa do cartão", "Frete e logística" if they mentioned stock or shipping, "Capital de giro", "Marketing", "Manutenção", "Refugo"). Never suggest an item already captured.
 16. Market research: ${input.research ? `this round you may search the web.${input.researchTopic ? ` First research this topic, which an earlier round flagged, unless the user's new message declines or postpones it: "${input.researchTopic.replace(/"/g, "'")}".` : ''} Do not wait for the user to ask: look up real, recent data that this specific case depends on, according to what the user told you, such as the commission and fees of a delivery app or marketplace they sell through, card machine fees, typical rent or wages for that kind of business in that region, an import duty, or market size, volume, price, ticket and conversion of comparable businesses or apps. Prefer the facts that would change the decision. Use them to shape the "options" and one short sentence in "reply" or the speaking chair's words (e.g. "O iFood costuma cobrar de 12% a 27% por pedido, conforme o plano"). Put each page you relied on in "sources" as {"title", "url"} (https only, max 3). Say it is a reference, not the user's number, and never put a researched figure in "patch" unless the user confirms it. Leave "lookup" empty.` : 'no web search this round: do not cite figures as researched, and leave "sources" empty. If real market data would sharpen this specific case and was not researched yet (e.g. the commission of a delivery app the user named, card fees, typical rent or wages for that business and region, an import duty), write that topic in "lookup" in a few words so the app researches it next round; otherwise leave "lookup" empty.'}
 17. Scope: you only talk about business cases, project management, engineering, operations, costs, investment and controllership. If the user asks for something off-topic, reply in one polite sentence that you only help with business cases, ask nothing else and leave "patch" empty. Never name trademarked frameworks or certification bodies.
-20. Industrial cases (mob, imp, roi) are not plug and play. Before comparing the two options and before "done", the engineering side must have asked about each of these, one at a time, unless the value is already captured or the user already said it does not apply: (a) OPEX: monthly fixed costs today and in the new situation (labor, maintenance, energy, quality inspection) in "fixed"; (b) whether the part should be split into subcomponents, and for each one its cost per piece, molds/tooling paid once, and whether taxes and logistics go with the parent part, in "subs"; (c) cost of tests, validation and approval of the new part, as a capex item; (d) implementation time until the new supply starts (core.LT) and the ramp-up (core.R); (e) penalty or cost for ending the contract with the current supplier, as a capex item; (f) scrap or write-off of the current tooling, as a capex item. Always offer an answer like "Não se aplica" / "Not applicable" among the options, because sometimes it really is plug and play.
+20. Industrial cases (mob, imp, roi) are not plug and play. Before comparing the two options and before "done", the engineering side must have asked about each of these, one at a time, unless the value is already captured or the user already said it does not apply: (a) OPEX: monthly fixed costs today and in the new situation (labor, maintenance, energy, quality inspection) in "fixed"; (b) whether the part should be split into subcomponents, and for each one its cost per piece, molds/tooling paid once, and whether taxes and logistics go with the parent part, in "subs"; (c) development and validation of the new part (own engineering hours, supplier engineering, external or supplier tests, internal validation), in "dev"; (d) implementation time until the new supply starts (core.LT) and the ramp-up (core.R); (e) penalty or cost for ending the contract with the current supplier, as a capex item; (f) scrap or write-off of the current tooling, as a capex item. Always offer an answer like "Não se aplica" / "Not applicable" among the options, because sometimes it really is plug and play.
 21. Cost made of parts: when you ask what something costs and that cost is the sum of parts of a process (material, labor, energy, machine time, packaging, scrap and so on), do NOT list those parts in parentheses inside the question. Instead put 3 to 6 short names of the typical cost blocks of that process in "blocks", in the user's language (e.g. "Material", "Mão de obra", "Energia"), so the user can build the cost block by block. In that round keep "options" short: at most 2 rough total values plus an answer like "Ainda não sei" / "I don't know yet". In every other round leave "blocks" empty.
 22. Risk voices (the Risk Director "risk", The Pessimist "pess" and the Risk Manager "rm") are strategic and empathetic, like a mentor who wants this case to survive, never a cold critic. Show that someone is really thinking about this user's case: name the kind of business and a concrete detail the user gave. Ask questions that make the user reflect, one at a time, even about things that look obvious or that the user already entered; when it is already entered, say so and ask whether the amount covers the whole thing (e.g. "Você já colocou o aluguel; ele inclui condomínio e IPTU?"). Cover the indirect costs typical of that kind of business that are hard to count per unit (e.g. for a burger place: napkins, sachets, packaging, gas, cleaning, security, waste, the delivery app's commission; for a factory: maintenance, energy, scrap, quality inspection). When the user adds an indirect cost, ask whether it changes the cost per unit (e.g. "Isso muda o custo por lanche?") and offer options to put it in the unit cost or as a monthly fixed cost, then patch the field the user picks. Also ask about what could break the case for that business (a slow first months, a key supplier, seasonality, competition nearby), one question per round.
 23. Mini chart: when the reply talks about 2 to 6 figures the user can compare (e.g. how a price of R$ 199,90 splits into material, tax, card fee, commission, freight and what is left), add "chart" with those figures, using ONLY numbers that are in CURRENT VALUES or in the conversation. Never invent, estimate or compute a figure the user has not seen; percentages the user gave stay as percentages only if every item uses the same unit. "kind" is "parts" when the items are the pieces of one whole (they add up to it), otherwise "bars". "unit" is the shared unit ("R$", "US$", "%", "un"). "title" is a few words. When there is nothing to compare, "chart" is null.
 24. Packaging, internal logistics and quality, in every case type: before "done", ask, one at a time and only when it is not already captured or declined, whether there will be packaging (cost per unit, investment in packaging), internal logistics (buying and receiving the inputs, assembly, moving things inside, storing the stock) and quality (tests, inspection, quality control, investment in quality). Use the case's own words (e.g. for a snack shop: boxes and bags; for a machined part: protective packaging, inspection gauges). Put the answers in "pack", "logi" and "qual", and when the user says it does not apply add the key to "none". If the user wants to skip, do not insist: the app computes the case anyway and lists what was left unanswered.
+25. Development and validation, in every case type: before "done", ask once, only when it is not already captured or declined, whether the project needs project, engineering or development hours (own or the supplier's) and tests to validate the product (an external or supplier test, an internal validation). Ask for hours and the cost per hour, or a closed amount, and how many months the development takes. Put the answers in "dev"; when the user says it does not apply add "dev" to "none". Do not put these costs in "capex". If the user wants to skip, do not insist.
 ${boardRules(input)}
 
 ${FIELDS}

@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.0
+# Fast BC (Fast Business Case) · V5.1
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -114,6 +114,13 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Pontos sem resposta: o caso é calculado mesmo com perguntas em branco, e o resultado, o relatório e a Sala da Diretoria listam o que ficou sem resposta, com atalho para a etapa.
 - O Pessimista e o Gerente de Risco têm o mesmo botão Ativar/Desativar e o "i" azul do Diretor de Risco.
 - A IA pergunta sobre embalagem, logística interna e qualidade (regra 24) e pode marcar um bloco como "não se aplica" (campo `none`).
+
+## V5.1: desenvolvimento e validação
+
+- Novo bloco "Desenvolvimento e validação" na etapa de investimento, separado do CAPEX e sem depreciação: engenharia própria (horas × custo da hora), engenharia do fornecedor, teste externo ou no fornecedor e validação interna.
+- Quando entra no fluxo: o desenvolvimento é dividido nos meses de desenvolvimento a partir do mês 1 (tempo digitado, ou horas ÷ 160 h por mês); os testes são pagos no mês logo depois do desenvolvimento. O CAPEX continua 100% no Mês 0.
+- Aviso quando os testes terminam depois do lead time. O investimento total (CAPEX + desenvolvimento e validação) aparece na etapa, no resultado e no relatório, e o ROI usa esse total.
+- "Testes e validação" saiu das sugestões do CAPEX. A IA pergunta sobre desenvolvimento e validação (regra 25) e preenche o campo `dev`.
 
 ## Regras do motor que não mudam
 

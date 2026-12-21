@@ -85,6 +85,7 @@
     subs: sv('<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="8.5" y="3" width="7" height="7" rx="1"/><path d="M12 10v2M6.5 14v-2h11v2"/>'),
     pack: sv('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>'),
     logi: sv('<path d="M3 17h11V7H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
+    dev: sv('<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.6-.6-2.1z"/>'),
     qual: sv('<circle cx="12" cy="10" r="6"/><path d="M9.5 10l1.8 1.8 3.4-3.6M8.5 15.5L7 21l5-2.5 5 2.5-1.5-5.5"/>'),
     tax: sv('<path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>'),
     freight: sv('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
@@ -115,13 +116,13 @@
   const blocks0 = () => ({ capex: { on: false, I: 0, Nd: 5, items: [] }, transit: { on: false, Da: 0, Dp: 0 }, tax: { on: false, lines: [] }, freight: { on: false, lines: [] },
     fixed: { on: false, lines: [] }, wc: { on: false, Sa: 0, Sp: 0, Pa: 0, Pp: 0, Rc: 0 }, margin: { on: false, Vx: 0, P: 0, Cu: 0 }, sales: { on: false, P: 0, Vp: 0 },
     market: { on: false, pop: 0, share: 0, freq: 0 }, subs: { on: false, items: [] },
-    pack: { on: false, lines: [] }, logi: { on: false, lines: [] }, qual: { on: false, lines: [] } });
+    pack: { on: false, lines: [] }, logi: { on: false, lines: [] }, qual: { on: false, lines: [] }, dev: { on: false, Dm: '', lines: [] } });
   /* Cases saved by an older version get the blocks added since then. */
   function fillBlocks(c) {
     if (!c || !c.blocks) return c;
     const b0 = blocks0();
     for (const k in b0) if (!c.blocks[k] || typeof c.blocks[k] !== 'object') c.blocks[k] = b0[k];
-    for (const k of E.OPQ) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
+    for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
     return c;
   }
   const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
@@ -204,7 +205,7 @@
   const stepsOf = (c) => STEPS[biz(c) ? 'biz' : 'swap'];
   const ADV = {
     market: ['market.pop', 'market.share', 'market.freq'], bprod: ['core.P', 'core.Cu'], btax: ['tax.add', 'freight.add'],
-    core: ['core.Ca', 'core.Cp'], tax: ['tax.add', 'freight.add'], opq: ['pack.unit', 'pack.inv', 'logi.unit', 'logi.mo', 'qual.unit', 'qual.mo', 'qual.inv'], capex: ['capex.add'], fixed: ['fixed.add'], wc: ['wc.Sp', 'wc.Pp', 'wc.Rc', 'transit.Da']
+    core: ['core.Ca', 'core.Cp'], tax: ['tax.add', 'freight.add'], opq: ['pack.unit', 'pack.inv', 'logi.unit', 'logi.mo', 'qual.unit', 'qual.mo', 'qual.inv'], capex: ['capex.add', 'dev.add'], fixed: ['fixed.add'], wc: ['wc.Sp', 'wc.Pp', 'wc.Rc', 'transit.Da']
   };
 
   /* ---------- persistence ---------- */
@@ -405,7 +406,7 @@
   const helpP = (k) => `<p class="help" id="${hid(k)}"${ui.help[k] ? '' : ' hidden'}>${esc(t(k))}</p>`;
   const tg = (path, on, label) => `<button class="tg" data-a="toggle" data-v="${path}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}"></button>`;
   const fid = (p) => 'f-' + p.replace(/\./g, '-');
-  function suf(u) { return { $: '', $pc: t('u.pc'), $mo: t('u.mo'), yr: t('u.yr'), d: t('u.d'), '%': '%', mos: t('u.mos'), ppl: t('u.ppl'), xmo: t('u.xmo'), pcs: '' }[u] || ''; }
+  function suf(u) { return { $: '', $pc: t('u.pc'), $mo: t('u.mo'), yr: t('u.yr'), d: t('u.d'), '%': '%', mos: t('u.mos'), h: 'h', ppl: t('u.ppl'), xmo: t('u.xmo'), pcs: '' }[u] || ''; }
   function fld(c, path, u, label, hk, o) {
     o = o || {};
     const v = get(c, path), id = fid(path), dis = o.dis ? ' disabled' : '';
@@ -433,7 +434,8 @@
     tax: { swap: [['ii', 'pct', 14, 'a'], ['icms', 'pct', 18, 'both'], ['ipi', 'pct', 5, 'a'], ['pis', 'pct', 9.25, 'both']], biz: [['simples', 'pct', 6], ['icms', 'pct', 18], ['iss', 'pct', 5]] },
     freight: { swap: [['sea', 'pct', 8, 'a'], ['air', 'pct', 20, 'a'], ['road', 'unit', 1.5, 'p'], ['ins', 'pct', 1, 'a']], biz: [['card', 'pct', 2.5], ['app', 'pct', 27], ['deliv', 'unit', 3]] },
     fixed: { swap: [['labor'], ['maint'], ['energy'], ['rent']], biz: [['rent'], ['staff'], ['energy'], ['acct'], ['mkt']] },
-    capex: { swap: [['tool'], ['mach'], ['inst'], ['test'], ['brk'], ['scrap']], biz: [['fryer'], ['case'], ['freezer'], ['reno']] },
+    capex: { swap: [['tool'], ['mach'], ['inst'], ['brk'], ['scrap']], biz: [['fryer'], ['case'], ['freezer'], ['reno']] },
+    dev: { swap: [['engown', 'hrs', 'dev'], ['engsup', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']], biz: [['devown', 'hrs', 'dev'], ['devsvc', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']] },
     subs: { swap: [], biz: [] },
     pack: { swap: [['packu', 'unit', 0, 'p'], ['packmo', 'mo', 0, 'p'], ['packinv', 'inv', 0, 'p']], biz: [['packu', 'unit', 0], ['packmo', 'mo', 0], ['packinv', 'inv', 0]] },
     logi: { swap: [['recv', 'mo', 0, 'p'], ['asm', 'unit', 0, 'p'], ['move', 'unit', 0, 'p'], ['store', 'mo', 0, 'p'], ['rack', 'inv', 0, 'p']], biz: [['recv', 'mo', 0], ['asm', 'unit', 0], ['store', 'mo', 0], ['rack', 'inv', 0]] },
@@ -441,8 +443,8 @@
   };
   const isOpq = (k) => E.OPQ.includes(k);
   /* Questions of each step (yes/no blocks). A block counts as answered once the user said yes or no, or it holds data. */
-  const QB = { core: ['subs'], bprod: ['subs'], market: ['market'], tax: ['freight', 'tax'], btax: ['tax', 'freight'], opq: ['pack', 'logi', 'qual'], capex: ['capex'], fixed: ['fixed'], wc: ['transit', 'wc'], rev: ['margin', 'sales'] };
-  const QB_ALL = ['subs', 'tax', 'freight', 'fixed', 'capex', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'];
+  const QB = { core: ['subs'], bprod: ['subs'], market: ['market'], tax: ['freight', 'tax'], btax: ['tax', 'freight'], opq: ['pack', 'logi', 'qual'], capex: ['capex', 'dev'], fixed: ['fixed'], wc: ['transit', 'wc'], rev: ['margin', 'sales'] };
+  const QB_ALL = ['subs', 'tax', 'freight', 'fixed', 'capex', 'dev', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'];
   function markAns(c, k) { if (c && k && c.blocks && c.blocks[k]) (c.ans = c.ans || {})[k] = true; }
   function gapsOf(c) {
     if (!c || !c.blocks || isCh()) return [];
@@ -460,6 +462,7 @@
   function blkData(c, k) {
     const b = c.blocks[k], nz = (x) => num(x) > 0;
     if (k === 'capex') return E.capexOwn(c) > 0;
+    if (k === 'dev') return E.devTot(c) > 0;
     if (k === 'subs') return subsBlk(c).items.some((x) => nz(x.val) || nz(x.tool));
     if (k === 'market') return (nz(b.pop) && nz(b.share) && nz(b.freq)) || nz(c.core.V);
     if (k === 'wc') return ['Sa', 'Sp', 'Pa', 'Pp', 'Rc'].some((f) => nz(b[f]));
@@ -494,6 +497,11 @@
         r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['unit', 'mo', 'inv'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('opk.' + x))}</option>`).join('')}</select>` +
           numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : l.kind === 'mo' ? '$mo' : '$', t('ln.val')) +
           (B || l.kind === 'inv' ? '' : `<select class="sel" data-k="${p}.side" data-s="1" aria-label="${esc(t('ln.side'))}">${['a', 'p', 'both'].map((x) => `<option value="${x}"${l.side === x ? ' selected' : ''}>${esc(coreSide(c, x))}</option>`).join('')}</select>`);
+      } else if (k === 'dev') {
+        const lab = (x, inner) => `<label class="fld"><span class="sm mut">${esc(x)}</span>${inner}</label>`;
+        r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['hrs', 'val'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('dk.' + x))}</option>`).join('')}</select>` +
+          `<select class="sel" data-k="${p}.ph" data-s="1" aria-label="${esc(t('ln.ph'))}">${['dev', 'test'].map((x) => `<option value="${x}"${(l.ph || 'dev') === x ? ' selected' : ''}>${esc(t('dph.' + x))}</option>`).join('')}</select>` +
+          (l.kind === 'hrs' ? lab(t('ln.hrs'), numIn(c, p + '.h', l.h, 'h', t('ln.hrs'))) + lab(t('ln.rate'), numIn(c, p + '.val', l.val, '$', t('ln.rate'))) : numIn(c, p + '.val', l.val, '$', t('ln.val')));
       } else if (k === 'fixed') {
         r = (B ? '' : `<label class="fld"><span class="sm mut">${esc(t('ln.amo'))}</span>${numIn(c, p + '.a', l.a, '$', t('ln.amo'))}</label>`) +
           `<label class="fld"><span class="sm mut">${esc(B ? t('ln.mo') : t('ln.pmo'))}</span>${numIn(c, p + '.p', l.p, '$', B ? t('ln.mo') : t('ln.pmo'))}</label>`;
@@ -576,7 +584,10 @@
           (c.blocks.capex.items.length || !c.blocks.capex.I ? linesHTML(c, 'capex') : `<div class="g2">${fld(c, 'blocks.capex.I', '$', t('f.capex.I'), 'h.capex.I')}</div>`) +
           `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.capex.Nd', 'yr', t('f.capex.Nd'), 'h.capex.Nd')}</div>${calc('calc-cap', t('calc.cap'), '')}${calc('calc-dep', t('calc.dep'), '')}`, 'h.capex') +
           (E.subTool(c) > 0 ? calc('calc-subt2', t('calc.subt2'), money(E.subTool(c), c, true)) : '') +
-          (E.opqInv(c) > 0 ? calc('calc-opqi', t('calc.opqi'), money(E.opqInv(c), c, true)) : '');
+          (E.opqInv(c) > 0 ? calc('calc-opqi', t('calc.opqi'), money(E.opqInv(c), c, true)) : '') +
+          sub(c, 'dev', t(B ? 'b.bdev' : 'b.dev'), t(B ? 'q.bdev' : 'q.dev'), linesHTML(c, 'dev') +
+            `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.dev.Dm', 'mos', t('f.dev.Dm'), 'h.dev.Dm')}</div>${calc('calc-dev', t('calc.dev'), '')}<p class="sm devlt" id="calc-devlt" hidden></p>`, 'h.dev') +
+          calc('calc-itot', t('calc.itot'), '');
       case 'fixed':
         return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed') + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), ''), B ? 'h.bfixed' : 'h.fixed');
       case 'wc':
@@ -605,6 +616,11 @@
       if (hasSubs(c)) txt('calc-ctot', ctotTxt(c)); }
     { const o = opqTot(c); txt('calc-opq', t('calc.opqv', money(o.u, c, true), money(o.m, c), money(o.i, c))); }
     txt('calc-cap', money(E.capex(c), c, true));
+    { const D = E.devMonths(c), a = E.devSum(c, 'dev'), ts = E.devSum(c, 'test');
+      txt('calc-dev', E.devTot(c) ? t(D === 1 ? 'calc.devv1' : 'calc.devv', money(a, c), D, money(ts, c), D + 1) : '—');
+      const w = document.getElementById('calc-devlt');
+      if (w) { const late = E.devTot(c) > 0 && D + 1 > E.lt(c); w.hidden = !late; if (late) w.textContent = t('calc.devlt', D + 1, mos(E.lt(c))); }
+      txt('calc-itot', money(E.capex(c) + E.devTot(c), c, true)); }
     txt('calc-dep', num(c.blocks.capex.Nd) > 0 ? money(E.capex(c) / num(c.blocks.capex.Nd), c) + ' ' + t('u.peryr2') : '—');
     const fa = E.fixedSum(c, 'a'), fp = E.fixedSum(c, 'p');
     txt('calc-fix', B ? money(fp, c) + t('u.mo') : `${money(fa, c)} → ${money(fp, c)} (${sgn(fa - fp, c)}${t('u.mo')})`);
@@ -707,6 +723,7 @@
     const out = [];
     if (e.v === 'none') return t('rd.none');
     if (e.I > 0) out.push(t('rd.inv', `<b>${esc(money(e.I, c))}</b>`));
+    if (e.Dv > 0) out.push(t('rd.dev', `<b>${esc(money(e.Dv, c))}</b>`, e.Dm + 1));
     if (e.LT > 0) out.push(t((biz(c) ? 'rd.blt' : 'rd.lt') + (e.LT === 1 ? '1' : ''), e.LT));
     const mo = `<b>${esc(money(Math.abs(e.monthly), c))}</b>`;
     if (e.monthly >= 0) out.push(e.R > 0 ? t(biz(c) ? 'rd.bramp' : 'rd.ramp', e.R, mo) : t(biz(c) ? 'rd.bgain' : 'rd.gain', mo));
@@ -788,7 +805,9 @@
       case 'bprod': return `${t('f.P')} ${money(c.core.P, c, true)} · ${t('f.Cu')} ${money(num(c.core.Cu) + E.subCost(c).total, c, true)} · ${t('f.bLT')}: ${mos(c.core.LT)}` + subSum(c);
       case 'tax': case 'btax': return `${t(biz(c) ? 'b.btax' : 'b.tax')}: ${cnt('tax')} · ${t(biz(c) ? 'b.bfreight' : 'b.freight')}: ${cnt('freight')}`;
       case 'opq': { const L = E.opqLines(c); if (!L.length) return off; const o = opqTot(c); return `${plur(L.length, 'n.line', 'n.lines')} · ${money(o.u, c, true)}${t('u.pc')} · ${money(o.m, c)}${t('u.mo')} · ${money(o.i, c)}`; }
-      case 'capex': return b.capex.on || E.subTool(c) || E.opqInv(c) ? `${money(E.capex(c), c)} · ${b.capex.Nd} ${t('years')}` : off;
+      case 'capex': { const dv = E.devTot(c), cx = b.capex.on || E.subTool(c) || E.opqInv(c);
+        if (!cx && !dv) return off;
+        return (cx ? `${money(E.capex(c), c)} · ${b.capex.Nd} ${t('years')}` : '') + (cx && dv ? ' · ' : '') + (dv ? `${t('b.dev')} ${money(dv, c)}` : ''); }
       case 'fixed': return b.fixed.on ? `${cnt('fixed')} · ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}` : off;
       case 'wc': return [b.transit.on && !biz(c) ? `${t('b.transit')} ${b.transit.Da}→${b.transit.Dp} ${t('u.d')}` : '', b.wc.on ? t('b.wc') + ' ' + money(E.wcNeed(c), c) : ''].filter(Boolean).join(' · ') || off;
       case 'rev': return [b.margin.on ? t('b.margin') : '', b.sales.on ? t('b.sales') : ''].filter(Boolean).join(' · ') || off;
@@ -964,7 +983,7 @@
     const cur = e.cur, L = E.lt(c), items = [[0, t('fe.capex', money(s.f0, c)), 'cx']];
     if (cur > L) items.push([L + 1, t(biz(c) ? 'fe.bsop' : 'fe.sop'), 'sop']);
     s.evs.forEach((v) => items.push([v.m, t('ev.' + v.k + (biz(c) && has('ev.' + v.k + '.b') ? '.b' : '')), 'ev']));
-    const pb = E.stats(E.liveSeries(c, s, cur, 0), c.r).pb;
+    const pb = E.stats(E.liveSeries(c, s, cur, 0), c.r, E.devTot(c) > 0).pb;
     if (pb != null && pb <= cur) items.push([pb, t('fe.pb'), 'pb']);
     for (const m in s.act) if (+m <= cur) items.push([+m, t('fe.act', nf(s.act[m].V), money(s.act[m].Cp, c, true)), 'act']);
     items.sort((a, b) => b[0] - a[0]);
@@ -1033,6 +1052,7 @@
       'capex.add': [t(biz(c) ? 'b.bcapex' : 'b.capex'), c.cur + ' (label = item)'], 'fixed.add': [t(biz(c) ? 'b.bfixed' : 'b.fixed'), c.cur + ' / month (label = name)'],
       'wc.Sp': [t('f.wc.bSp'), t('u.d')], 'wc.Pp': [t('f.wc.bPp'), t('u.d')], 'wc.Rc': [t('f.wc.Rc'), t('u.d')], 'transit.Da': [t('f.transit.Da'), t('u.d')]
     };
+    map['dev.add'] = [t(biz(c) ? 'b.bdev' : 'b.dev') + ', ' + t('dk.val'), c.cur + ' (label = name)'];
     for (const k of E.OPQ) for (const kd of ['unit', 'mo', 'inv']) map[k + '.' + kd] = [t('b.' + k) + ', ' + t('opk.' + kd), (kd === 'unit' ? c.cur + ' ' + t('u.pc') : kd === 'mo' ? c.cur + ' / month' : c.cur) + ' (label = name)'];
     return map[f];
   }
@@ -1088,6 +1108,7 @@
     for (const k of ['tax', 'freight']) if (b[k].on && b[k].lines.length) o[k] = b[k].lines.map((l) => `${l.name} ${l.val}${l.kind === 'pct' ? '%' : ' per unit'}`);
     if (E.subsOf(c).length) o.subcomponents = E.subsOf(c).map((x) => x.name).filter(Boolean);
     for (const k of E.OPQ) if (b[k] && b[k].on && b[k].lines.length) o[k] = b[k].lines.map((l) => `${l.name} ${l.val} ${l.kind === 'unit' ? 'per unit' : l.kind === 'mo' ? 'per month' : 'one-off'}`);
+    if (b.dev && b.dev.on && b.dev.lines.length) o.dev = b.dev.lines.map((l) => `${l.name} ${l.kind === 'hrs' ? l.h + ' h x ' + l.val : l.val} ${l.ph === 'test' ? 'test' : 'development'}`);
     return JSON.stringify(o).slice(0, 1200);
   }
   /* q: a new question; ans: the user's answer to the Advisor's own question about a missing detail. */
@@ -1152,6 +1173,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'core.P': case 'core.Cu': case 'core.Ca': case 'core.Cp': c.core[s.field.split('.')[1]] = v; break;
       case 'tax.add': case 'freight.add': { const k = s.field.split('.')[0], ex = same(b[k].lines); b[k].on = true; if (ex) { ex.kind = 'pct'; ex.val = v; } else b[k].lines.push(cost(nm || t('b.' + k), 'pct', v, 'a')); break; }
       case 'capex.add': { b.capex.on = true; if (!b.capex.items.length && b.capex.I) b.capex.items.push(item(t('b.capex'), b.capex.I)); const ex = same(b.capex.items); if (ex) ex.val = v; else b.capex.items.push(item(nm || t('b.capex'), v)); break; }
+      case 'dev.add': { fillBlocks(c); b.dev.on = true; markAns(c, 'dev'); const ex = same(b.dev.lines); if (ex) { ex.kind = 'val'; ex.val = v; } else b.dev.lines.push({ id: uid(), name: nm || t('b.dev'), kind: 'val', ph: 'dev', h: 0, val: v }); break; }
       case 'fixed.add': { b.fixed.on = true; const ex = same(b.fixed.lines); if (ex) ex.p = v; else b.fixed.lines.push(fixl(nm || t('b.fixed'), 0, v)); break; }
       case 'wc.Sp': case 'wc.Pp': case 'wc.Rc': b.wc.on = true; b.wc[s.field.split('.')[1]] = v; break;
       case 'transit.Da': b.transit.on = true; b.transit.Da = v; break;
@@ -1206,6 +1228,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (b.wc.on) o.wc = { Sa: b.wc.Sa, Sp: b.wc.Sp, Pa: b.wc.Pa, Pp: b.wc.Pp, Rc: b.wc.Rc };
     if (b.transit.on) o.transit = { Da: b.transit.Da, Dp: b.transit.Dp };
     for (const k of E.OPQ) if (b[k] && b[k].on && b[k].lines.length) o[k] = b[k].lines.map((l) => ({ name: l.name, kind: l.kind, val: l.val, side: l.side }));
+    if (b.dev && b.dev.on && b.dev.lines.length) o.dev = { months: b.dev.Dm || null, monthsUsed: E.devMonths(c), items: b.dev.lines.map((l) => (l.kind === 'hrs' ? { name: l.name, phase: l.ph || 'dev', hours: l.h, costPerHour: l.val } : { name: l.name, phase: l.ph || 'dev', val: l.val })) };
     { const A = c.ans || {}, no = Object.keys(A).filter((k) => b[k] && !b[k].on); if (no.length) o.userSaidNone = no;
       const g = gapsOf(c).map((x) => x.k); if (g.length) o.notAnsweredYet = g; }
     if (E.subsOf(c).length) o.subcomponents = E.subsOf(c).map((x) => ({ name: x.name, qty: x.q, unitCost: x.val, tooling: x.tool, taxesAndLogistics: x.mode === 'sub' ? { taxPct: x.tax, logisticsPerPiece: x.log } : 'with parent part' }));
@@ -1290,6 +1313,20 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       }
       b[k].on = L.length > 0; markAns(c, k);
     }
+    if (p.dev && typeof p.dev === 'object') {
+      const L = b.dev.lines;
+      for (const x of Array.isArray(p.dev.items) ? p.dev.items : []) {
+        if (!x || !x.name) continue;
+        const i = sameName(L, x.name);
+        if (x.remove) { if (i >= 0) L.splice(i, 1); continue; }
+        const ph = x.phase === 'test' ? 'test' : 'dev', h = n0(x.hours, 0, 1e6), rate = n0(x.costPerHour, 0, 1e9), v = n0(x.val, 0, 1e12);
+        const row = h != null && rate != null ? { kind: 'hrs', ph, h, val: rate } : v != null ? { kind: 'val', ph, h: 0, val: v } : null;
+        if (!row) continue;
+        if (i >= 0) Object.assign(L[i], row); else L.push(Object.assign({ id: uid(), name: String(x.name).slice(0, 60) }, row));
+      }
+      if (n0(p.dev.months, 1, 120) != null) b.dev.Dm = Math.round(+p.dev.months);
+      b.dev.on = L.length > 0; markAns(c, 'dev');
+    }
     for (const k of ['tax', 'freight', 'fixed', 'subs']) if (Array.isArray(p[k])) markAns(c, k);
     for (const k of ['capex', 'wc', 'transit', 'market']) if (p[k] && typeof p[k] === 'object') markAns(c, k);
     if (Array.isArray(p.none)) for (const k of p.none) {
@@ -1327,6 +1364,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       if (E.annV(c)) add(t('ag.vol'), `${nf(E.annV(c))}\u00a0${t('u.peryr')}`);
     }
     if (E.capex(c)) add(t('b.capex'), money(E.capex(c), c));
+    if (E.devTot(c)) add(t(B ? 'b.bdev' : 'b.dev'), money(E.devTot(c), c));
     if (c.core.LT) add(t(B ? 'ag.open' : 'f.LT'), mos(c.core.LT));
     if (B ? E.fixedSum(c, 'p') : E.fixedSum(c, 'a') || E.fixedSum(c, 'p')) add(t('b.fixed'), B ? money(E.fixedSum(c, 'p'), c) + t('u.mo') : `${money(E.fixedSum(c, 'a'), c)} → ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}`);
     const lines = ['tax', 'freight'].flatMap((k) => (b[k].on ? b[k].lines : [])).map((l) => `${l.name} ${l.kind === 'pct' ? nf(l.val, 1) + '%' : money(l.val, c, true)}`);
@@ -1948,8 +1986,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       rec += ' ' + (parts.length ? `${t('rec.reach')} ${parts.join(' · ')}.` : t('rec.none'));
     }
     const sum = [[t('k.npv'), money(e.base.npv, c, true)], [t('k.pb'), e.base.pb != null ? `${pbF(e.base.pb)} (${t('mo.m', e.base.pb)})` : t('pb.none')],
-      [t('sv.I'), money(e.I, c, true)], [t('f.r'), c.r + '%'], [t('f.H'), `${c.H} ${t('years')} (${e.N} ${t('u.mos')})`],
-      [t('k.be'), `${pct(e.be, 1)} · ${nf(e.beV)}\u00a0${t('u.peryr')}`], [t('k.roi'), e.roi == null ? t('noinv') : pct(e.roi)], [t(biz(c) ? 'k.bann' : 'k.ann'), money(e.ann, c, true)]];
+      [t('sv.I'), money(e.I, c, true)]].concat(e.Dv ? [[t('b.dev'), money(e.Dv, c, true)], [t('calc.itot'), money(e.It, c, true)]] : []).concat([[t('f.r'), c.r + '%'], [t('f.H'), `${c.H} ${t('years')} (${e.N} ${t('u.mos')})`],
+      [t('k.be'), `${pct(e.be, 1)} · ${nf(e.beV)}\u00a0${t('u.peryr')}`], [t('k.roi'), e.roi == null ? t('noinv') : pct(e.roi)], [t(biz(c) ? 'k.bann' : 'k.ann'), money(e.ann, c, true)]]);
     if (e.wc) sum.push([t('k.wc'), money(e.wc, c, true)]);
     if (e.ros != null) sum.push([t('k.ros'), pct(e.ros)]);
     const prem = [];
@@ -1957,6 +1995,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     for (const k of ['tax', 'freight', 'fixed']) if (c.blocks[k].on) c.blocks[k].lines.forEach((l) => prem.push(['', `${l.name || t('b.' + k)}: ${k === 'fixed' ? (biz(c) ? '' : money(l.a, c) + ' → ') + money(l.p, c) + t('u.mo') : l.kind === 'unit' ? money(l.val, c, true) + t('u.pc') : nf(l.val, 2) + '%'}${k !== 'fixed' && !biz(c) ? ' · ' + coreSide(c, l.side) : ''}`]));
     if (c.blocks.capex.on) c.blocks.capex.items.forEach((x) => prem.push(['', `${x.name || t('b.capex')}: ${money(x.val, c, true)}`]));
     for (const k of E.OPQ) if (c.blocks[k] && c.blocks[k].on) c.blocks[k].lines.forEach((l) => prem.push(['', `${t('b.' + k)} · ${l.name || '—'}: ${l.kind === 'unit' ? money(l.val, c, true) + t('u.pc') : l.kind === 'mo' ? money(l.val, c) + t('u.mo') : money(l.val, c) + ' (' + t('opk.inv') + ')'}${!biz(c) && l.kind !== 'inv' ? ' · ' + coreSide(c, l.side) : ''}`]));
+    if (c.blocks.dev && c.blocks.dev.on) c.blocks.dev.lines.forEach((l) => prem.push(['', `${t('b.dev')} · ${l.name || '—'}: ${l.kind === 'hrs' ? nf(l.h) + ' h × ' + money(l.val, c, true) + ' = ' + money(E.devCost(l), c) : money(l.val, c)} · ${t('dph.' + (l.ph === 'test' ? 'test' : 'dev'))}`]));
+    if (E.devTot(c)) prem.push(['', `${t('f.dev.Dm')}: ${mos(E.devMonths(c))}`]);
     E.subsOf(c).forEach((x) => prem.push(['', `${t('b.subs')} · ${x.name || '—'}: ${nf(x.q === '' || x.q == null ? 1 : x.q)} × ${money(x.val, c, true)}` +
       (num(x.tool) ? ` · ${t('sb.tool')} ${money(x.tool, c, true)}` : '') + ` · ${x.mode === 'sub' ? `${nf(x.tax, 2)}% + ${money(x.log, c, true)}${t('u.pc')}` : t('sb.mode.pai')}`]));
     const r = chartSVG({ w: 680, h: 330, N: e.N, LT: e.LT, R: e.R, cum: e.base.cum, f: e.base.f, upto: e.N, pb: e.base.pb, I: e.I, id: 'r', fmt: (v) => money(v, c),
@@ -1978,8 +2018,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function reportText(c) {
     const e = blank(E.evalCase(c));
     return [`${t('rp.title')}: ${caseName(c)}`, `${t('v.' + e.v)}: ${vSub(e)}`, `${t('k.npv')}: ${money(e.base.npv, c, true)}`,
-      `${t('k.pb')}: ${pbF(e.base.pb)}`, `${t('sv.I')}: ${money(e.I, c, true)}`, `${t('f.r')}: ${c.r}%`, `${t('f.H')}: ${c.H} ${t('years')}`,
-      `${t('k.be')}: ${pct(e.be, 1)} (${nf(e.beV)}\u00a0${t('u.peryr')})`, `${t('k.roi')}: ${e.roi == null ? t('noinv') : pct(e.roi)}`]
+      `${t('k.pb')}: ${pbF(e.base.pb)}`, `${t('sv.I')}: ${money(e.I, c, true)}`].concat(e.Dv ? [`${t('b.dev')}: ${money(e.Dv, c, true)}`] : []).concat([`${t('f.r')}: ${c.r}%`, `${t('f.H')}: ${c.H} ${t('years')}`,
+      `${t('k.be')}: ${pct(e.be, 1)} (${nf(e.beV)}\u00a0${t('u.peryr')})`, `${t('k.roi')}: ${e.roi == null ? t('noinv') : pct(e.roi)}`])
       .concat(gapsOf(c).length ? [`${t('gap.t')}: ${gapsOf(c).map((x) => gapName(c, x.k)).join(', ')}`] : []).join('\n');
   }
   function openReport() {
@@ -2029,6 +2069,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     }
     else if (k === 'fixed') arr.push(fixl(name, 0, 0));
     else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, 'p'));
+    else if (k === 'dev') arr.push({ id: uid(), name, kind: pre ? pre[1] : 'val', ph: pre ? pre[2] : 'dev', h: 0, val: 0 });
     else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, pre ? pre[3] || 'a' : 'a'));
     render(true);
     const ins = $$(`[data-k^="${arrPath(k)}.${arr.length - 1}."]`).filter((x) => x.type !== 'text' && x.tagName === 'INPUT');
@@ -2380,6 +2421,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         for (const k of ['tax', 'freight', 'fixed']) b[k].lines = [];
         b.capex.items = []; b.capex.I = 0; subsBlk(c).items = []; fillBlocks(c);
         for (const k of E.OPQ) b[k].lines = [];
+        b.dev.lines = []; b.dev.Dm = '';
         c.ans = {};
         for (const k of ['transit', 'wc', 'margin', 'sales', 'market']) for (const f in b[k]) if (typeof b[k][f] === 'number') b[k][f] = 0;
         if (B) c.city = '';
