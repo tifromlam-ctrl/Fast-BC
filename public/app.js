@@ -1403,18 +1403,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       const q = m.q && m.q.length ? `<ol class="agq">${m.q.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
       const dev = isLast && m.devil && m.devil.length ? `<div class="wa-dev"><small>${t('ag.devil')}</small><ul>${m.devil.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
       const src = m.src && m.src.length ? `<div class="wa-src"><small>${t('ag.src')} · ${t('ag.src.note')}</small>${m.src.map((s) => safeLink(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>` : '').join('')}</div>` : '';
-      const bub = m.board ? boardBubbles(m, i, sayBtn('ag:' + i), src, dev, i === lastHand) : `<div class="bub ai"><p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${dev}<div class="bubact">${sayBtn('ag:' + i)}</div></div>`;
-      if (!isLast) return bub;
       // Ready answers for each question; a tap fills the reply, and the last one sends it.
       const pk = ui.agPick && ui.agPick.i === i ? ui.agPick.p : {};
-      const opts = (m.q || []).map((qq, qi) => {
+      const opts = !isLast ? '' : (m.q || []).map((qq, qi) => {
         const list = (m.opts && m.opts[qi]) || [];
         if (!list.length) return '';
         const lab = m.q.length > 1 ? `<small class="wa-ql">${qi + 1}.</small>` : '';
         return `<div class="wa-quick" role="group" aria-label="${esc(qq)}">${lab}${list.map((o, oi) => `<button class="chip${pk[qi] === o ? ' on' : ''}" data-a="ag-opt" data-v="${i}:${qi}:${oi}" aria-pressed="${pk[qi] === o}">${esc(o)}</button>`).join('')}</div>`;
       }).join('');
+      const bub = m.board ? boardBubbles(m, i, sayBtn('ag:' + i), src, dev, i === lastHand, opts ? `<div class="bopts">${opts}</div>` : '') : `<div class="bub ai"><p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${dev}<div class="bubact">${sayBtn('ag:' + i)}</div></div>`;
+      if (!isLast) return bub;
       const sug = m.sug && m.sug.length ? `<div class="wa-quick wa-sug" role="group" aria-label="${esc(t('ag.sug'))}"><small>${t('ag.sug')}</small>${m.sug.map((s, si) => `<button class="chip" data-a="ag-sug" data-v="${i}:${si}">${ICON.plus}${esc(s)}</button>`).join('')}</div>` : '';
-      return bub + blkHTML(m, i) + opts + sug;
+      return bub + blkHTML(m, i) + (m.board ? '' : opts) + sug;
     }).join('');
     const typing = busy ? `<div class="bub ai wa-typing" aria-label="${esc(t(ui.ag.web ? 'ag.busy.web' : 'ag.typing'))}"><span></span><span></span><span></span>${ui.ag.web ? `<small>${t('ag.busy.web')}</small>` : ''}</div>` : '';
     const errMsg = ui.ag && ui.ag.err ? `<div class="wa-card err" role="alert"><p>${esc(t('ag.e.' + ui.ag.err))}</p><div class="wa-quick">${ui.ag.err === 'not_granted' ? '' : `<button class="chip" data-a="ag-retry">${t('ag.retry')}</button>`}<button class="chip" data-a="ag-wz">${t('new.wz.t')}</button></div></div>` : '';
@@ -1740,8 +1740,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     $$('[data-a=say]').forEach((b) => { const on = b.dataset.v === sayKey; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.innerHTML = (on ? ICON.stopsq : ICON.speaker) + `<span>${t(on ? 'say.stop' : 'say.go')}</span>`; });
   }
   function sayNote(key, msg) {
-    const b = $$('[data-a=say]').find((x) => x.dataset.v === key), n = b && b.nextElementSibling;
-    if (n) { n.textContent = msg; n.hidden = false; }
+    // No disclaimer under the bubble: the button says "no voice here" for a moment; the reason stays for screen readers only.
+    const b = $$('[data-a=say]').find((x) => x.dataset.v === key);
+    if (!b) return;
+    b.setAttribute('aria-label', msg); b.classList.add('na');
+    b.innerHTML = ICON.speaker + `<span>${t('say.na')}</span>`;
+    clearTimeout(b._na); b._na = setTimeout(() => { b.classList.remove('na'); b.removeAttribute('aria-label'); paintSay(); }, 2500);
   }
   function sayTextOf(key) {
     if (key === 'adv') return ui.adv && ui.adv.res ? ui.adv.res.answer : '';
@@ -2256,19 +2260,27 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <div role="row">${row.map((v) => `<b class="n ${v >= 0 ? 'pos' : 'neg'}" role="cell">${esc(money(v, c))}</b>`).join('')}</div></div>`;
   }
   /* Board answer: the VP speaks first, then each chair that raised a hand; each question sits with the chair that asks it. */
-  function boardBubbles(m, i, sayB, src, dev, vpBtn) {
+  /* The question is written once: when the chair's words already hold it, it is not shown again. */
+  const normQ = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const saysQ = (text, q) => { const n = normQ(q); return !!n && normQ(text).includes(n); };
+  const OPT_SLOT = '<!--opts-->'; // esc() turns any < in text into &lt;, so text cannot fake this slot
+  function boardBubbles(m, i, sayB, src, dev, vpBtn, opts) {
     const lab = (r) => `<small class="who">${esc(seatName(r))}</small>`;
+    const put = (h) => { const k = h.lastIndexOf(OPT_SLOT); return (k < 0 ? h : h.slice(0, k) + (opts || '') + h.slice(k + OPT_SLOT.length)).split(OPT_SLOT).join(''); };
     if (m.spk) {
-      const q = m.q && m.q[0] ? `<p class="brd-q">${esc(m.q[0])}</p>` : '';
+      const q = m.q && m.q[0] && !saysQ(m.text, m.q[0]) ? `<p class="brd-q">${esc(m.q[0])}</p>` : '';
       const hand = m.hand && !S.vpOff ? contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.hand)}</p>${vpBtn ? `<div class="bubact"><button class="vpx" data-a="vp-off">${esc(t('vp.off'))}</button></div>` : ''}</div>`) : '';
-      return hand + contact(m.spk, `<div class="bub ai brd r-${m.spk}" data-role="${m.spk}">${lab(m.spk)}<p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}<div class="bubact">${sayB}</div></div>`);
+      return put(hand + contact(m.spk, `<div class="bub ai brd r-${m.spk}" data-role="${m.spk}">${lab(m.spk)}<p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`));
     }
     const qs = {};
     (m.q || []).forEach((q, k) => { const r = (m.qby && m.qby[k]) || 'vp'; const has = r === 'vp' || (m.chairs || []).some((x) => x.role === r && x.say); (qs[has ? r : 'vp'] = qs[has ? r : 'vp'] || []).push(q); });
-    const ql = (r) => (qs[r] && qs[r].length ? `<ol class="agq">${qs[r].map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '');
-    let h = contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.text)}</p>${miniChart(m.chart)}${ql('vp')}${src}${dev}<div class="bubact">${sayB}</div></div>`);
-    for (const x of m.chairs || []) if (x.say) h += contact(x.role, `<div class="bub ai brd r-${x.role}" data-role="${x.role}">${lab(x.role)}<p>${esc(x.say)}</p>${ql(x.role)}</div>`);
-    return h;
+    const ql = (r, said) => {
+      const l = (qs[r] || []).filter((x) => !saysQ(said, x));
+      return !l.length ? '' : l.length === 1 ? `<p class="brd-q">${esc(l[0])}</p>` : `<ol class="agq">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
+    };
+    let h = contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.text)}</p>${miniChart(m.chart)}${ql('vp', m.text)}${src}${dev}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`);
+    for (const x of m.chairs || []) if (x.say) h += contact(x.role, `<div class="bub ai brd r-${x.role}" data-role="${x.role}">${lab(x.role)}<p>${esc(x.say)}</p>${ql(x.role, x.say)}${OPT_SLOT}</div>`);
+    return put(h);
   }
   /* A chat row like a contact in a group chat: round photo with the chair drawing, in the chair's color. */
   const contact = (role, bub) => `<div class="brow r-${role}"><span class="bav" aria-hidden="true">${CHAIR_SVG}</span>${bub}</div>`;

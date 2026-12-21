@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.3
+# Fast BC (Fast Business Case) · V5.4
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -114,6 +114,12 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Pontos sem resposta: o caso é calculado mesmo com perguntas em branco, e o resultado, o relatório e a Sala da Diretoria listam o que ficou sem resposta, com atalho para a etapa.
 - O Pessimista e o Gerente de Risco têm o mesmo botão Ativar/Desativar e o "i" azul do Diretor de Risco.
 - A IA pergunta sobre embalagem, logística interna e qualidade (regra 24) e pode marcar um bloco como "não se aplica" (campo `none`).
+
+## V5.4: bolha da diretoria mais enxuta
+
+- A pergunta aparece uma vez só, sem caixa destacada. Se a fala já traz a pergunta, ela não se repete; o prompt também pede para não repetir.
+- As respostas prontas ficam dentro da bolha de quem perguntou, acima do botão Ouvir.
+- Sem o aviso longo de leitura em voz: onde não há voz, o botão mostra "Sem voz aqui" por um instante.
 
 ## V5.3: mais espaço para o chat e falas mais diretas
 
