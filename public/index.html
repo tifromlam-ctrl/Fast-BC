@@ -534,11 +534,17 @@ main.v-agent{padding-bottom:calc(var(--wa-h,76px) + 18px)}
 .guide summary b{font:700 18px 'Barlow Condensed',sans-serif}.guide[open] summary .ico{transform:rotate(90deg)}.guide p{margin:0;padding:0 16px 16px;color:var(--mut);line-height:1.5}
 /* V4: chairs (identical drawing, nameplate, one status square) */
 .mesa{position:relative;display:grid;justify-items:center;gap:2px;padding:8px 8px 6px;border-radius:18px;background:var(--card);border:1px solid var(--line);margin:0 0 10px}
-.arc{display:flex;justify-content:center;align-items:flex-end;gap:clamp(6px,3vw,18px);width:100%}
-.arc .chair:nth-child(1),.arc .chair:last-child{transform:translateY(10px)}.arc.n5 .chair:nth-child(2),.arc.n5 .chair:nth-child(4){transform:translateY(3px)}.arc.n4 .chair:nth-child(2),.arc.n4 .chair:nth-child(3){transform:translateY(0)}
-.arc.n1 .chair,.arc.n2 .chair{transform:none!important}
-.desk{width:min(78%,420px);height:16px;margin-top:4px;border-radius:50% / 100% 100% 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--acc2) 30%,transparent),transparent);border-top:2px solid color-mix(in srgb,var(--acc2) 55%,transparent)}
-.you-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;width:100%}
+.mesa{gap:0;padding:6px 10px 8px}
+.mhead{display:flex;justify-content:center;margin:0 0 2px}
+.chair.head{width:auto;flex-direction:row;gap:6px}.chair.head .cs{width:30px;height:30px;border-radius:50%}.chair.head .cs svg{width:20px;height:20px}.chair.head .sq{top:-3px;right:-3px}
+.mrow{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:start;width:min(100%,400px);gap:4px}
+.mrow.n2{grid-template-columns:repeat(2,1fr);width:min(76%,290px)}.mrow.n1{grid-template-columns:1fr}
+.mrow .chair{width:100%;max-width:100px}.mrow .chair .cs{width:36px;height:36px;border-radius:10px}.mrow .chair .cs svg{width:25px;height:25px}
+.mrow.bot .chair .cs svg{transform:rotate(180deg)}
+.mtable{width:min(100%,400px);min-height:32px;margin:4px 0;display:grid;place-items:center;padding:4px 12px;border-radius:999px;background:linear-gradient(180deg,color-mix(in srgb,var(--acc2) 24%,var(--card2)),color-mix(in srgb,var(--acc2) 10%,var(--card2)));border:1.5px solid color-mix(in srgb,var(--acc2) 45%,transparent);box-shadow:inset 0 2px 6px rgba(0,0,0,.12)}
+.mtx{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font:600 13px/1.2 Barlow,sans-serif;color:var(--ink);text-align:center}
+.mv{padding:1px 8px;border-radius:999px;font:700 12px/1.4 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#fff}.mv.v-green{background:var(--pos)}.mv.v-amber{background:var(--amb);color:#1b1b1b}.mv.v-red{background:var(--neg)}
+.mesa.mini .mtable{min-height:12px;margin:3px 0 0;width:min(76%,290px)}
 .mtog{display:flex;flex-wrap:wrap;gap:2px 12px}.mtog .sw{min-height:36px;font-size:13.5px}
 .chair{display:flex;flex-direction:column;align-items:center;gap:2px;width:clamp(58px,17vw,82px);transition:transform .25s ease,opacity .25s ease}
 .chair .cs{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--card2);border:1.5px solid var(--line);transition:border-color .25s,box-shadow .25s}
@@ -561,8 +567,7 @@ main.v-agent{padding-bottom:calc(var(--wa-h,76px) + 18px)}
 .bub.brd[class*=" r-"] .who{color:var(--rc)}
 .bub.brd .brd-q{margin:8px 0 0;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--acc) 12%,transparent);font-weight:600}
 .chair.spk{transform:translateY(-4px) scale(1.12)!important}.chair.spk .cs{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent),0 8px 20px rgba(0,0,0,.25)}
-.chair.you .cs{border-style:dashed}
-.mesa.mini{padding:6px 6px 4px}.mesa.mini .desk{height:10px}.pers{margin:10px 0 0}.pers .kick{display:block;margin:0 0 4px}
+.mesa.mini{padding:6px 6px 4px}.pers{margin:10px 0 0}.pers .kick{display:block;margin:0 0 4px}
 .v-agent .mesa{position:sticky;top:calc(var(--hdr-h,56px) + 58px);z-index:19;box-shadow:var(--sh);background:color-mix(in srgb,var(--solid) 94%,transparent);backdrop-filter:blur(8px)}
 @media(max-height:700px){.v-agent .mesa{position:relative;top:auto}}
 .bub.brd .who{display:flex;align-items:center;margin:-2px 0 4px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}

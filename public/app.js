@@ -2147,6 +2147,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   /* Chairs. All chairs share the same drawing and color; only the nameplate and status square differ. */
   const CHAIR_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="3" width="20" height="18" rx="6"/><rect x="6" y="20" width="28" height="8" rx="3.5"/><path d="M11 28v9M29 28v9"/></svg>';
+  const HEAD_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="14" r="8"/><path d="M6 37c1.5-8 7-12 14-12s12.5 4 14 12"/></svg>';
   const seatName = (r) => t('seat.' + r);
   const SEVR = { red: 3, amber: 2, green: 1, info: 1, wait: 0 };
   const worst = (a, b) => ((SEVR[a] || 0) >= (SEVR[b] || 0) ? a : b);
@@ -2160,14 +2161,21 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       : st == null ? '' : `<i class="sq on s-${sqOf(st)}" role="img" aria-label="${esc(t('sq.' + sqOf(st)))}">${ICON.check}</i>`;
     const ib = info ? `<button class="cinfo" data-a="${g.ia}"${d} aria-label="${esc(t(g.i))}" aria-expanded="${!!g.open()}">i<span class="tip" role="tooltip">${esc(t(g.tip))}</span></button>` : '';
     const tog = info ? `<button class="ctog" data-a="${g.tog}"${d}>${esc(t(off ? 'risk.on' : 'risk.off'))}</button>` : '';
-    return `<div class="chair r-${role}${spk ? ' spk' : ''}${role === 'you' ? ' you' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${CHAIR_SVG}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
+    const head = role === 'vp';
+    return `<div class="chair r-${role}${head ? ' head' : ''}${spk ? ' spk' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${head ? HEAD_SVG : CHAIR_SVG}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
   }
-  function mesaHTML(roles, stat, extra, mini, infoRole, after, offRoles) {
+  /* Meeting table seen from above: the VP at the head (top), the other chairs on the two long sides, and the case's verdict on the table. */
+  function mesaHTML(roles, stat, extra, mini, infoRole, after, offRoles, center) {
     const spk = ui.spk || null, offs = offRoles || [];
+    const ch = (r) => chairHTML(r, stat[r] || 'wait', spk === r, infoRole && typeof infoRole === 'object' ? infoRole[r] || false : r === infoRole, offs.includes(r));
+    const side = roles.filter((r) => r !== 'vp'), nTop = side.length <= 3 ? side.length : Math.ceil(side.length / 2);
+    const top = side.slice(0, nTop), bot = side.slice(nTop);
     return `<div class="mesa${mini ? ' mini' : ''}${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">
-      <div class="arc n${roles.length}">${roles.map((r) => chairHTML(r, stat[r] || 'wait', spk === r, infoRole && typeof infoRole === 'object' ? infoRole[r] || false : r === infoRole, offs.includes(r))).join('')}</div>
-      <div class="desk" aria-hidden="true"></div>
-      <div class="you-row">${chairHTML('you', null, false)}${extra ? `<div class="mtog">${extra}</div>` : ''}</div>${after || ''}</div>`;
+      ${roles.includes('vp') ? `<div class="mhead">${ch('vp')}</div>` : ''}
+      <div class="mrow top n${top.length}">${top.map(ch).join('')}</div>
+      <div class="mtable" aria-hidden="${center ? 'false' : 'true'}">${center ? `<span class="mtx">${center}</span>` : ''}</div>
+      ${bot.length ? `<div class="mrow bot n${bot.length}">${bot.map(ch).join('')}</div>` : ''}
+      ${extra ? `<div class="mtog">${extra}</div>` : ''}${after || ''}</div>`;
   }
   function setSpk(role) {
     ui.spk = role || null;
@@ -2212,7 +2220,9 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   function boardMesa(c) {
     const info = ui.riskInfo ? `<div class="rinfo r-risk" role="dialog" aria-label="${esc(t('risk.i'))}"><p>${esc(t('risk.info'))}</p><div class="wa-quick"><button class="chip" data-a="risk-call"${ui.ag && ui.ag.busy ? ' disabled' : ''}>${esc(t('risk.call'))}</button><button class="chip" data-a="risk-x">${esc(t('risk.x'))}</button></div></div>` : '';
-    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info, agentOf(c).risk ? [] : ['risk']);
+    const e = blank(E.evalCase(c));
+    const center = e.v === 'none' ? esc(t('mesa.wait')) : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b><span>${esc(t('k.npv'))} ${esc(money(e.base.npv, c))}</span>`;
+    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info, agentOf(c).risk ? [] : ['risk'], center);
   }
   function boardNew() {
     const n = addCase(mk('biz', {}, {}, { example: false, H: 3, name: '' }));
