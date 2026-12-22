@@ -624,6 +624,22 @@ main.v-agent{padding-bottom:calc(var(--wa-h,76px) + 18px)}
 .ppc h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:700 16px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.03em;text-transform:uppercase}
 .ppn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;font:700 13px/1 Barlow,sans-serif}
 .ppnote{margin:10px 0 0}
+/* V6.2: fixed-cost details, AI boxes and the divergence box */
+.ln.fxl .sbw{display:grid;gap:8px;min-width:0}
+.fxd{display:grid;gap:8px;padding:8px;border-radius:12px;border:1px dashed var(--line);background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.fxd .adds{margin-top:2px}
+.fxg{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:end}
+.fxg .fld,.fxb .fld{display:grid;gap:3px;margin:0}
+.fxs{grid-column:1/-1;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.fxb{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) 44px;align-items:end;padding-top:6px;border-top:1px solid var(--line)}
+.fxb:first-child{border-top:0;padding-top:0}
+.fxb .nm{grid-column:1/-2}.fxb small{grid-column:1/-1}
+.in.ro{background:color-mix(in srgb,var(--line) 35%,var(--card2))}.in.ro input{color:var(--mut);cursor:default}
+.fxerr{color:var(--neg);margin:0}
+.chip.ai{border-color:var(--acc);color:var(--acc)}.chip.ai[disabled]{opacity:.55;cursor:default}
+.subdiv{margin:8px 0 0;padding:10px 12px;border-radius:12px;border-left:4px solid var(--rc);background:color-mix(in srgb,var(--rc) 10%,transparent)}
+.subdiv p{margin:0 0 8px}.subdiv .adds{margin:0}.subdiv .chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.cmpt tr.info td{color:var(--mut);font-style:italic}
 .sdtabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sdt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:700 14px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.03em;text-transform:uppercase;text-align:left;cursor:pointer}
 .sdt b{font:700 15px/1.1 Barlow,sans-serif;text-transform:none;letter-spacing:0;color:var(--mut);font-variant-numeric:tabular-nums}
@@ -805,6 +821,8 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 .rdraw input[type=text],.rdraw input[type=number]{min-width:0;width:100%;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:500 14px Barlow}
 .rdraw .dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}.rdraw .dg label{font-size:12.5px;color:var(--mut)}
 .rdraw .dr{display:grid;grid-template-columns:minmax(0,2fr) repeat(auto-fit,minmax(60px,1fr)) 40px;gap:6px;margin:0 0 6px;align-items:center}
+.rdraw .dr.tmr{grid-template-columns:minmax(0,2fr) repeat(auto-fit,minmax(110px,1fr))}.rdraw .dr.tmr:has(.x){grid-template-columns:minmax(0,2fr) repeat(2,minmax(110px,1fr)) 40px}
+.rdraw select,.rdraw input[type=date]{min-width:0;width:100%;height:38px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:500 14px Barlow}.rdraw .tmn{margin:10px 0 4px}
 .rdraw .dl .chip{margin-top:4px}.rdraw .dck{display:flex;gap:6px;align-items:center;font-size:13.5px}
 @media print{
  .rdraw{display:none!important}

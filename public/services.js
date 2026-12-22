@@ -445,6 +445,25 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     }
     return { answer: str(v.answer, 600), need, suggestions, sources: sourceList(v.sources).slice(0, 4) };
   }
+  function buildBoxesPrompt(i) {
+    const kind = { imp: "swapping an imported part for a locally made one", mob: "making a part in-house instead of buying it", roi: "an improvement project in an operation", biz: "opening a small business" }[i.tpl];
+    return `You help fill a business case in Fast Business Case. Reply in ${i.lang === "pt" ? "Brazilian Portuguese" : "English"}.
+The case is about ${kind}: "${i.name || "not named"}". Location: "${i.city || "not given"}". Currency: ${i.cur}.
+The user added a ${i.group === "prop" ? "property and utilities cost (building, rent, power, water and the like)" : "fixed operating cost (OPEX)"} named "${i.title}".
+List the 2 to 5 separate amounts a person usually has to know to get the monthly total of that cost, as boxes the user fills in. Each box is either a monthly amount ("mo") or a one-off amount paid at the start ("inv"), such as an installation, a deposit or a purchase.
+Do not give values or prices: the user types them. Each label at most 40 characters, each hint at most 60 characters (what to type, e.g. "monthly invoice" or "one quote from the installer").
+Add one short note (at most 20 words) about what people often forget for this cost. No markdown.
+Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": string}], "note": string}`;
+  }
+  function sanitizeBoxes(raw) {
+    const v = raw && typeof raw === "object" ? raw : {};
+    const boxes = [];
+    for (const b of (Array.isArray(v.boxes) ? v.boxes : []).slice(0, 5)) {
+      const o = b || {}, label = str(o.label, 40);
+      if (label) boxes.push({ label, kind: o.kind === "inv" ? "inv" : "mo", hint: str(o.hint, 60) });
+    }
+    return { boxes, note: str(v.note, 160) };
+  }
 
   // src/services/aiAgent.ts
   var AgentError = class extends Error {
@@ -539,6 +558,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         const a = sanitizeAdvisor(raw, input.fields.map((f) => f.key));
         if (!a.answer && !a.need) throw new AgentError("bad_output");
         return a;
+      },
+      async boxes(input, signal) {
+        const raw = o.mode === "artifact" ? await viaSample(buildBoxesPrompt(input)) : await viaNetlify("boxes", input, signal);
+        const b = sanitizeBoxes(raw);
+        if (!b.boxes.length) throw new AgentError("bad_output");
+        return b;
       }
     };
   }
@@ -1290,6 +1315,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
           add(wcGain ? "cost_up_wc" : "cost_up", "advisor", wcGain ? "amber" : "red", "price", "fin", [F.money(cp), F.money(ca)]);
         }
       } else if (ca > 0 && (ca - cp) / ca < 0.05) add("saving_low", "advisor", "amber", "price", "fin", [F.pct((ca - cp) / ca)]);
+    }
+    if (!B && E.subsOf && E.subCost) for (const sd of ["a", "p"]) {
+      if (!E.subsOf(c, sd).length) continue;
+      const part = n(sd === "a" ? core.Ca : core.Cp), sum = E.subCost(c, sd).total, picked = core[sd === "a" ? "subUseA" : "subUse"];
+      if (part > 0 && sum > 0 && Math.abs(sum - part) / part > 0.02) add("sub_div_" + sd, "advisor", picked ? "info" : "amber", "price", "eng", [F.money(sum), F.money(part)]);
     }
     if (I > 0 && V > 0 && gain > 0) {
       const perUnit = I / (V * (H / 12));

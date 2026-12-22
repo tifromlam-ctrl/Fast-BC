@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V6.1
+# Fast BC (Fast Business Case) · V6.2
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -226,3 +226,12 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - As abas das etapas seguintes levam os nomes das peças e ficam logo abaixo das cadeiras, acima do quadro da etapa, sem ficar presas no topo da tela.
 - Um gráfico de duas barras compara o custo por peça da atual e da nova, abaixo das abas e no comparar lado a lado. Ele acompanha a revisão aberta, inclusive uma contra-proposta.
 - Abrir/Montar negócio não muda. O caso exemplo continua com VPL de R$ 59.531 e payback no mês 27.
+
+## V6.2: custos fixos por tipo, subcomponentes sem soma, time do caso e PDF
+
+- **Custos fixos em dois grupos:** custos operacionais (mão de obra, engenharia, desenvolvimento de terceiros, manutenção) e custos do imóvel (luz, água, aluguel, condomínio).
+- **Detalhe por tipo, escolhido pelo botão (nunca pelo texto do nome):** mão de obra por mês, por hora (horas × valor × pessoas) ou por empreitada (valor ÷ meses); aluguel com IPTU do ano (÷ 12) e condomínio; manutenção pergunta se precisa comprar ferramenta; luz e água perguntam se já está instalado. Ferramenta e instalação entram uma vez no investimento do mês 0.
+- **Caixinhas da IA:** num custo com título próprio, a IA sugere de 2 a 5 caixinhas (mensais ou pagas uma vez) sem valores. Só o total delas alimenta o caso. Tarefa `boxes` em `services/aiAgent.ts` e na Netlify Function, com saída limpa por `sanitizeBoxes`. Sem IA, as caixinhas são criadas à mão.
+- **Peça final × subcomponentes:** os dois nunca somam. Se a soma dos subcomponentes divergir mais de 2% do custo da peça, o Gerente de Projetos avisa e a pessoa escolhe qual valor o caso usa (`core.subUse` / `core.subUseA`, padrão: peça final).
+- **Time do caso no memorando:** nomes e funções do time, responsável e prazo por ação de risco, outras ações, e quem elaborou, revisou e aprovou, com situação e data. Fica salvo no caso, no aparelho. Revisão por várias pessoas, cada uma no seu celular, precisa de login com banco compartilhado (próxima etapa). Até lá, o botão "Copiar pedido de revisão" monta a mensagem para WhatsApp ou e-mail.
+- **Baixar PDF:** gera um PDF de verdade no navegador (html2canvas + jsPDF do cdnjs, carregados só no clique). Dentro do app Claude no Android, que não salva arquivos, o app avisa para abrir no navegador.

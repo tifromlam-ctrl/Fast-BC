@@ -12,6 +12,7 @@
  */
 import {
   buildAdvisorPrompt, buildBriefingPrompt, buildInterviewPrompt, sanitizeAdvisor, sanitizeBriefing, sanitizeTurn,
+  buildBoxesPrompt, sanitizeBoxes, type BoxesInput, type BoxesAnswer,
   type AdvisorAnswer, type AdvisorInput, type AgentTurn, type BriefFacts, type BriefScript, type InterviewInput,
 } from './agentPrompts';
 
@@ -45,6 +46,8 @@ export interface Agent {
   interview(input: InterviewInput, signal?: AbortSignal): Promise<AgentTurn>;
   briefing(facts: BriefFacts, signal?: AbortSignal): Promise<BriefScript>;
   advisor(input: AdvisorInput, signal?: AbortSignal): Promise<AdvisorAnswer>;
+  /** V6.2: the boxes that make up a fixed cost the user named. No values: the user types them. */
+  boxes(input: BoxesInput, signal?: AbortSignal): Promise<BoxesAnswer>;
   /** True when the server asks for an access code before using the AI. */
   needsCode: boolean;
 }
@@ -87,7 +90,7 @@ export function createAgent(o: AgentOptions): Agent {
     }
   }
 
-  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor', input: unknown, signal?: AbortSignal): Promise<unknown> {
+  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor' | 'boxes', input: unknown, signal?: AbortSignal): Promise<unknown> {
     const f = o.fetchImpl || fetch;
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), timeoutMs);
@@ -129,6 +132,12 @@ export function createAgent(o: AgentOptions): Agent {
       const a = sanitizeAdvisor(raw, input.fields.map((f) => f.key));
       if (!a.answer && !a.need) throw new AgentError('bad_output');
       return a;
+    },
+    async boxes(input, signal) {
+      const raw = o.mode === 'artifact' ? await viaSample(buildBoxesPrompt(input)) : await viaNetlify('boxes', input, signal);
+      const b = sanitizeBoxes(raw);
+      if (!b.boxes.length) throw new AgentError('bad_output');
+      return b;
     },
   };
 }

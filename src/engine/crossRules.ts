@@ -22,6 +22,8 @@ export interface Engine {
   landed(c: Case, side: 'a' | 'p', base: unknown): number;
   landedP?(c: Case, base: unknown): number;
   landedA?(c: Case, base?: unknown): number;
+  subsOf?(c: Case, side?: 'a' | 'p'): unknown[];
+  subCost?(c: Case, side?: 'a' | 'p'): { total: number };
   unit(c: Case): { P: number; net: number; cost: number; mc: number };
   annV(c: Case): number;
   capex(c: Case): number;
@@ -81,6 +83,13 @@ export function evaluate(c: Case, E: Engine, F: Fmt): Alert[] {
         add(wcGain ? 'cost_up_wc' : 'cost_up', 'advisor', wcGain ? 'amber' : 'red', 'price', 'fin', [F.money(cp), F.money(ca)]);
       }
     } else if (ca > 0 && (ca - cp) / ca < 0.05) add('saving_low', 'advisor', 'amber', 'price', 'fin', [F.pct((ca - cp) / ca)]);
+  }
+
+  /* 1b. The final part's price and its subcomponents never add up: warn when they disagree, until the person picks one. */
+  if (!B && E.subsOf && E.subCost) for (const sd of ['a', 'p'] as const) {
+    if (!E.subsOf(c, sd).length) continue;
+    const part = n(sd === 'a' ? core.Ca : core.Cp), sum = E.subCost(c, sd).total, picked = core[sd === 'a' ? 'subUseA' : 'subUse'];
+    if (part > 0 && sum > 0 && Math.abs(sum - part) / part > 0.02) add('sub_div_' + sd, 'advisor', picked ? 'info' : 'amber', 'price', 'eng', [F.money(sum), F.money(part)]);
   }
 
   /* 2. Volume × CAPEX × break-even */

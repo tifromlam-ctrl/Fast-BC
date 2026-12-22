@@ -574,3 +574,42 @@ export function sanitizeAdvisor(raw: unknown, fieldKeys: string[]): AdvisorAnswe
   }
   return { answer: str(v.answer, 600), need, suggestions, sources: sourceList(v.sources).slice(0, 4) };
 }
+
+/* ---------- V6.2: detail boxes for a fixed cost the user named ---------- */
+
+export interface BoxesInput { lang: Lang; title: string; group: 'fixed' | 'prop'; name: string; city: string; cur: string; tpl: Tpl }
+export interface CostBox { label: string; kind: 'mo' | 'inv'; hint: string }
+export interface BoxesAnswer { boxes: CostBox[]; note: string }
+
+/** Rebuilds a clean input from anything the browser sent. */
+export function boxesInput(raw: unknown): BoxesInput | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const title = str(r.title, 80);
+  if (!title) return null;
+  return {
+    lang: r.lang === 'en' ? 'en' : 'pt', title, group: r.group === 'prop' ? 'prop' : 'fixed', name: str(r.name, 120), city: str(r.city, 80),
+    cur: str(r.cur, 8).replace(/[^A-Za-z$€£R]/g, '') || 'BRL', tpl: (TPLS as string[]).includes(r.tpl as string) ? (r.tpl as Tpl) : 'imp',
+  };
+}
+
+export function buildBoxesPrompt(i: BoxesInput): string {
+  const kind = { imp: 'swapping an imported part for a locally made one', mob: 'making a part in-house instead of buying it', roi: 'an improvement project in an operation', biz: 'opening a small business' }[i.tpl];
+  return `You help fill a business case in Fast Business Case. Reply in ${i.lang === 'pt' ? 'Brazilian Portuguese' : 'English'}.
+The case is about ${kind}: "${i.name || 'not named'}". Location: "${i.city || 'not given'}". Currency: ${i.cur}.
+The user added a ${i.group === 'prop' ? 'property and utilities cost (building, rent, power, water and the like)' : 'fixed operating cost (OPEX)'} named "${i.title}".
+List the 2 to 5 separate amounts a person usually has to know to get the monthly total of that cost, as boxes the user fills in. Each box is either a monthly amount ("mo") or a one-off amount paid at the start ("inv"), such as an installation, a deposit or a purchase.
+Do not give values or prices: the user types them. Each label at most 40 characters, each hint at most 60 characters (what to type, e.g. "monthly invoice" or "one quote from the installer").
+Add one short note (at most 20 words) about what people often forget for this cost. No markdown.
+Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": string}], "note": string}`;
+}
+
+export function sanitizeBoxes(raw: unknown): BoxesAnswer {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const boxes: CostBox[] = [];
+  for (const b of (Array.isArray(v.boxes) ? v.boxes : []).slice(0, 5)) {
+    const o = (b || {}) as Record<string, unknown>, label = str(o.label, 40);
+    if (label) boxes.push({ label, kind: o.kind === 'inv' ? 'inv' : 'mo', hint: str(o.hint, 60) });
+  }
+  return { boxes, note: str(v.note, 160) };
+}

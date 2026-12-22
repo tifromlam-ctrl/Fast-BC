@@ -37,9 +37,17 @@
   }
   function subTool(c) { return subsOf(c).reduce((t, x) => t + num(x.tool), 0); }
   /* Cost per unit of the new part with its subcomponents, taxes and freight. */
-  function landedP(c, base) { const s = subCost(c); return landed(c, 'p', num(base) + s.pai) + s.own; }
+  /* V6.2: for a part (not the business mode) the final part price and its subcomponents never add up. The case uses the part's
+     own price, or the sum of the subcomponents when the person picks it (core.subUse / core.subUseA = 'subs'). */
+  function useSubs(c, side) { return !isBiz(c) && subsOf(c, side).length > 0 && (c.core && c.core[side === 'a' ? 'subUseA' : 'subUse']) === 'subs'; }
+  function rawUnit(c, side) { if (useSubs(c, side)) return subCost(c, side).total; return num(side === 'a' ? c.core.Ca : c.core.Cp); }
+  function landedP(c, base) {
+    const s = subCost(c);
+    if (isBiz(c)) return landed(c, 'p', num(base) + s.pai) + s.own;
+    return useSubs(c, 'p') ? landed(c, 'p', s.pai) + s.own : landed(c, 'p', num(base));
+  }
   /* Cost per unit of today's part, with its own subcomponents when it was broken down (tooling of today's part is already paid). */
-  function landedA(c, base) { const s = subCost(c, 'a'); return landed(c, 'a', num(base == null ? c.core.Ca : base) + s.pai) + s.own; }
+  function landedA(c, base) { const s = subCost(c, 'a'); return useSubs(c, 'a') ? landed(c, 'a', s.pai) + s.own : landed(c, 'a', num(base == null ? c.core.Ca : base)); }
   function annV(c) {
     const m = c.blocks.market;
     if (isBiz(c) && m && m.on) return num(m.pop) * (num(m.share) / 100) * num(m.freq) * 12;
@@ -56,7 +64,11 @@
   function opqInv(c) { return opqLines(c).reduce((s, l) => s + (l.kind === 'inv' ? num(l.val) : 0), 0); }
   function opqMo(c, k) { return opqLines(c).reduce((s, l) => s + (l.kind === 'mo' && (isBiz(c) || onSide(l, k)) ? num(l.val) : 0), 0); }
   /* Total investment at month 0: the investment block, subcomponent tooling and the one-off packaging and quality lines. */
-  function capex(c) { return capexOwn(c) + subTool(c) + opqInv(c); }
+  function capex(c) { return capexOwn(c) + subTool(c) + opqInv(c) + fixInv(c); }
+  /* V6.2: fixed costs come in two groups, operating (blocks.fixed) and property and utilities (blocks.prop).
+     A line may carry a one-off amount for the project (l.inv: a tool to buy, an installation), paid at month 0. */
+  function fixLines(c) { return lines(c, 'fixed').concat(lines(c, 'prop')); }
+  function fixInv(c) { return fixLines(c).reduce((s, l) => s + num(l.inv), 0); }
   /* Development and validation: one-off costs that are not depreciated. Development lines (hours x cost per hour, or a fixed value)
      are spread over the development months, from month 1; test lines are paid in the month right after the development.
      The development time is the one typed in, or the hours divided by HPM hours per month. */
@@ -80,7 +92,7 @@
     f[Math.min(D + 1, n)] -= t;
     return f;
   }
-  function fixedSum(c, k) { return lines(c, 'fixed').reduce((s, l) => s + num(l[k]), 0) + opqMo(c, k); }
+  function fixedSum(c, k) { return fixLines(c).reduce((s, l) => s + num(l[k]), 0) + opqMo(c, k); }
   function lt(c) { return Math.max(0, Math.round(num(c.core.LT))); }
   function ramp(c) { return Math.max(0, Math.round(num(c.core.R))); }
   function horizon(c) { return Math.min(10, Math.max(1, Math.round(num(c.H) || 1))) * 12; }
@@ -251,7 +263,7 @@
       if (e.k === 'demand') o.vol *= 0.85;
       if (e.k === 'pull') o.vol *= 1.1;
       if (e.k === 'raw') o.cost *= 1.04;
-      if (e.k === 'eff') { if (lines(c, 'fixed').length) o.fix *= 0.95; else o.cost *= 0.98; }
+      if (e.k === 'eff') { if (fixLines(c).length) o.fix *= 0.95; else o.cost *= 0.98; }
       if (e.k === 'port') { if (num(c.blocks.transit.Dp) > 0) o.dp += 15; else o.da += 15; }
     }
     return o;
@@ -371,7 +383,7 @@
     const cx = b.capex;
     if (cx.on) { if (Array.isArray(cx.items) && cx.items.length) cx.items.forEach((x, i) => add('blocks.capex.items.' + i + '.val', 'capex', x.name, x.val, 'p')); else add('blocks.capex.I', 'capex', '', cx.I, 'p'); }
     lines(c, 'dev').forEach((l, i) => add('blocks.dev.lines.' + i + '.val', 'dev', l.name, devCost(l), 'p'));
-    lines(c, 'fixed').forEach((l, i) => { if (!B) add('blocks.fixed.lines.' + i + '.a', 'fixa', l.name, num(l.a) * 12 * Y, 'a'); add('blocks.fixed.lines.' + i + '.p', 'fixp', l.name, num(l.p) * 12 * Y, 'p'); });
+    for (const fk of ['fixed', 'prop']) lines(c, fk).forEach((l, i) => { if (!B) add('blocks.' + fk + '.lines.' + i + '.a', 'fixa', l.name, num(l.a) * 12 * Y, 'a'); add('blocks.' + fk + '.lines.' + i + '.p', 'fixp', l.name, num(l.p) * 12 * Y, 'p'); });
     for (const k of ['tax', 'freight']) lines(c, k).forEach((l, i) => {
       const base = B ? num(c.core.P) : onSide(l, 'a') && l.side !== 'both' ? num(c.core.Ca) : num(c.core.Cp);
       add('blocks.' + k + '.lines.' + i + '.val', k, l.name, (l.kind === 'unit' ? num(l.val) : (base * num(l.val)) / 100) * Va * Y, B ? 'p' : l.side);
@@ -423,7 +435,7 @@
     let piece = 0, add = 0, tr = 0, mg = 0, mc = 0;
     if (B) mc = p.v;
     else {
-      const vm = p.vm, ca = landedA(c), cp = landedP(c, c.core.Cp), rawA = num(c.core.Ca) + subCost(c, 'a').total, rawP = num(c.core.Cp) + subCost(c).total, r = num(c.r) / 100;
+      const vm = p.vm, ca = landedA(c), cp = landedP(c, c.core.Cp), rawA = rawUnit(c, 'a'), rawP = rawUnit(c, 'p'), r = num(c.r) / 100;
       piece = (rawA - rawP) * vm; add = (ca - rawA - (cp - rawP)) * vm;
       if (b.transit.on) tr = ((ca * num(b.transit.Da) - cp * num(b.transit.Dp)) / 365) * vm * r;
       if (b.margin.on) mg = (num(b.margin.Vx) / 12) * (num(b.margin.P) - num(b.margin.Cu));
@@ -448,8 +460,9 @@
     if (b.capex.on) { if (Array.isArray(b.capex.items) && b.capex.items.length) b.capex.items.forEach((x, i) => cps.push('blocks.capex.items.' + i + '.val')); else cps.push('blocks.capex.I'); }
     subsOf(c).forEach((x, i) => cps.push('blocks.subs.items.' + i + '.tool'));
     grp('capex', cps, capex(c));
-    grp('fixp', lines(c, 'fixed').map((l, i) => 'blocks.fixed.lines.' + i + '.p'), fixedSum(c, 'p'));
-    if (!B) grp('fixa', lines(c, 'fixed').map((l, i) => 'blocks.fixed.lines.' + i + '.a'), fixedSum(c, 'a'));
+    const fpath = (sd) => ['fixed', 'prop'].reduce((a, fk) => a.concat(lines(c, fk).map((l, i) => 'blocks.' + fk + '.lines.' + i + '.' + sd)), []);
+    grp('fixp', fpath('p'), fixedSum(c, 'p'));
+    if (!B) grp('fixa', fpath('a'), fixedSum(c, 'a'));
     const tf = [];
     for (const k of ['tax', 'freight']) lines(c, k).forEach((l, i) => tf.push('blocks.' + k + '.lines.' + i + '.val'));
     grp('adders', tf, null);
@@ -509,7 +522,7 @@
     return { n: N, p10: pq(0.1), p50: pq(0.5), p90: pq(0.9), mean: out.reduce((s, x) => s + x, 0) / N, probPositivePct: (out.filter((x) => x > 0).length / N) * 100, bins, min: lo, max: hi };
   }
 
-  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, OPQ, opqLines, opqInv, opqMo, HPM, devLines, devCost, devHours, devSum, devTot, devMonths, devFlows, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
+  const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, useSubs, rawUnit, fixLines, fixInv, OPQ, opqLines, opqInv, opqMo, HPM, devLines, devCost, devHours, devSum, devTot, devMonths, devFlows, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
     detail, flows, stats, npvTo, breakEven, verdict, evalCase, meets, solve, setSolve, curSolve, SOLVE,
     drawEvent, mods, newSession, liveMonth, setMonth, play, pause, setCadence, msToNext, flowAt, realize, rewind, relog, liveSeries, liveEval,
     landedA, fixedSum, SRC, SRCS, srcOf, setSrc, rangeOf, pertOf, pertExp, reserves, costItems, estimateQualitySummary, npvAt, irrAnnual, discountedPaybackMonth, profitabilityIndex,

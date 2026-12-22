@@ -38,7 +38,7 @@ self.FBC_T = {
     /* blocks and questions */
     'b.market': 'Market study', 'b.tax': 'Taxes and duties', 'b.btax': 'Taxes on sales', 'b.freight': 'Freight and logistics', 'b.bfreight': 'Fees per sale',
     'b.subs': 'Subcomponents', 'q.subs': 'Does the new part have subcomponents?', 'q.bsubs': 'Does the product have subcomponents or parts?',
-    'h.subs': 'Subcomponents add to the cost of the new part. Each one has its own cost per piece, any one-off tooling (goes into the investment at month 0) and you choose whether taxes and logistics go with the parent part or are set on the subcomponent.',
+    'h.subs': 'Subcomponents are the parts inside the part. Their sum never adds to the part\u2019s cost: it is a second way to reach the same number. If the two differ, you pick which one the case uses. One-off tooling still goes into the investment at month 0.',
     'h.bsubs': 'Subcomponents add to the cost per unit. Each one has its own cost, any one-off tooling (goes into the investment at month 0) and you choose whether taxes and logistics go with the parent product or are set on the subcomponent.',
     'sb.name': 'Subcomponent name', 'sb.q': 'Qty per part', 'sb.val': 'Cost per piece', 'sb.toolh': 'Molds and tooling: the mold, die or fixture made only for this subcomponent. You pay it once, at the start, and it goes into the investment (month 0). Leave 0 if there is none.', 'sb.tool': 'Molds and tooling (paid once)', 'sb.mode': 'Taxes and logistics',
     'sb.mode.pai': 'Together with the parent part', 'sb.mode.sub': 'Set on this subcomponent', 'sb.tax': 'Taxes', 'sb.log': 'Logistics per piece',
@@ -327,7 +327,7 @@ self.FBC_T = {
 
     'b.market': 'Estudo de mercado', 'b.tax': 'Impostos e taxas', 'b.btax': 'Impostos sobre a venda', 'b.freight': 'Frete e logística', 'b.bfreight': 'Taxas por venda',
     'b.subs': 'Subcomponentes', 'q.subs': 'A peça nova tem subcomponentes?', 'q.bsubs': 'O produto tem subcomponentes ou partes?',
-    'h.subs': 'Os subcomponentes somam no custo da peça nova. Cada um tem custo por peça, ferramental pago uma vez (entra no investimento do mês 0) e você escolhe se impostos e logística vão junto com a peça pai ou ficam no próprio subcomponente.',
+    'h.subs': 'Os subcomponentes são as partes de dentro da peça. A soma deles nunca entra junto com o custo da peça: é outro jeito de chegar no mesmo número. Se os dois forem diferentes, você escolhe qual o caso usa. O ferramental pago uma vez continua no investimento do mês 0.',
     'h.bsubs': 'Os subcomponentes somam no custo por unidade. Cada um tem custo, ferramental pago uma vez (entra no investimento do mês 0) e você escolhe se impostos e logística vão junto com o produto pai ou ficam no próprio subcomponente.',
     'sb.name': 'Nome do subcomponente', 'sb.q': 'Qtd. por peça', 'sb.val': 'Custo por peça', 'sb.toolh': 'Molde e ferramental: o molde, a matriz ou o gabarito feito só para esse subcomponente. Você paga uma vez, no começo, e o valor entra no investimento (mês 0). Deixe 0 se não tiver.', 'sb.tool': 'Molde e ferramental (pago 1 vez)', 'sb.mode': 'Impostos e logística',
     'sb.mode.pai': 'Junto com a peça pai', 'sb.mode.sub': 'Neste subcomponente', 'sb.tax': 'Impostos', 'sb.log': 'Logística por peça',
@@ -814,4 +814,83 @@ Object.assign(self.FBC_T.pt, {
   'pp.fx': 'Câmbio: 1 {0} em {1}', 'h.pp.fx': 'Quanto vale 1 unidade da moeda da peça atual na moeda do caso. O custo é convertido para a moeda do caso antes das contas.',
   'pp.conv': 'Custo em {0}', 'pp.note': 'As abas das próximas etapas levam esses nomes. A peça nova usa a moeda, o horizonte e o custo de capital do caso.',
   'pp.bars': 'Custo por peça, atual × nova', 'pp.eq': 'As duas custam o mesmo por peça.', 'pp.cheap': '{0} custa {1} a menos ({2}).', 'pp.dear': '{0} custa {1} a mais ({2}).',
+});
+/* V6.2: fixed costs in two groups with details by type, AI boxes, and subcomponents that never add to the part. */
+Object.assign(self.FBC_T.en, {
+  'pl.eng': 'Engineering', 'pl.dev3': 'Outsourced development', 'pl.water': 'Water', 'pl.condo': 'Building fees',
+  'b.prop': 'Property costs', 'q.prop': 'Do the property costs change?', 'q.bprop': 'Will you have property costs every month?',
+  'h.prop': 'Costs of the place: power, water, rent and building fees. Fill in today and with the project; only the difference counts.',
+  'calc.fixi': 'One-off at month 0 (goes into the investment)',
+  'fx.once': 'Paid once', 'fx.mo': 'Per month', 'fx.today': 'today', 'fx.new': 'with the project', 'fx.bxn': 'Box name',
+  'fx.k': 'Kind', 'fx.k.mo': 'Per month', 'fx.k.inv': 'Paid once',
+  'fx.m': 'How it is paid', 'fx.m.mo': 'Monthly amount', 'fx.m.hrs': 'By the hour', 'fx.m.emp': 'Fixed-price job',
+  'fx.h': 'Hours per month', 'fx.r': 'Hourly rate', 'fx.n': 'People', 'fx.cv': 'Job price', 'fx.cm': 'Spread over (months)',
+  'fx.rent': 'Rent per month', 'fx.iptu': 'Property tax per year', 'fx.condo': 'Building fees per month',
+  'fx.need.t': 'Need to buy tools?', 'fx.no.t': 'No, we have them', 'fx.yes.t': 'Yes, buy tools',
+  'fx.need.i': 'Already installed?', 'fx.no.i': 'Yes, already installed', 'fx.yes.i': 'No, needs installing',
+  'fx.inv.t': 'Tools cost', 'fx.inv.i': 'Installation cost', 'fx.invh': 'Paid once at month 0 and added to the investment.',
+  'fx.ai': 'Suggest boxes with AI', 'fx.ai.busy': 'Thinking…', 'fx.ai.off': 'AI boxes need the AI connected. You can add boxes by hand.',
+  'fx.ai.err': 'The AI couldn\u2019t suggest boxes now. Try again or add them by hand.', 'fx.bxadd': 'Add box',
+  'calc.cuse': 'Cost the case uses', 'calc.cuse.s': 'from the subcomponents', 'calc.cuse.p': 'from the final part',
+  'calc.subs.a': 'Sum of the current subcomponents', 'calc.subs.p': 'Sum of the new subcomponents',
+  'sb.nosum': 'The sum is only compared with the part. It never adds to it.', 'cmp.subs': 'Subcomponents (sum, for comparison)',
+  'sd.div': 'The subcomponents add up to {0}, but the part costs {1}. Which value should the case use? The two are never added together.',
+  'sd.div.part': 'Use the final part ({0})', 'sd.div.subs': 'Use the subcomponents ({0})',
+  'cr.sub_div_a': 'The current subcomponents add up to {0}, but the current part costs {1}. Pick one value; the two never add up.',
+  'cr.sub_div_p': 'The new subcomponents add up to {0}, but the new part costs {1}. Pick one value; the two never add up.',
+});
+Object.assign(self.FBC_T.pt, {
+  'pl.eng': 'Engenharia', 'pl.dev3': 'Desenvolvimento de terceiros', 'pl.water': 'Água', 'pl.condo': 'Condomínio',
+  'b.prop': 'Custos do imóvel', 'q.prop': 'Os custos do imóvel mudam?', 'q.bprop': 'Vai ter custos do imóvel todo mês?',
+  'h.prop': 'Custos do lugar: luz, água, aluguel e condomínio. Preencha hoje e com o projeto; só a diferença conta.',
+  'calc.fixi': 'Pago uma vez no mês 0 (entra no investimento)',
+  'fx.once': 'Pago uma vez', 'fx.mo': 'Por mês', 'fx.today': 'hoje', 'fx.new': 'com o projeto', 'fx.bxn': 'Nome da caixinha',
+  'fx.k': 'Tipo', 'fx.k.mo': 'Por mês', 'fx.k.inv': 'Pago uma vez',
+  'fx.m': 'Como é pago', 'fx.m.mo': 'Valor do mês', 'fx.m.hrs': 'Por hora', 'fx.m.emp': 'Por empreitada',
+  'fx.h': 'Horas por mês', 'fx.r': 'Valor da hora', 'fx.n': 'Pessoas', 'fx.cv': 'Valor da empreitada', 'fx.cm': 'Dividir em (meses)',
+  'fx.rent': 'Aluguel do mês', 'fx.iptu': 'IPTU do ano', 'fx.condo': 'Condomínio do mês',
+  'fx.need.t': 'Precisa comprar ferramenta?', 'fx.no.t': 'Não, já temos', 'fx.yes.t': 'Sim, comprar ferramenta',
+  'fx.need.i': 'Já está instalado?', 'fx.no.i': 'Sim, já está instalado', 'fx.yes.i': 'Não, precisa instalar',
+  'fx.inv.t': 'Custo das ferramentas', 'fx.inv.i': 'Custo da instalação', 'fx.invh': 'Pago uma vez no mês 0 e somado ao investimento.',
+  'fx.ai': 'Sugerir caixinhas com IA', 'fx.ai.busy': 'Pensando…', 'fx.ai.off': 'As caixinhas da IA precisam da IA conectada. Você pode criar caixinhas à mão.',
+  'fx.ai.err': 'A IA não conseguiu sugerir agora. Tente de novo ou crie à mão.', 'fx.bxadd': 'Adicionar caixinha',
+  'calc.cuse': 'Custo que o caso usa', 'calc.cuse.s': 'dos subcomponentes', 'calc.cuse.p': 'da peça final',
+  'calc.subs.a': 'Soma dos subcomponentes atuais', 'calc.subs.p': 'Soma dos subcomponentes novos',
+  'sb.nosum': 'A soma só é comparada com a peça. Ela nunca soma junto.', 'cmp.subs': 'Subcomponentes (soma, só para comparar)',
+  'sd.div': 'Os subcomponentes somam {0}, mas a peça custa {1}. Qual valor o caso deve usar? Os dois nunca entram juntos.',
+  'sd.div.part': 'Usar a peça final ({0})', 'sd.div.subs': 'Usar os subcomponentes ({0})',
+  'cr.sub_div_a': 'Os subcomponentes atuais somam {0}, mas a peça atual custa {1}. Escolha um valor; os dois nunca somam.',
+  'cr.sub_div_p': 'Os subcomponentes novos somam {0}, mas a peça nova custa {1}. Escolha um valor; os dois nunca somam.',
+});
+/* V6.2: the case team, owners of the actions, review and approval. */
+Object.assign(self.FBC_T.en, {
+  'tm.t': 'Case team', 'tm.fn': 'Role (e.g. Purchasing)', 'tm.add': 'Add person', 'tm.resp': 'Owner', 'tm.pick': 'Choose…', 'tm.due': 'Due', 'tm.by': 'by {0}',
+  'tm.own.t': 'Who owns each risk action', 'tm.first': 'Add the team first to pick an owner for each action.', 'tm.noal': 'The board found no open risk, so there is no action to assign. You can add your own below.',
+  'tm.acts.t': 'Other actions', 'tm.act': 'Action', 'tm.addact': 'Add action', 'tm.none': 'No owner yet',
+  'tm.apv.t': 'Review and approval', 'tm.st': 'Status', 'tm.st.wait': 'Waiting', 'tm.st.rev': 'Reviewed', 'tm.st.ok': 'Approved', 'tm.st.chg': 'Asked for changes',
+  'tm.at': '{0} actions, with {1} people responsible.', 'tm.at1': '1 action, with {1} person responsible.',
+  'tm.note': 'For now the team is saved in this case, on this device. For each person to review and approve on their own phone, the app needs sign-in with a shared database. Meanwhile, send them the summary below and record their answer here.',
+  'tm.ask': 'Copy review request', 'tm.ask.ok': 'Copied. Paste it in WhatsApp or e-mail.', 'tm.ask.no': 'Couldn’t copy here. Use Copy Executive Summary.',
+  'tm.ask.h': 'Review request: {0}', 'tm.ask.w': 'Could you review and reply with approved or the changes you need? Reviewers: {0}.', 'tm.ask.f': 'Could you review and reply with approved or the changes you need?',
+});
+Object.assign(self.FBC_T.pt, {
+  'tm.t': 'Time do caso', 'tm.fn': 'Função (ex.: Compras)', 'tm.add': 'Adicionar pessoa', 'tm.resp': 'Responsável', 'tm.pick': 'Escolher…', 'tm.due': 'Prazo', 'tm.by': 'até {0}',
+  'tm.own.t': 'Quem responde por cada ação de risco', 'tm.first': 'Adicione o time primeiro para escolher o responsável de cada ação.', 'tm.noal': 'A mesa não encontrou risco aberto, então não há ação para atribuir. Você pode criar as suas abaixo.',
+  'tm.acts.t': 'Outras ações', 'tm.act': 'Ação', 'tm.addact': 'Adicionar ação', 'tm.none': 'Sem responsável ainda',
+  'tm.apv.t': 'Revisão e aprovação', 'tm.st': 'Situação', 'tm.st.wait': 'Aguardando', 'tm.st.rev': 'Revisado', 'tm.st.ok': 'Aprovado', 'tm.st.chg': 'Pediu ajustes',
+  'tm.at': '{0} ações, com {1} pessoas responsáveis.', 'tm.at1': '1 ação, com {1} pessoa responsável.',
+  'tm.note': 'Por enquanto o time fica salvo neste caso, neste aparelho. Para cada pessoa revisar e aprovar no próprio celular, o app precisa de login com banco de dados compartilhado. Até lá, mande o resumo abaixo e registre a resposta aqui.',
+  'tm.ask': 'Copiar pedido de revisão', 'tm.ask.ok': 'Copiado. Cole no WhatsApp ou no e-mail.', 'tm.ask.no': 'Não deu para copiar aqui. Use Copiar Resumo Executivo.',
+  'tm.ask.h': 'Pedido de revisão: {0}', 'tm.ask.w': 'Pode revisar e responder com aprovado ou com os ajustes que precisa? Revisores: {0}.', 'tm.ask.f': 'Pode revisar e responder com aprovado ou com os ajustes que precisa?',
+});
+/* V6.2: PDF file of the memo. */
+Object.assign(self.FBC_T.en, {
+  'pdf.btn': 'Download PDF', 'pdf.busy': 'Making the PDF…', 'pdf.ok': 'PDF ready. Check your downloads.', 'pdf.decl': 'The PDF wasn’t saved. Press Download PDF again when you want it.',
+  'pdf.wait': 'Another save is open. Finish it, then try again.', 'pdf.fail': 'Couldn’t make the PDF here. Use Download and print it from your browser.',
+  'pdf.host': 'This app can’t save files. Open Fast BC in a browser or on a computer to save the PDF.',
+});
+Object.assign(self.FBC_T.pt, {
+  'pdf.btn': 'Baixar PDF', 'pdf.busy': 'Gerando o PDF…', 'pdf.ok': 'PDF pronto. Veja nos seus downloads.', 'pdf.decl': 'O PDF não foi salvo. Toque em Baixar PDF de novo quando quiser.',
+  'pdf.wait': 'Já tem outro arquivo sendo salvo. Termine e tente de novo.', 'pdf.fail': 'Não deu para gerar o PDF aqui. Use Baixar e imprima pelo navegador.',
+  'pdf.host': 'Este app não consegue salvar arquivos. Abra o Fast BC no navegador ou no computador para salvar o PDF.',
 });

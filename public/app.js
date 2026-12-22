@@ -115,7 +115,7 @@
 
   /* ---------- data ---------- */
   const blocks0 = () => ({ capex: { on: false, I: 0, Nd: 5, items: [], res: { on: false, ct: 0, mr: 0 } }, transit: { on: false, Da: 0, Dp: 0 }, tax: { on: false, lines: [] }, freight: { on: false, lines: [] },
-    fixed: { on: false, lines: [] }, wc: { on: false, Sa: 0, Sp: 0, Pa: 0, Pp: 0, Rc: 0 }, margin: { on: false, Vx: 0, P: 0, Cu: 0 }, sales: { on: false, P: 0, Vp: 0 },
+    fixed: { on: false, lines: [] }, prop: { on: false, lines: [] }, wc: { on: false, Sa: 0, Sp: 0, Pa: 0, Pp: 0, Rc: 0 }, margin: { on: false, Vx: 0, P: 0, Cu: 0 }, sales: { on: false, P: 0, Vp: 0 },
     market: { on: false, pop: 0, share: 0, freq: 0 }, subs: { on: false, items: [] }, subsA: { on: false, items: [] },
     pack: { on: false, lines: [] }, logi: { on: false, lines: [] }, qual: { on: false, lines: [] }, dev: { on: false, Dm: '', lines: [] } });
   /* Cases saved by an older version get the blocks added since then. */
@@ -123,7 +123,7 @@
     if (!c || !c.blocks) return c;
     const b0 = blocks0();
     for (const k in b0) if (!c.blocks[k] || typeof c.blocks[k] !== 'object') c.blocks[k] = b0[k];
-    for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
+    for (const k of E.OPQ.concat('dev', 'fixed', 'prop')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
     for (const k of ['subs', 'subsA']) if (!Array.isArray(c.blocks[k].items)) c.blocks[k].items = [];
     if (!c.blocks.capex.res || typeof c.blocks.capex.res !== 'object') c.blocks.capex.res = { on: false, ct: 0, mr: 0 };
     if (!c.curA) c.curA = c.cur || 'USD';
@@ -135,7 +135,7 @@
     return c;
   }
   const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
-  const fixl = (name, a, p) => ({ id: uid(), name, a, p });
+  const fixl = (name, a, p, ty) => (ty ? { id: uid(), name, a, p, ty } : { id: uid(), name, a, p });
   const item = (name, val) => ({ id: uid(), name, val });
   function mk(tpl, core, b, extra) {
     const bb = blocks0();
@@ -149,9 +149,9 @@
       market: { on: true, pop: 12000, share: 4, freq: 4 },
       tax: { on: true, lines: [cost(t('pl.simples'), 'pct', 6)] }, freight: { on: true, lines: [cost(t('pl.card'), 'pct', 2.5)] },
       capex: { on: true, Nd: 5, items: [item(t('pl.fryer'), 4500), item(t('pl.case'), 3500), item(t('pl.freezer'), 3000), item(t('pl.reno'), 9000)] },
-      fixed: { on: true, lines: [fixl(t('pl.rent'), 0, 2500), fixl(t('pl.staff'), 0, 2200), fixl(t('pl.energy'), 0, 600)] },
+      fixed: { on: true, lines: [fixl(t('pl.staff'), 0, 2200, 'staff')] }, prop: { on: true, lines: [fixl(t('pl.rent'), 0, 2500, 'rent'), fixl(t('pl.energy'), 0, 600, 'energy')] },
       wc: { on: true, Sp: 5, Pp: 0, Rc: 2 } }, { name: t('ex.biz'), city: t('ex.city') }),
-    mob: () => mk('mob', { Ca: 55, Cp: 30, V: 10000, LT: 6 }, { capex: { on: true, items: [item(t('pl.tool'), 350000)] }, fixed: { on: true, lines: [fixl(t('pl.labor'), 0, 4000)] } }),
+    mob: () => mk('mob', { Ca: 55, Cp: 30, V: 10000, LT: 6 }, { capex: { on: true, items: [item(t('pl.tool'), 350000)] }, fixed: { on: true, lines: [fixl(t('pl.labor'), 0, 4000, 'labor')] } }),
     imp: () => mk('imp', { Ca: 76, Cp: 80, V: 12000, LT: 6 }, { capex: { on: true, items: [item(t('pl.tool'), 350000)] }, transit: { on: true, Da: 60, Dp: 0 },
       tax: { on: true, lines: [cost(t('pl.ii'), 'pct', 15, 'a')] }, freight: { on: true, lines: [cost(t('pl.sea'), 'pct', 10, 'a')] } }),
     roi: () => mk('roi', { Ca: 8, Cp: 5.5, V: 40000, LT: 3 }, { capex: { on: true, items: [item(t('pl.mach'), 300000)] }, fixed: { on: true, lines: [fixl(t('pl.ops'), 20000, 15000)] },
@@ -194,10 +194,10 @@
     if (k[0] === 'core') return coreLabel(c, k[1]);
     if (k[2] === 'on') return t('b.' + k[1]);
     if (k[1] === 'capex' && k[2] === 'I') return t('f.capex.I');
-    if (k[2] === 'lines') { const l = get(c, k.slice(0, 4).join('.')); return (l && l.name ? l.name : t('b.' + k[1])) + ', ' + t('f.fixed.' + k[4]).toLowerCase(); }
+    if (k[2] === 'lines') { const l = get(c, k.slice(0, 4).join('.')); const nm = l && l.name ? l.name : t('b.' + k[1]); return k[4] === 'a' || k[4] === 'p' ? nm + ', ' + t('f.fixed.' + k[4]).toLowerCase() : nm; }
     return t('b.' + k[1]) + ', ' + t('f.' + k[1] + '.' + k[2]).toLowerCase();
   }
-  const isMoneyPath = (p) => /core\.(C[apu]|P)$|capex\.I|@capex|fixed\.lines\.\d+\.[ap]$|margin\.(P|Cu)$|sales\.P$/.test(p);
+  const isMoneyPath = (p) => /core\.(C[apu]|P)$|capex\.I|@capex|(fixed|prop)\.lines\.\d+\.[ap]$|margin\.(P|Cu)$|sales\.P$/.test(p);
   function capexSet(c, v) {
     const b = c.blocks.capex, cur = E.capexOwn(c);
     b.on = true; v = Math.max(0, v - E.subTool(c) - E.opqInv(c));
@@ -448,7 +448,8 @@
   const PRE = {
     tax: { swap: [['ii', 'pct', 14, 'a'], ['icms', 'pct', 18, 'both'], ['ipi', 'pct', 5, 'a'], ['pis', 'pct', 9.25, 'both']], biz: [['simples', 'pct', 6], ['icms', 'pct', 18], ['iss', 'pct', 5]] },
     freight: { swap: [['sea', 'pct', 8, 'a'], ['air', 'pct', 20, 'a'], ['road', 'unit', 1.5, 'p'], ['ins', 'pct', 1, 'a']], biz: [['card', 'pct', 2.5], ['app', 'pct', 27], ['deliv', 'unit', 3]] },
-    fixed: { swap: [['labor'], ['maint'], ['energy'], ['rent']], biz: [['rent'], ['staff'], ['energy'], ['acct'], ['mkt']] },
+    fixed: { swap: [['labor'], ['eng'], ['dev3'], ['maint']], biz: [['staff'], ['maint'], ['acct'], ['mkt']] },
+    prop: { swap: [['energy'], ['water'], ['rent'], ['condo']], biz: [['rent'], ['energy'], ['water'], ['condo']] },
     capex: { swap: [['tool'], ['mach'], ['inst'], ['brk'], ['scrap']], biz: [['fryer'], ['case'], ['freezer'], ['reno']] },
     dev: { swap: [['engown', 'hrs', 'dev'], ['engsup', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']], biz: [['devown', 'hrs', 'dev'], ['devsvc', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']] },
     subs: { swap: [], biz: [] }, subsA: { swap: [], biz: [] },
@@ -458,8 +459,8 @@
   };
   const isOpq = (k) => E.OPQ.includes(k);
   /* Questions of each step (yes/no blocks). A block counts as answered once the user said yes or no, or it holds data. */
-  const QB = { core: ['subs'], bprod: ['subs'], market: ['market'], tax: ['freight', 'tax'], btax: ['tax', 'freight'], opq: ['pack', 'logi', 'qual'], capex: ['capex', 'dev'], fixed: ['fixed'], wc: ['transit', 'wc'], rev: ['margin', 'sales'] };
-  const QB_ALL = ['subs', 'tax', 'freight', 'fixed', 'capex', 'dev', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'];
+  const QB = { core: ['subs'], bprod: ['subs'], market: ['market'], tax: ['freight', 'tax'], btax: ['tax', 'freight'], opq: ['pack', 'logi', 'qual'], capex: ['capex', 'dev'], fixed: ['fixed', 'prop'], wc: ['transit', 'wc'], rev: ['margin', 'sales'] };
+  const QB_ALL = ['subs', 'tax', 'freight', 'fixed', 'prop', 'capex', 'dev', 'wc', 'transit', 'pack', 'logi', 'qual', 'market', 'margin', 'sales'];
   function markAns(c, k) { if (c && k && c.blocks && c.blocks[k]) (c.ans = c.ans || {})[k] = true; }
   function gapsOf(c) {
     if (!c || !c.blocks || isCh()) return [];
@@ -495,13 +496,102 @@
   }
   const arrOf = (c, k) => (k === 'capex' ? c.blocks.capex.items : k === 'subs' ? subsBlk(c).items : k === 'subsA' ? c.blocks.subsA.items : c.blocks[k].lines);
   const arrPath = (k) => (k === 'capex' || k === 'subs' || k === 'subsA' ? 'blocks.' + k + '.items' : 'blocks.' + k + '.lines');
-  function numIn(c, path, v, u, label) {
+  function numIn(c, path, v, u, label, ro) {
     const pre = u[0] === '$' ? sym(c.cur) : '', s = suf(u);
-    return `<div class="in">${pre ? `<i>${esc(pre)}</i>` : ''}<input data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}" aria-label="${esc(label)}">${s ? `<i>${esc(s)}</i>` : ''}</div>`;
+    return `<div class="in${ro ? ' ro' : ''}">${pre ? `<i>${esc(pre)}</i>` : ''}<input data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}" aria-label="${esc(label)}"${ro ? ' readonly tabindex="-1"' : ''}>${s ? `<i>${esc(s)}</i>` : ''}</div>`;
+  }
+  /* ---------- V6.2: details of a fixed cost. Each type opens its own small form; the month value it gives feeds the case.
+     The type comes from the button the person pressed (l.ty), never from the words in the name. ---------- */
+  const FX_WORK = ['labor', 'eng', 'dev3', 'staff'], FX_TOOL = ['maint'], FX_INST = ['energy', 'water'], FX_RENT = ['rent'];
+  function fixD(l, B) {
+    l.d = l.d && typeof l.d === 'object' ? l.d : {};
+    for (const x of B ? ['p'] : ['a', 'p']) {
+      const d = (l.d[x] = l.d[x] && typeof l.d[x] === 'object' ? l.d[x] : {});
+      if (FX_RENT.includes(l.ty) && d.r == null) d.r = num(l[x]);
+    }
+    if (!Array.isArray(l.bx)) l.bx = [];
+    return l;
+  }
+  /* True when the month value of side x is worked out from the details, so its own field is read only. */
+  function fixComputed(l, x) {
+    const d = (l.d && l.d[x]) || {};
+    if (l.bx && l.bx.length) return true;
+    if (FX_WORK.includes(l.ty)) return d.m === 'hrs' || d.m === 'emp';
+    return FX_RENT.includes(l.ty);
+  }
+  function fixVal(l, x) {
+    const d = (l.d && l.d[x]) || {};
+    if (l.bx && l.bx.length) return l.bx.reduce((s2, b) => s2 + (b.k === 'inv' ? 0 : num(b[x])), 0);
+    if (FX_WORK.includes(l.ty) && d.m === 'hrs') return num(d.h) * num(d.r) * (d.n === '' || d.n == null ? 1 : num(d.n));
+    if (FX_WORK.includes(l.ty) && d.m === 'emp') return num(d.cv) / Math.max(1, num(d.cm) || 1);
+    if (FX_RENT.includes(l.ty)) return num(d.r) + num(d.iptu) / 12 + num(d.condo);
+    return num(l[x]);
+  }
+  /* Keeps the month values and the one-off amount (paid at month 0, only with the project) in step with the details. */
+  function syncFix(l, B) {
+    fixD(l, B);
+    for (const x of B ? ['p'] : ['a', 'p']) if (fixComputed(l, x)) l[x] = Math.round(fixVal(l, x) * 100) / 100;
+    const d = l.d.p || {};
+    let inv = 0;
+    if ((FX_TOOL.includes(l.ty) || FX_INST.includes(l.ty)) && d.need === '1') inv += num(d.inv);
+    for (const b of l.bx) if (b.k === 'inv') inv += num(b.p);
+    if (inv > 0) l.inv = inv; else delete l.inv;
+  }
+  async function fixBoxes(c, v) {
+    const [k, i] = v.split(':'), l = c.blocks[k] && c.blocks[k].lines[+i], key = k + ':' + i, B = biz(c);
+    if (!l || !agent || !String(l.name || '').trim() || ui.bxBusy) return;
+    ui.bxBusy = key; ui.bxErr = null; render(true);
+    try {
+      const r = await agent.boxes({ lang: S.lang, title: String(l.name).slice(0, 80), group: k === 'prop' ? 'prop' : 'fixed', name: caseName(c), city: cityOf(c) || '', cur: c.cur, tpl: c.tpl });
+      fixD(l, B);
+      const a0 = num(l.a), p0 = num(l.p);
+      l.bx = r.boxes.map((b) => ({ n: b.label, k: b.kind, h: b.hint, a: 0, p: 0 }));
+      const first = l.bx.find((b) => b.k === 'mo');
+      if (first) { first.a = a0; first.p = p0; }
+      l.bxn = r.note || '';
+      syncFix(l, B); save();
+    } catch (err) {
+      ui.bxErr = key;
+      if (err && err.code === 'not_granted' && agent && agent.mode === 'artifact') agent = null;
+    }
+    ui.bxBusy = null;
+    if (curCase() === c) render(true);
+  }
+  function fixDetHTML(c, k, i, l, sd, B) {
+    if (isCh()) return '';
+    const p = 'blocks.' + k + '.lines.' + i, sides = B ? ['p'] : sd ? [sd] : ['a', 'p'];
+    const lab = (txt, inner) => `<label class="fld"><span class="sm mut">${esc(txt)}</span>${inner}</label>`;
+    const sel = (path, v, opts, aria) => `<select class="sel" data-k="${path}" data-s="1" aria-label="${esc(aria)}">${opts.map(([val, tx]) => `<option value="${val}"${String(v || '') === val ? ' selected' : ''}>${esc(tx)}</option>`).join('')}</select>`;
+    const sideTag = (x) => (sides.length > 1 ? `<span class="fxs">${esc(x === 'a' ? t('ln.amo') : t('ln.pmo'))}</span>` : '');
+    let out = '';
+    if (l.bx.length) {
+      out = l.bx.map((b, j) => {
+        const q = p + '.bx.' + j, vals = (b.k === 'inv' ? ['p'] : sides).filter((x) => B || b.k !== 'inv' || x === 'p').map((x) => lab((b.k === 'inv' ? t('fx.once') : t('fx.mo')) + (sides.length > 1 && b.k !== 'inv' ? ' · ' + (x === 'a' ? t('fx.today') : t('fx.new')) : ''), numIn(c, q + '.' + x, b[x], '$', b.n))).join('');
+        return `<div class="fxb"><div class="in nm"><input type="text" data-k="${q}.n" value="${esc(b.n)}" aria-label="${esc(t('fx.bxn'))}"></div>${sel(q + '.k', b.k, [['mo', t('fx.k.mo')], ['inv', t('fx.k.inv')]], t('fx.k'))}${vals}${b.h ? `<small class="mut">${esc(b.h)}</small>` : ''}<button class="x" data-a="fix-bxdel" data-v="${k}:${i}:${j}" aria-label="${esc(t('ln.del', b.n || ''))}">${ICON.x}</button></div>`;
+      }).join('') + (l.bxn ? `<p class="sm mut">${esc(l.bxn)}</p>` : '');
+    } else if (FX_WORK.includes(l.ty)) {
+      out = sides.map((x) => {
+        const d = l.d[x], q = p + '.d.' + x, m = d.m || 'mo';
+        const f = m === 'hrs' ? lab(t('fx.h'), numIn(c, q + '.h', d.h, 'h', t('fx.h'))) + lab(t('fx.r'), numIn(c, q + '.r', d.r, '$', t('fx.r'))) + lab(t('fx.n'), numIn(c, q + '.n', d.n == null ? 1 : d.n, 'pcs', t('fx.n')))
+          : m === 'emp' ? lab(t('fx.cv'), numIn(c, q + '.cv', d.cv, '$', t('fx.cv'))) + lab(t('fx.cm'), numIn(c, q + '.cm', d.cm, 'mos', t('fx.cm'))) : '';
+        return `<div class="fxg">${sideTag(x)}${lab(t('fx.m'), sel(q + '.m', m, [['mo', t('fx.m.mo')], ['hrs', t('fx.m.hrs')], ['emp', t('fx.m.emp')]], t('fx.m')))}${f}</div>`;
+      }).join('');
+    } else if (FX_RENT.includes(l.ty)) {
+      out = sides.map((x) => { const d = l.d[x], q = p + '.d.' + x;
+        return `<div class="fxg">${sideTag(x)}${lab(t('fx.rent'), numIn(c, q + '.r', d.r, '$', t('fx.rent')))}${lab(t('fx.iptu'), numIn(c, q + '.iptu', d.iptu, '$', t('fx.iptu')))}${lab(t('fx.condo'), numIn(c, q + '.condo', d.condo, '$', t('fx.condo')))}</div>`; }).join('');
+    } else if ((FX_TOOL.includes(l.ty) || FX_INST.includes(l.ty)) && sides.includes('p')) {
+      const d = l.d.p, q = p + '.d.p', T = FX_TOOL.includes(l.ty);
+      out = `<div class="fxg">${lab(t(T ? 'fx.need.t' : 'fx.need.i'), sel(q + '.need', d.need, [['', t(T ? 'fx.no.t' : 'fx.no.i')], ['1', t(T ? 'fx.yes.t' : 'fx.yes.i')]], t(T ? 'fx.need.t' : 'fx.need.i')))}` +
+        (d.need === '1' ? lab(t(T ? 'fx.inv.t' : 'fx.inv.i'), numIn(c, q + '.inv', d.inv, '$', t(T ? 'fx.inv.t' : 'fx.inv.i'))) : '') + '</div>' + (d.need === '1' ? `<p class="sm mut">${esc(t('fx.invh'))}</p>` : '');
+    }
+    const ai = !l.ty && !l.bx.length ? (agent ? `<button class="chip ai" data-a="fix-boxes" data-v="${k}:${i}"${ui.bxBusy === k + ':' + i || !String(l.name || '').trim() ? ' disabled' : ''}>${ICON.spark}<span>${esc(ui.bxBusy === k + ':' + i ? t('fx.ai.busy') : t('fx.ai'))}</span></button>` : `<span class="sm mut">${esc(t('fx.ai.off'))}</span>`) : '';
+    const add = !l.ty ? `<button class="chip" data-a="fix-bxadd" data-v="${k}:${i}">${ICON.plus}<span>${esc(t('fx.bxadd'))}</span></button>` : '';
+    const err = ui.bxErr === k + ':' + i ? `<p class="sm fxerr" role="status">${esc(t('fx.ai.err'))}</p>` : '';
+    return out || ai || add ? `<div class="fxd">${out}${ai || add ? `<div class="adds">${ai}${add}</div>` : ''}${err}</div>` : '';
   }
   function linesHTML(c, k, sd) {
     const arr = arrOf(c, k), p0 = arrPath(k), B = biz(c);
-    const shown = (l) => !sd || k === 'fixed' || k === 'capex' || k === 'dev' || (isOpq(k) && l.kind === 'inv' ? sd === 'p' : onSd(l, sd));
+    const shown = (l) => !sd || k === 'fixed' || k === 'prop' || k === 'capex' || k === 'dev' || (isOpq(k) && l.kind === 'inv' ? sd === 'p' : onSd(l, sd));
     const rows = arr.map((l, i) => {
       if (!shown(l)) return '';
       const p = p0 + '.' + i, nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div>`;
@@ -519,9 +609,11 @@
         r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['hrs', 'val'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('dk.' + x))}</option>`).join('')}</select>` +
           `<select class="sel" data-k="${p}.ph" data-s="1" aria-label="${esc(t('ln.ph'))}">${['dev', 'test'].map((x) => `<option value="${x}"${(l.ph || 'dev') === x ? ' selected' : ''}>${esc(t('dph.' + x))}</option>`).join('')}</select>` +
           (l.kind === 'hrs' ? lab(t('ln.hrs'), numIn(c, p + '.h', l.h, 'h', t('ln.hrs'))) + lab(t('ln.rate'), numIn(c, p + '.val', l.val, '$', t('ln.rate'))) : numIn(c, p + '.val', l.val, '$', t('ln.val'))) + srcSel(c, p + '.val');
-      } else if (k === 'fixed') {
-        r = (B || sd === 'p' ? '' : `<label class="fld"><span class="sm mut">${esc(t('ln.amo'))}</span>${numIn(c, p + '.a', l.a, '$', t('ln.amo'))}${srcSel(c, p + '.a')}</label>`) +
-          (sd === 'a' ? '' : `<label class="fld"><span class="sm mut">${esc(B ? t('ln.mo') : t('ln.pmo'))}</span>${numIn(c, p + '.p', l.p, '$', B ? t('ln.mo') : t('ln.pmo'))}${srcSel(c, p + '.p')}</label>`);
+      } else if (k === 'fixed' || k === 'prop') {
+        fixD(l, B);
+        const ro = (x) => fixComputed(l, x), vin = (x, lab) => `<label class="fld"><span class="sm mut">${esc(lab)}</span>${numIn(c, p + '.' + x, l[x], '$', lab, ro(x))}${srcSel(c, p + '.' + x)}</label>`;
+        r = (B || sd === 'p' ? '' : vin('a', t('ln.amo'))) + (sd === 'a' ? '' : vin('p', B ? t('ln.mo') : t('ln.pmo')));
+        return `<div class="ln fxl"><div class="sbw"><div class="lr">${nm}${r}</div>${fixDetHTML(c, k, i, l, sd, B)}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
       } else r = numIn(c, p + '.val', l.val, '$', t('ln.val')) + srcSel(c, p + '.val');
       return `<div class="ln"><div class="lr">${nm}${r}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
     }).join('');
@@ -544,17 +636,30 @@
     }).join('');
     const oth = sidesOn(c) ? (A ? subsBlk(c).items : c.blocks.subsA.items) : [];
     const copy = oth.length ? `<button class="chip" data-a="subs-copy" data-v="${A ? 'a' : 'p'}">${ICON.subs}<span>${esc(t('sb.copy'))}</span></button>` : '';
-    return `${arr.length && !A ? `<p class="sm mut sbh">${esc(t('sb.toolh'))}</p>` : ''}${A ? `<p class="sm mut sbh">${esc(t('sb.ah'))}</p>` : ''}<div class="lines">${rows || `<p class="mut sm">${esc(t('sb.none'))}</p>`}</div><div class="adds"><button class="chip mk" data-a="ladd" data-v="${key}:">${ICON.plus}<span>${esc(t('sb.add'))}</span></button>${copy}</div>` +
-      (A ? calc('calc-subc-a', t('calc.subc.a'), '') : calc('calc-subc', t(B ? 'calc.subc.b' : 'calc.subc'), '') + calc('calc-subt', t('calc.subt'), ''));
+    return `${B ? '' : `<p class="sm mut sbh">${esc(t('sb.nosum'))}</p>`}${arr.length && !A ? `<p class="sm mut sbh">${esc(t('sb.toolh'))}</p>` : ''}${A ? `<p class="sm mut sbh">${esc(t('sb.ah'))}</p>` : ''}<div class="lines">${rows || `<p class="mut sm">${esc(t('sb.none'))}</p>`}</div><div class="adds"><button class="chip mk" data-a="ladd" data-v="${key}:">${ICON.plus}<span>${esc(t('sb.add'))}</span></button>${copy}</div>` +
+      (A ? calc('calc-subc-a', t('calc.subs.a'), '') : calc('calc-subc', t(B ? 'calc.subc.b' : 'calc.subs.p'), '') + calc('calc-subt', t('calc.subt'), ''));
   }
   /* With subcomponents, the cost field holds only the other costs, and this line shows the full cost of one unit right under it. */
   const hasSubs = (c, sd) => E.subsOf(c, sd).length > 0;
   function ctotHTML(c, sd) {
-    return hasSubs(c, sd) ? `<div class="calc ctot" aria-live="polite"><span>${esc(t('calc.ctot'))}</span><b class="n" id="calc-ctot${sd === 'a' ? '-a' : ''}">${esc(ctotTxt(c, sd))}</b></div>` : '';
+    if (!hasSubs(c, sd)) return '';
+    if (biz(c)) return `<div class="calc ctot" aria-live="polite"><span>${esc(t('calc.ctot'))}</span><b class="n" id="calc-ctot">${esc(ctotTxt(c, sd))}</b></div>`;
+    const x = sd === 'a' ? 'a' : 'p';
+    return `<div class="calc ctot" aria-live="polite"><span>${esc(t('calc.cuse'))}</span><b class="n" id="calc-ctot${x === 'a' ? '-a' : ''}">${esc(ctotTxt(c, x))}</b></div><div id="subdiv-${x}">${subDivHTML(c, x)}</div>`;
   }
   function ctotTxt(c, sd) {
-    const sc = E.subCost(c, sd), own = num(sd === 'a' ? c.core.Ca : biz(c) ? c.core.Cu : c.core.Cp);
+    const sc = E.subCost(c, sd);
+    if (!biz(c)) return t(E.useSubs(c, sd === 'a' ? 'a' : 'p') ? 'calc.cuse.s' : 'calc.cuse.p', money(E.rawUnit(c, sd === 'a' ? 'a' : 'p'), c, true));
+    const own = num(c.core.Cu);
     return t('calc.ctotv', money(own + sc.total, c, true), money(own, c, true), money(sc.total, c, true));
+  }
+  /* V6.2: the final part and its subcomponents never add up. When they disagree, the Project Manager says so and the person picks
+     which one the case uses: the final part (default) or the sum of the subcomponents. */
+  function subDivHTML(c, x) {
+    const part = num(x === 'a' ? c.core.Ca : c.core.Cp), sum = E.subCost(c, x).total, key = x === 'a' ? 'subUseA' : 'subUse', use = c.core[key] === 'subs' ? 'subs' : 'part';
+    if (!(part > 0 && sum > 0 && Math.abs(sum - part) / part > 0.02)) return '';
+    const b = (v, lab) => `<button class="chip${use === v ? ' on' : ''}" data-a="subuse" data-v="${x}:${v}" aria-pressed="${use === v}">${esc(lab)}</button>`;
+    return `<div class="subdiv r-pm" role="status"><p><b>${esc(t('seat.pm'))}:</b> ${esc(t('sd.div', money(sum, c, true), money(part, c, true)))}</p><div class="wa-quick">${b('part', t('sd.div.part', money(part, c, true)))}${b('subs', t('sd.div.subs', money(sum, c, true)))}</div></div>`;
   }
   /* Packaging, logistics and quality totals: per unit (new option), per month (new option) and one-off. */
   function opqTot(c) {
@@ -698,10 +803,10 @@
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
       case 'core': {
         const sd = sideOf(c), ltDis = !!(c.core.pert && c.core.pert.on);
-        if (sd === 'a') return `<div class="g2">${fld(c, 'core.Ca', '$pc', hasSubs(c, 'a') ? coreLabel(c, 'Ca') + ' ' + t('f.own') : coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca', { src: 1 })}
+        if (sd === 'a') return `<div class="g2">${fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca', { src: 1 })}
           ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V', { src: 1, note: esc(t('sd.shared')) })}</div>${ctotHTML(c, 'a')}
           ${sub(c, 'subsA', t('b.subsA'), t('q.subsA'), subsHTML(c, 'a'), 'h.subsA')}${sdNote(c, 'sd.core.a', 'p')}`;
-        if (sd === 'p') return `${sdRef(c)}<div class="g2">${fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp', { src: 1 })}
+        if (sd === 'p') return `${sdRef(c)}<div class="g2">${fld(c, 'core.Cp', '$pc', coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp', { src: 1 })}
           ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V', { src: 1, note: esc(t('sd.shared')) })}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT', { src: 1, dis: ltDis })}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${pertHTML(c)}${ctotHTML(c)}
           ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
       }
@@ -738,7 +843,9 @@
             `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.dev.Dm', 'mos', t('f.dev.Dm'), 'h.dev.Dm')}</div>${calc('calc-dev', t('calc.dev'), '')}<p class="sm devlt" id="calc-devlt" hidden></p>`, 'h.dev') +
           calc('calc-itot', t('calc.itot'), '') + resHTML(c);
       case 'fixed':
-        return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed', sideOf(c)) + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), ''), B ? 'h.bfixed' : 'h.fixed');
+        return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed', sideOf(c)), B ? 'h.bfixed' : 'h.fixed') +
+          sub(c, 'prop', t('b.prop'), t(B ? 'q.bprop' : 'q.prop'), linesHTML(c, 'prop', sideOf(c)), 'h.prop') + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), '') +
+          `<div id="wrap-fixi"${E.fixInv(c) > 0 ? '' : ' hidden'}>${calc('calc-fixi', t('calc.fixi'), money(E.fixInv(c), c, true))}</div>`;
       case 'wc':
         if (!B) { const sd = sideOf(c), ow = (x) => !sd || sd === x;
           return sub(c, 'transit', t('b.transit'), t('q.transit'), `<div class="g2">${ow('a') ? fld(c, 'blocks.transit.Da', 'd', t('f.transit.Da'), 'h.transit.Da') : ''}${ow('p') ? fld(c, 'blocks.transit.Dp', 'd', t('f.transit.Dp'), 'h.transit.Dp') : ''}</div>`, 'h.transit') +
@@ -765,11 +872,12 @@
       txt('calc-sav', t('calc.savv', sgn(E.benefit(c), c)));
     }
     { const sc = E.subCost(c), own = num(B ? c.core.Cu : c.core.Cp);
-      txt('calc-subc', `${money(own, c, true)} + ${money(sc.total, c, true)} = ${money(own + sc.total, c, true)}`);
+      txt('calc-subc', B ? `${money(own, c, true)} + ${money(sc.total, c, true)} = ${money(own + sc.total, c, true)}` : money(sc.total, c, true));
+      if (!B) for (const x of ['a', 'p']) { const w = document.getElementById('subdiv-' + x); if (w) { const h = subDivHTML(c, x); if (w.innerHTML !== h) w.innerHTML = h; } }
       txt('calc-subt', money(E.subTool(c), c, true));
       if (hasSubs(c)) txt('calc-ctot', ctotTxt(c));
       txt('calc-caconv', `${num(c.core.CaF).toLocaleString(S.lang === 'pt' ? 'pt-BR' : 'en-US')} × ${num(c.core.fxA).toLocaleString(S.lang === 'pt' ? 'pt-BR' : 'en-US')} = ${money(c.core.Ca, c, true)}`);
-      const sa = E.subCost(c, 'a'); txt('calc-subc-a', `${money(c.core.Ca, c, true)} + ${money(sa.total, c, true)} = ${money(num(c.core.Ca) + sa.total, c, true)}`);
+      const sa = E.subCost(c, 'a'); txt('calc-subc-a', money(sa.total, c, true));
       if (hasSubs(c, 'a')) txt('calc-ctot-a', ctotTxt(c, 'a')); }
     if (E.pertOf(c)) { const q = c.core.pert; txt('calc-pert', t('pert.ev', nf(E.pertExp(c), 1), nf(q.O), nf(q.M), nf(q.P))); }
     { const rs = E.reserves(c); if (rs.on) txt('calc-res', `${money(rs.capexBase, c)} + ${money(rs.contingencyAmount, c)} + ${money(rs.managementReserveAmount, c)} = ${money(rs.capexCeilingTotal, c)}`); }
@@ -782,6 +890,7 @@
       txt('calc-itot', money(E.capex(c) + E.devTot(c), c, true)); }
     txt('calc-dep', num(c.blocks.capex.Nd) > 0 ? money(E.capex(c) / num(c.blocks.capex.Nd), c) + ' ' + t('u.peryr2') : '—');
     const fa = E.fixedSum(c, 'a'), fp = E.fixedSum(c, 'p');
+    { const wf = document.getElementById('wrap-fixi'); if (wf) { const fi = E.fixInv(c); wf.hidden = !(fi > 0); txt('calc-fixi', money(fi, c, true)); } }
     txt('calc-fix', B ? money(fp, c) + t('u.mo') : `${money(fa, c)} → ${money(fp, c)} (${sgn(fa - fp, c)}${t('u.mo')})`);
     const w = E.wcNeed(c);
     txt('calc-wc', w > 0 ? t('calc.wcin', money(w, c)) : w < 0 ? t('calc.wcout', money(-w, c)) : money(0, c));
@@ -969,7 +1078,7 @@
       case 'capex': { const dv = E.devTot(c), cx = b.capex.on || E.subTool(c) || E.opqInv(c);
         if (!cx && !dv) return off;
         return (cx ? `${money(E.capex(c), c)} · ${b.capex.Nd} ${t('years')}` : '') + (cx && dv ? ' · ' : '') + (dv ? `${t('b.dev')} ${money(dv, c)}` : ''); }
-      case 'fixed': return b.fixed.on ? `${cnt('fixed')} · ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}` : off;
+      case 'fixed': return b.fixed.on || b.prop.on ? `${E.fixLines(c).length} · ${money(E.fixedSum(c, 'p'), c)}${t('u.mo')}` : off;
       case 'wc': return [b.transit.on && !biz(c) ? `${t('b.transit')} ${b.transit.Da}→${b.transit.Dp} ${t('u.d')}` : '', b.wc.on ? t('b.wc') + ' ' + money(E.wcNeed(c), c) : ''].filter(Boolean).join(' · ') || off;
       case 'rev': return [b.margin.on ? t('b.margin') : '', b.sales.on ? t('b.sales') : ''].filter(Boolean).join(' · ') || off;
     }
@@ -1408,7 +1517,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   function compactCase(c) {
     const b = c.blocks, o = { tpl: c.tpl, name: c.name, city: c.city, cur: c.cur, H: c.H, r: c.r, sens: c.sens || 0, core: {} };
-    if (!biz(c)) { o.parts = { current: { name: c.nmA || '', currency: c.curA || c.cur }, proposed: { name: c.nmP || '', currency: c.cur } }; if (c.curA && c.curA !== c.cur) o.parts.current.exchangeRateToCaseCurrency = c.core.fxA; }
+    if (!biz(c)) { o.subcomponentsUse = { current: E.useSubs(c, 'a') ? 'sum of subcomponents' : 'final part price', proposed: E.useSubs(c, 'p') ? 'sum of subcomponents' : 'final part price' }; o.parts = { current: { name: c.nmA || '', currency: c.curA || c.cur }, proposed: { name: c.nmP || '', currency: c.cur } }; if (c.curA && c.curA !== c.cur) o.parts.current.exchangeRateToCaseCurrency = c.core.fxA; }
     for (const k in c.core) if (c.core[k] && k !== 'per' && k !== 'pert' && k !== 'CaF' && k !== 'fxA') o.core[k] = c.core[k];
     if (c.core.pert && c.core.pert.on) o.core.leadTimeThreePoint = { optimistic: c.core.pert.O, likely: c.core.pert.M, pessimistic: c.core.pert.P };
     if (c.core.V) o.core.per = c.core.per;
@@ -2197,7 +2306,9 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     c.l2 = Object.assign(d, c.l2 || {});
     c.l2.esg = Object.assign({ peo: '', pla: '', pro: '' }, c.l2.esg || {});
     c.l2.radar = Object.assign({ on: false, v: [0, 0, 0, 0, 0] }, c.l2.radar || {});
-    for (const k of ['stk', 'cmp', 'raci']) if (!Array.isArray(c.l2[k])) c.l2[k] = [];
+    for (const k of ['stk', 'cmp', 'raci', 'team', 'acts']) if (!Array.isArray(c.l2[k])) c.l2[k] = [];
+    c.l2.own = c.l2.own && typeof c.l2.own === 'object' ? c.l2.own : {};
+    if (!Array.isArray(c.l2.apv) || c.l2.apv.length !== 3) c.l2.apv = [0, 1, 2].map((i) => Object.assign({ n: '', st: '', dt: '' }, (Array.isArray(c.l2.apv) && c.l2.apv[i]) || {}));
     return c.l2;
   }
   function itemLabel(c, x) {
@@ -2219,6 +2330,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (k === 'capex') return money(v, c);
     return money(v, c, true) + (k === 'fixp' || k === 'fixa' ? t('u.mo') : t('u.pc'));
   }
+  /* V6.2: the case team. Names live in this case, on this device; the memo shows who answers for each action and who reviewed and approved. */
+  const ownSlot = (c, k) => { const m = /^own\.([^.]+)\./.exec(k); if (m) { const o = l2Of(c).own; if (!o[m[1]] || typeof o[m[1]] !== 'object') o[m[1]] = { n: '', dt: '' }; } };
+  const teamOf = (c) => l2Of(c).team.filter((x) => String(x.n || '').trim());
+  const whoTxt = (c, n) => { const m = teamOf(c).find((x) => x.n === n); return n ? (m && String(m.f || '').trim() ? `${n} (${m.f})` : n) : ''; };
+  const dmy = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? (S.lang === 'pt' ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d) : '');
   function memoData(c) {
     const e = blank(E.evalCase(c)), f = e.base.f, mc = e.v === 'none' ? null : mcOf(c);
     const irr = E.irrAnnual(f), dpb = E.discountedPaybackMonth(f, c.r, e.Dv > 0), pi = E.profitabilityIndex(e.base.npv, e.It);
@@ -2294,8 +2410,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const esgK = ['peo', 'pla', 'pro'].filter((k) => String(L.esg[k] || '').trim());
     const esg = esgK.length ? `<div class="mesg">${esgK.map((k) => `<div class="mes ${k}"><b>${esc(t('mm.esg.' + k))}</b><span>${esc(L.esg[k])}</span></div>`).join('')}</div>` : '';
     const al = alertsOf(c).filter((a) => a.sev !== 'info'), PI = { red: t('mm.pi.hi'), amber: t('mm.pi.md') };
-    const rk = `<div class="mblk">${atT(al.length ? (() => { const hi = al.filter((a) => a.sev === 'red').length; return t((al.length === 1 ? 'mm.rk.at1' : 'mm.rk.at') + (hi ? '' : 'n'), al.length, hi); })() : t('mm.rk.at0'))}${al.length ? `<table class="tb mt rk"><thead><tr><th>${esc(t('mm.rk.r'))}</th><th>${esc(t('mm.rk.pi'))}</th><th>${esc(t('mm.rk.m'))}</th><th>${esc(t('mm.rk.a'))}</th></tr></thead><tbody>` +
-      al.map((a) => `<tr><td>${esc(alertText(a))}</td><td class="${a.sev === 'red' ? 'neg' : 'att'}">${esc(PI[a.sev] || PI.amber)}</td><td>${esc(has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'))}</td><td>${esc(t('seat.' + (a.kind === 'risk' ? 'risk' : a.role)))}</td></tr>`).join('') + '</tbody></table>' : ''}</div>`;
+    const rk = `<div class="mblk">${atT(al.length ? (() => { const hi = al.filter((a) => a.sev === 'red').length; return t((al.length === 1 ? 'mm.rk.at1' : 'mm.rk.at') + (hi ? '' : 'n'), al.length, hi); })() : t('mm.rk.at0'))}${al.length ? `<table class="tb mt rk"><thead><tr><th>${esc(t('mm.rk.r'))}</th><th>${esc(t('mm.rk.pi'))}</th><th>${esc(t('mm.rk.m'))}</th><th>${esc(t('tm.resp'))}</th></tr></thead><tbody>` +
+      al.map((a) => `<tr><td>${esc(alertText(a))}</td><td class="${a.sev === 'red' ? 'neg' : 'att'}">${esc(PI[a.sev] || PI.amber)}</td><td>${esc(has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'))}</td><td>${(() => { const o = L.own[a.id] || {}, w = whoTxt(c, o.n); return w ? `<b>${esc(w)}</b>${o.dt ? `<br><span class="mut">${esc(t('tm.by', dmy(o.dt)))}</span>` : ''}` : esc(t('seat.' + (a.kind === 'risk' ? 'risk' : a.role))); })()}</td></tr>`).join('') + '</tbody></table>' : ''}</div>`;
     const AX = ['mm.rd.0', 'mm.rd.1', 'mm.rd.2', 'mm.rd.3', 'mm.rd.4'];
     const opt = [];
     if (L.radar.on && L.radar.v.some((v) => num(v) > 0)) opt.push(`<div>${atT(t('mm.rd.at', nf(L.radar.v.reduce((s, v) => s + num(v), 0) / 5, 1)))}${SVGR.radar({ axes: AX.map((k, i) => ({ label: t(k), v: num(L.radar.v[i]) })), max: 5, aria: t('mm.rd.t') })}</div>`);
@@ -2313,9 +2429,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const m0 = ui.months; ui.months = false;
     const cf = cashTable(c, Object.assign({}, e, { at: e.base, d: E.detail(c, 0) })).replace('class="cf"', 'class="cft"');
     ui.months = m0;
-    const ap = `<table class="tb mt apr"><thead><tr><th>${esc(t('mm.ap.role'))}</th><th>${esc(t('mm.ap.name'))}</th><th>${esc(t('mm.ap.date'))}</th><th>${esc(t('mm.ap.sig'))}</th></tr></thead><tbody>${['mm.ap.r0', 'mm.ap.r1', 'mm.ap.r2'].map((k) => `<tr><th>${esc(t(k))}</th><td></td><td></td><td></td></tr>`).join('')}</tbody></table>`;
+    const ap = `<table class="tb mt apr"><thead><tr><th>${esc(t('mm.ap.role'))}</th><th>${esc(t('mm.ap.name'))}</th><th>${esc(t('mm.ap.date'))}</th><th>${esc(t('tm.st'))}</th><th>${esc(t('mm.ap.sig'))}</th></tr></thead><tbody>${['mm.ap.r0', 'mm.ap.r1', 'mm.ap.r2'].map((k, i) => { const r = L.apv[i]; return `<tr><th>${esc(t(k))}</th><td>${esc(whoTxt(c, r.n))}</td><td>${esc(dmy(r.dt))}</td><td class="${r.st === 'ok' ? 'pos' : r.st === 'chg' ? 'att' : ''}">${esc(r.n ? t('tm.st.' + (r.st || 'wait')) : '')}</td><td></td></tr>`; }).join('')}</tbody></table>`;
+    const acts = [...L.acts.filter((x) => String(x.t || '').trim()).map((x) => ({ t: x.t, n: x.n, dt: x.dt })), ...al.filter((a) => L.own[a.id] && L.own[a.id].n).map((a) => ({ t: has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'), n: L.own[a.id].n, dt: L.own[a.id].dt }))];
+    const acT = acts.length ? `<div class="mblk">${atT(t(acts.length === 1 ? 'tm.at1' : 'tm.at', acts.length, new Set(acts.map((x) => x.n).filter(Boolean)).size))}<table class="tb mt"><thead><tr><th>${esc(t('tm.act'))}</th><th>${esc(t('tm.resp'))}</th><th>${esc(t('tm.due'))}</th></tr></thead><tbody>${acts.map((x) => `<tr><td>${esc(x.t)}</td><td>${esc(whoTxt(c, x.n) || t('tm.none'))}</td><td>${esc(dmy(x.dt))}</td></tr>`).join('')}</tbody></table></div>` : '';
     const vr = (revsOf(c).length ? revsOf(c) : [{ n: t('rv.base'), dt: new Date().toISOString().slice(0, 10) }]).map((r, i) => `<tr><th>${esc(r.n || t('rv.n', i))}</th><td>${esc(r.dt || '')}</td><td>${esc(i === (c.rev || 0) ? t('mm.vc.cur') : '')}</td></tr>`).join('');
-    const p3 = `<section class="pg">${tl}${esg}${rk}${opt.length ? `<div class="mblk mopt">${opt.join('')}</div>` : ''}${raT}
+    const p3 = `<section class="pg">${tl}${esg}${rk}${opt.length ? `<div class="mblk mopt">${opt.join('')}</div>` : ''}${raT}${acT}
       <div class="mblk ann"><h2 class="at">${esc(t('mm.au.t'))}</h2><h3>${esc(t('mm.au.h1'))}</h3>${auT}<h3>${esc(t('mm.au.h2'))}</h3><div class="tw">${cf}</div>
       <h3>${esc(t('mm.au.h3'))}</h3>${ap}<h3>${esc(t('mm.au.h4'))}</h3><table class="tb mt"><thead><tr><th>${esc(t('rv.h.rev'))}</th><th>${esc(t('mm.ap.date'))}</th><th></th></tr></thead><tbody>${vr}</tbody></table></div>
       <footer class="rpf mft">${esc(t('mm.foot'))}</footer></section>`;
@@ -2341,13 +2459,65 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <h4>${esc(t('mm.rd.t'))}</h4><label class="dck"><input type="checkbox" data-l2="radar.on"${L.radar.on ? ' checked' : ''}> ${esc(t('mm.dw.on'))}</label>${L.radar.on ? `<div class="dg">${[0, 1, 2, 3, 4].map((i) => `<label>${esc(t('mm.rd.' + i))} (0–5)${inp('radar.v.' + i, L.radar.v[i], '', 'number')}</label>`).join('')}</div>` : ''}
       <h4>${esc(t('mm.stk.t'))}</h4>${list('stk', [['n', t('mm.dw.name')], ['p', t('mm.stk.p') + ' 1–5', 'number'], ['i', t('mm.stk.i') + ' 1–5', 'number']], 'mm.dw.add')}
       <h4>${esc(t('mm.cmp.t'))}</h4>${list('cmp', [['n', t('mm.dw.name')], ['x', t('mm.cmp.x') + ' 1–5', 'number'], ['y', t('mm.cmp.y') + ' 1–5', 'number']], 'mm.dw.add')}
-      <h4>${esc(t('mm.raci.t'))}</h4>${list('raci', [['t', t('mm.raci.t0')], ['r', 'R'], ['a', 'A'], ['c', 'C'], ['i', 'I']], 'mm.dw.add')}</details></aside>`;
+      <h4>${esc(t('mm.raci.t'))}</h4>${list('raci', [['t', t('mm.raci.t0')], ['r', 'R'], ['a', 'A'], ['c', 'C'], ['i', 'I']], 'mm.dw.add')}
+      ${teamDrawer(c, L, inp, list)}</details></aside>`;
+  }
+  function teamDrawer(c, L, inp, list) {
+    const names = teamOf(c).map((x) => x.n);
+    const who = (k, v) => `<select class="sel" data-l2="${k}" aria-label="${esc(t('tm.resp'))}"><option value="">${esc(t('tm.pick'))}</option>${names.map((n) => `<option${n === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    const date = (k, v) => `<input type="date" data-l2="${k}" value="${esc(v || '')}" aria-label="${esc(t('tm.due'))}">`;
+    const al = alertsOf(c).filter((a) => a.sev !== 'info');
+    const own = al.length && names.length ? `<div class="dl">${al.map((a) => { const o = L.own[a.id] || {}; return `<div class="dr tmr"><span class="sm">${esc(has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'))}</span>${who('own.' + a.id + '.n', o.n)}${date('own.' + a.id + '.dt', o.dt)}</div>`; }).join('')}</div>` : `<p class="sm mut">${esc(t(names.length ? 'tm.noal' : 'tm.first'))}</p>`;
+    const acts = `<div class="dl">${L.acts.map((x, i) => `<div class="dr tmr">${inp('acts.' + i + '.t', x.t, t('tm.act'))}${who('acts.' + i + '.n', x.n)}${date('acts.' + i + '.dt', x.dt)}<button class="x" data-a="l2-del" data-v="acts:${i}" aria-label="${esc(t('ln.del', x.t || ''))}">${ICON.x}</button></div>`).join('')}<button class="chip mk" data-a="l2-add" data-v="acts">${ICON.plus}<span>${esc(t('tm.addact'))}</span></button></div>`;
+    const apv = `<div class="dl">${['mm.ap.r0', 'mm.ap.r1', 'mm.ap.r2'].map((k, i) => { const r = L.apv[i]; return `<div class="dr tmr"><span class="sm"><b>${esc(t(k))}</b></span>${who('apv.' + i + '.n', r.n)}<select class="sel" data-l2="apv.${i}.st" aria-label="${esc(t('tm.st'))}">${['', 'rev', 'ok', 'chg'].map((x) => `<option value="${x}"${(r.st || '') === x ? ' selected' : ''}>${esc(t('tm.st.' + (x || 'wait')))}</option>`).join('')}</select>${date('apv.' + i + '.dt', r.dt)}</div>`; }).join('')}</div>`;
+    return `<h4>${esc(t('tm.t'))}</h4>${list('team', [['n', t('mm.dw.name')], ['f', t('tm.fn')]], 'tm.add')}
+      <h4>${esc(t('tm.own.t'))}</h4>${own}<h4>${esc(t('tm.acts.t'))}</h4>${acts}<h4>${esc(t('tm.apv.t'))}</h4>${apv}
+      <p class="sm mut tmn">${esc(t('tm.note'))}</p><div class="adds"><button class="chip" data-a="tm-ask">${ICON.copy || ICON.plus}<span>${esc(t('tm.ask'))}</span></button><span class="sm mut" id="tm-askd" role="status"></span></div>`;
+  }
+  /* V6.2: a real PDF file of the memo, one A4 page per memo page, made in the browser and handed to the viewer's save. */
+  const PDF_LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
+  const loadJs = (src) => new Promise((ok, no) => { if ([...document.scripts].some((x) => x.src === src)) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(Object.assign(new Error('load'), { code: 'load' })); document.head.appendChild(el); setTimeout(() => no(Object.assign(new Error('load'), { code: 'load' })), 20000); });
+  async function memoPdf(c, btn) {
+    const note = document.getElementById('rnote'), say = (k) => { if (note) { note.hidden = false; note.textContent = t(k); } };
+    if (btn) btn.disabled = true; say('pdf.busy');
+    const box = document.createElement('div');
+    try {
+      for (const src of PDF_LIBS) await loadJs(src);
+      box.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#fff';
+      box.innerHTML = `<article class="rp mm" style="max-width:none;width:794px;margin:0;box-shadow:none">${reportHTML(c)}</article>`;
+      document.body.appendChild(box);
+      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), W = 210, H = 297, M = 10, cw = W - 2 * M, ch = H - 2 * M;
+      let first = true;
+      for (const pg of box.querySelectorAll('.pg')) {
+        const cv = await window.html2canvas(pg, { scale: 2, backgroundColor: '#ffffff', windowWidth: 794, logging: false });
+        const ratio = cv.height / cv.width, hmm = cw * ratio;
+        if (hmm <= ch * 1.3) { const h = Math.min(ch, hmm), w = h / ratio; if (!first) pdf.addPage(); pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', M + (cw - w) / 2, M, w, h); first = false; continue; }
+        const sliceH = Math.floor(cv.width * (ch / cw));
+        for (let y = 0; y < cv.height; y += sliceH) {
+          const part = document.createElement('canvas'); part.width = cv.width; part.height = Math.min(sliceH, cv.height - y);
+          part.getContext('2d').drawImage(cv, 0, y, cv.width, part.height, 0, 0, cv.width, part.height);
+          if (!first) pdf.addPage(); pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, cw, cw * (part.height / part.width)); first = false;
+        }
+      }
+      const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'memo') + '.pdf';
+      const blob = pdf.output('blob');
+      if (dl) { await dl.save({ filename: fname, data: blob }); say('pdf.ok'); }
+      else {
+        const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 8000); say('pdf.ok');
+      }
+    } catch (err) {
+      const code = err && err.code;
+      say(code === 'host_unavailable' || code === 'unavailable' || code === 'not_granted' ? 'pdf.host' : code === 'declined' ? 'pdf.decl' : code === 'rate_limited' ? 'pdf.wait' : 'pdf.fail');
+    }
+    box.remove();
+    if (btn) btn.disabled = false;
   }
   function openReport() {
     const c = curCase();
     if (!c) return;
     rep.innerHTML = `<div class="rtool"><button class="btn" data-a="rclose">${t('rp.close')}</button><span class="grow"></span><button class="btn" data-a="rcopy" id="rcopy">${t('mm.copy')}</button>
-      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn pri" data-a="rprint">${t('mm.print')}</button></div>
+      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn" data-a="rprint">${t('rp.print')}</button><button class="btn pri" data-a="rpdf" id="rpdf">${t('pdf.btn')}</button></div>
       <p class="rnote" id="rnote" hidden>${t('rp.pnote')}</p>${drawerHTML(c)}<article class="rp mm" id="rp">${reportHTML(c)}</article>`;
     rep.hidden = false;
     document.body.classList.add('rp-open');
@@ -2398,7 +2568,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       render(true); flash(document.getElementById('blk-tax'), 'snap');
       return;
     }
-    else if (k === 'fixed') arr.push(fixl(name, 0, 0));
+    else if (k === 'fixed' || k === 'prop') arr.push(fixl(name, 0, 0, key || undefined));
     else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, B ? 'p' : sdOf(pre ? pre[3] : 'p')));
     else if (k === 'dev') arr.push({ id: uid(), name, kind: pre ? pre[1] : 'val', ph: pre ? pre[2] : 'dev', h: 0, val: 0 });
     else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, B ? 'a' : sdOf(pre ? pre[3] : null)));
@@ -2415,9 +2585,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const onSd = (l, s) => !l.side || l.side === 'both' || l.side === s;
   const blkLines = (c, k) => { const b = c.blocks && c.blocks[k]; return b && b.on && Array.isArray(b.lines) ? b.lines : []; };
   function cmpRows(c) {
-    const a0 = num(c.core.Ca), p0 = num(c.core.Cp), sc = E.subCost(c), sa = E.subCost(c, 'a'), pb = p0 + sc.pai, ab = a0 + sa.pai;
-    const pc = [{ n: t('cmp.base'), a: a0, p: p0, ga: 'a|core:core.Ca', gp: 'p|core:core.Cp' }];
-    if (sc.total > 0 || sa.total > 0) pc.push({ n: t('b.subs'), a: sa.total > 0 ? sa.total : null, p: sc.total > 0 ? sc.total : null, ga: 'a|core:', gp: 'p|core:' });
+    const a0 = E.rawUnit(c, 'a'), p0 = num(c.core.Cp), sc = E.subCost(c), sa = E.subCost(c, 'a'), pu = E.rawUnit(c, 'p');
+    const pb = E.useSubs(c, 'p') ? sc.pai : p0, ab = E.useSubs(c, 'a') ? sa.pai : a0;
+    const pc = [{ n: t('cmp.base'), a: a0, p: pu, ga: 'a|core:core.Ca', gp: 'p|core:core.Cp' }];
+    if (sc.total > 0 || sa.total > 0) pc.push({ n: t('cmp.subs'), a: sa.total > 0 ? sa.total : null, p: sc.total > 0 ? sc.total : null, ga: 'a|core:', gp: 'p|core:', info: 1 });
     const add = (k, step, l, i) => {
       const amt = (s2, base) => (onSd(l, s2) ? (l.kind === 'unit' ? num(l.val) : (base * num(l.val)) / 100) : null);
       const g = `${step}:blocks.${k}.lines.${i}.val`;
@@ -2427,7 +2598,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => { if (l.kind === 'unit') add(k, 'opq', l, i); });
     pc.push({ n: t('cmp.tot'), a: E.landedA(c), p: E.landedP(c, p0), tot: 1 });
     const mo = [];
-    blkLines(c, 'fixed').forEach((l, i) => mo.push({ n: l.name || t('b.fixed'), a: num(l.a), p: num(l.p), ga: `a|fixed:blocks.fixed.lines.${i}.a`, gp: `p|fixed:blocks.fixed.lines.${i}.p` }));
+    for (const fk of ['fixed', 'prop']) blkLines(c, fk).forEach((l, i) => mo.push({ n: l.name || t('b.' + fk), a: num(l.a), p: num(l.p), ga: `a|fixed:blocks.${fk}.lines.${i}.a`, gp: `p|fixed:blocks.${fk}.lines.${i}.p` }));
     for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => {
       if (l.kind !== 'mo') return;
       const g = `opq:blocks.${k}.lines.${i}.val`;
@@ -2448,7 +2619,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       if (Math.abs(d) < 0.005) return `<td class="cd">${esc(money(0, c, true))}</td>`;
       return `<td class="cd ${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '+' : '−'}${esc(money(Math.abs(d), c, true))}</td>`;
     };
-    const row = (r) => `<tr class="${r.tot ? 'tot' : ''}"><th scope="row">${esc(r.n)}</th><td>${cell(r.a, r.ga)}</td><td>${cell(r.p, r.gp)}</td>${diff(r)}</tr>`;
+    const row = (r) => `<tr class="${r.tot ? 'tot' : ''}${r.info ? ' info' : ''}"><th scope="row">${esc(r.n)}</th><td>${cell(r.a, r.ga)}</td><td>${cell(r.p, r.gp)}</td>${diff(r)}</tr>`;
     const sec = (x) => `<tr class="sec"><th colspan="4" scope="colgroup">${esc(x)}</th></tr>`;
     return `<div class="cmpw"><table class="cmpt"><thead><tr><th scope="col">${esc(t('cmp.item'))}</th><th scope="col">${esc(sdName(c, 'a'))}</th><th scope="col">${esc(sdName(c, 'p'))}</th><th scope="col">${esc(t('cmp.diff'))}</th></tr></thead>
       <tbody>${sec(t('cmp.pc'))}${pc.map(row).join('')}${mo.length ? sec(t('cmp.mo')) + mo.map(row).join('') : ''}</tbody></table></div>`;
@@ -2886,6 +3057,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
       case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
+      case 'subuse': { const [x, u] = v.split(':'); c.core[x === 'a' ? 'subUseA' : 'subUse'] = u === 'subs' ? 'subs' : 'part'; save(); render(true); break; }
+      case 'fix-bxadd': { const [k, i] = v.split(':'), l = c.blocks[k].lines[+i]; if (!l) break; fixD(l, biz(c)); l.bx.push({ n: '', k: 'mo', a: 0, p: 0 }); syncFix(l, biz(c)); save(); render(true);
+        const ins = $$(`[data-k^="blocks.${k}.lines.${i}.bx."][data-k$=".n"]`); if (ins.length) ins[ins.length - 1].focus(); break; }
+      case 'fix-bxdel': { const [k, i, j] = v.split(':'), l = c.blocks[k].lines[+i]; if (!l) break; l.bx.splice(+j, 1); syncFix(l, biz(c)); save(); render(true); break; }
+      case 'fix-boxes': fixBoxes(c, v); break;
       case 'cmp-go': {
         if (/^[ap]\|/.test(v)) { ui.side = v[0]; v = v.slice(2); }
         ui.cmpOpen = false;
@@ -2935,15 +3111,22 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       }
       case 'report': openReport(); break;
       case 'rclose': closeReport(); break;
+      case 'rpdf': memoPdf(c, b); break;
       case 'rprint': $('#rnote').hidden = false; try { window.print(); } catch (err) { /* blocked in this frame */ } break;
-      case 'l2-add': { const L = l2Of(c), row = { stk: { n: '', p: 3, i: 3 }, cmp: { n: '', x: 3, y: 3 }, raci: { t: '', r: '', a: '', c: '', i: '' } }[v]; if (row) { L[v].push(row); ui.drawer = true; save(); repaintMemo(c, true); } break; }
+      case 'l2-add': { const L = l2Of(c), row = { stk: { n: '', p: 3, i: 3 }, cmp: { n: '', x: 3, y: 3 }, raci: { t: '', r: '', a: '', c: '', i: '' }, team: { n: '', f: '' }, acts: { t: '', n: '', dt: '' } }[v]; if (row) { L[v].push(row); ui.drawer = true; save(); repaintMemo(c, true); } break; }
       case 'l2-del': { const [k, i] = v.split(':'), L = l2Of(c); if (L[k]) { L[k].splice(+i, 1); ui.drawer = true; save(); repaintMemo(c, true); } break; }
+      case 'tm-ask': {
+        const L = l2Of(c), rv = L.apv[1].n, ok = L.apv[2].n, msg = [t('tm.ask.h', caseName(c)), '', reportText(c), '', rv || ok ? t('tm.ask.w', [rv, ok].filter(Boolean).join(', ')) : t('tm.ask.f')].join('\n');
+        const out = document.getElementById('tm-askd');
+        try { navigator.clipboard.writeText(msg).then(() => { if (out) out.textContent = t('tm.ask.ok'); }, () => { if (out) out.textContent = t('tm.ask.no'); }); } catch (err) { if (out) out.textContent = t('tm.ask.no'); }
+        break;
+      }
       case 'rcopy':
         try { navigator.clipboard.writeText(reportText(c)).then(() => { b.textContent = t('rp.copied'); }, () => {}); } catch (err) { /* refused */ }
         break;
       case 'rdl': {
         const html = `<!DOCTYPE html><html lang="${S.lang === 'pt' ? 'pt-BR' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(caseName(c))}</title>` +
-          `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap"><style>${$('#rpcss').textContent}body{margin:0;background:#fff}</style></head><body><article class="rp">${reportHTML(c)}</article></body></html>`;
+          `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap"><style>${$('#rpcss').textContent}body{margin:0;background:#fff}</style></head><body><div id="report"><article class="rp mm">${reportHTML(c)}</article></div></body></html>`;
         const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report') + '.html';
         if (dl) dl.save({ filename: fname, data: html }).catch(() => {});
         else {
@@ -3054,10 +3237,16 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   rep.addEventListener('input', (ev) => {
     const el = ev.target, k = el.dataset && el.dataset.l2, c = curCase();
     if (!k || !c) return;
-    l2Of(c);
+    l2Of(c); ownSlot(c, k);
     const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.max(0, Math.min(5, +el.value || 0)) : el.value;
     set(c.l2, k, v); ui.drawer = true; save();
     repaintMemo(c, el.type === 'checkbox');
+  });
+  rep.addEventListener('change', (ev) => {
+    const el = ev.target, k = el.dataset && el.dataset.l2, c = curCase();
+    if (!k || !c) return;
+    if (el.tagName === 'SELECT' || el.type === 'date') { ownSlot(c, k); set(l2Of(c), k, el.value); save(); }
+    if (/^team\./.test(k) || el.tagName === 'SELECT' || el.type === 'date') { ui.drawer = true; repaintMemo(c, /^team\./.test(k)); }
   });
   rep.addEventListener('toggle', (ev) => { if (ev.target && ev.target.id === 'rdw') ui.drawer = ev.target.open; }, true);
   app.addEventListener('input', (ev) => {
@@ -3095,6 +3284,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (k === 'core.Ca' && c.curA === c.cur) c.core.CaF = num(c.core.Ca);
     if (/^core\.pert\.[OMP]$/.test(k)) { c.core.LT = Math.round(E.pertExp(c)); const lt = document.getElementById('f-core-LT'); if (lt) lt.value = c.core.LT; }
     if (k.startsWith('finds.')) paintFinds(c);
+    { const m = /^blocks\.(fixed|prop)\.lines\.(\d+)\.(d|bx)\./.exec(k); if (m) { const l = c.blocks[m[1]].lines[+m[2]]; if (l) { syncFix(l, biz(c)); for (const x of ['a', 'p']) { const f = document.querySelector(`[data-k="blocks.${m[1]}.lines.${m[2]}.${x}"]`); if (f) f.value = l[x]; } } } }
+    { const m = /^blocks\.(fixed|prop)\.lines\.(\d+)\.name$/.exec(k); if (m) { const b = document.querySelector(`[data-a="fix-boxes"][data-v="${m[1]}:${m[2]}"]`); if (b) b.disabled = !String(v || '').trim() || !!ui.bxBusy; } }
     if (k === 'nmA' || k === 'nmP') { const x = k === 'nmA' ? 'a' : 'p'; $$(`.sdt[data-v="${x}"] > span`).forEach((sp) => (sp.textContent = sdName(c, x))); }
     if (c.example && el.type !== 'text') c.example = c.example;
     $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
@@ -3121,6 +3312,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (el.tagName === 'SELECT') {
       set(c, k, k === 'H' ? +el.value : el.value);
       if (k === 'H') resetSim();
+      { const m = /^blocks\.(fixed|prop)\.lines\.(\d+)\./.exec(k); if (m) { const l = c.blocks[m[1]].lines[+m[2]]; if (l) syncFix(l, biz(c)); } }
       if (k === 'curA' || k === 'cur') { if (c.curA === c.cur) { c.core.CaF = num(c.core.Ca); } else { if (!(num(c.core.fxA) > 0)) c.core.fxA = 1; c.core.CaF = Math.round((num(c.core.Ca) / num(c.core.fxA)) * 10000) / 10000; } }
       render(true);
       save();
