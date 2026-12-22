@@ -14,6 +14,8 @@
   }
   const ln = (x1, y1, x2, y2, c, o) => `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="${c || C.div}" stroke-width="${(o && o.sw) || 1}"${o && o.dash ? ` stroke-dasharray="${o.dash}"` : ''}/>`;
   const rc = (x, y, w, h, c, o) => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w))}" height="${r1(Math.max(0, h))}" fill="${c}"${o && o.op != null ? ` fill-opacity="${o.op}"` : ''}${o && o.rx ? ` rx="${o.rx}"` : ''}/>`;
+  /* Rough text width, used to keep labels apart. */
+  const tw = (s, fs) => String(s == null ? '' : s).length * fs * 0.58;
   /* Splits a label in up to two lines of about n characters. */
   function wrap(s, n) {
     s = String(s || '');
@@ -61,8 +63,8 @@
 
   /* Cumulative cash, nominal and discounted, with the lead time band and both paybacks. */
   function cumCash(o) {
-    const W = 720, H = o.h || 240, L = 64, R = 16, T = 16, B = 30, nom = o.nom || [], dis = o.disc || [], N = Math.max(1, nom.length - 1);
-    const all = nom.concat(dis).map(fin), lo = Math.min(0, ...all), hi = Math.max(0, ...all), x = lin(0, N, L, W - R), y = lin(lo, hi, H - B, T);
+    const W = 720, H = o.h || 240, R = 28, T = 16, B = 30, nom = o.nom || [], dis = o.disc || [], N = Math.max(1, nom.length - 1);
+    const all = nom.concat(dis).map(fin), lo = Math.min(0, ...all), hi = Math.max(0, ...all), L = Math.max(64, ...ticks(lo, hi, 4).map((v) => tw(o.fmt(v), 9.5) + 12)), x = lin(0, N, L, W - R), y = lin(lo, hi, H - B, T);
     let body = '';
     if (o.lt > 0) body += rc(x(0), T, x(Math.min(N, o.lt)) - x(0), H - B - T, C.att, { op: 0.1 }) + tx(x(Math.min(N, o.lt) / 2), T + 11, o.ltLabel || '', { a: 'middle', fs: 9.5, c: C.att, w: 700 });
     for (const v of ticks(lo, hi, 4)) body += ln(L, y(v), W - R, y(v), v === 0 ? C.mut : '#E2E8F0') + tx(L - 6, y(v) + 3.5, o.fmt(v), { a: 'end', fs: 9.5, c: C.mut });
@@ -70,22 +72,28 @@
     const path = (a) => a.map((v, m) => `${m ? 'L' : 'M'}${r1(x(m))},${r1(y(v))}`).join('');
     if (dis.length) body += `<path d="${path(dis)}" fill="none" stroke="${C.pos}" stroke-width="2" stroke-dasharray="5 3"/>`;
     body += `<path d="${path(nom)}" fill="none" stroke="${C.ink}" stroke-width="2.2"/>`;
-    const mark = (m, lab, col, dy) => (m == null ? '' : ln(x(m), T, x(m), H - B, col, { dash: '3 3' }) + `<circle cx="${r1(x(m))}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>` + tx(x(m) + 4, T + 24 + dy, lab, { fs: 10, c: col, w: 700 }));
+    /* a label that would run past the right edge goes to the left of its dashed line */
+    const mark = (m, lab, col, dy) => { if (m == null) return ''; const xm = x(m), left = xm + 5 + tw(lab, 10) > W - 4; return ln(xm, T, xm, H - B, col, { dash: '3 3' }) + `<circle cx="${r1(xm)}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>` + tx(left ? xm - 5 : xm + 5, T + 24 + dy, lab, { fs: 10, c: col, w: 700, a: left ? 'end' : '' }); };
     body += mark(o.pb, o.pbLabel || '', C.ink, 0) + mark(o.dpb, o.dpbLabel || '', C.pos, 13);
     return svg(W, H, body, o.aria);
   }
 
-  /* Tornado: NPV when each input moves across its own range, widest swing on top. */
+  /* Tornado: NPV when each input moves across its own range, widest swing on top.
+     Labels sit in their own fixed column on the left (right-aligned); the plot starts after the widest low-value text,
+     so a negative bar's value never touches the labels. */
   function tornado(o) {
-    const rows = o.rows || [], W = 720, rh = 26, T = 22, H = T + rows.length * rh + 18, L = 200, R = 70;
-    const all = rows.flatMap((r) => [fin(r.lo), fin(r.hi)]).concat(fin(o.base)), lo = Math.min(...all), hi = Math.max(...all), x = lin(lo, hi, L, W - R);
-    let body = tx(L - 8, 12, o.lowL || '', { a: 'end', fs: 9.5, c: C.mut }) + tx(W - R + 8, 12, o.highL || '', { fs: 9.5, c: C.mut });
+    const rows = o.rows || [], W = 720, rh = 26, T = 22, H = T + rows.length * rh + 18, LC = o.labelW || 165, R0 = 10;
+    const all = rows.flatMap((r) => [fin(r.lo), fin(r.hi)]).concat(fin(o.base)), lo = Math.min(...all), hi = Math.max(...all);
+    const padL = Math.max(28, ...rows.map((r) => tw(o.fmt(Math.min(fin(r.lo), fin(r.hi))), 9.5))) + 10;
+    const padR = Math.max(28, ...rows.map((r) => tw(o.fmt(Math.max(fin(r.lo), fin(r.hi))), 9.5))) + 8;
+    const L = LC + 12 + padL, R = R0 + padR, x = lin(lo, hi, L, W - R);
+    let body = tx(L, 12, o.lowL || '', { fs: 9.5, c: C.mut }) + tx(W - R, 12, o.highL || '', { a: 'end', fs: 9.5, c: C.mut }) + ln(LC + 6, T - 4, LC + 6, T + rows.length * rh, '#E2E8F0');
     rows.forEach((r, i) => {
-      const yy = T + i * rh, a = Math.min(fin(r.lo), fin(r.hi)), b = Math.max(fin(r.lo), fin(r.hi)), bs = fin(o.base);
-      body += tx(L - 8, yy + 15, r.label, { a: 'end', fs: 11, c: C.ink });
+      const yy = T + i * rh, a = Math.min(fin(r.lo), fin(r.hi)), b = Math.max(fin(r.lo), fin(r.hi)), bs = fin(o.base), lb = wrap(r.label, 26);
+      lb.forEach((s2, k) => (body += tx(LC, yy + (lb.length > 1 ? 10 + k * 11 : 15), s2, { a: 'end', fs: lb.length > 1 ? 10 : 11, c: C.ink })));
       if (a < bs) body += rc(x(a), yy + 4, x(Math.min(b, bs)) - x(a), rh - 9, C.neg, { op: 0.85 });
       if (b > bs) body += rc(x(Math.max(a, bs)), yy + 4, x(b) - x(Math.max(a, bs)), rh - 9, C.pos, { op: 0.85 });
-      body += tx(x(a) - 4, yy + 15, o.fmt(a), { a: 'end', fs: 9.5, c: C.mut }) + tx(x(b) + 4, yy + 15, o.fmt(b), { fs: 9.5, c: C.mut });
+      body += tx(x(a) - 5, yy + 15, o.fmt(a), { a: 'end', fs: 9.5, c: C.mut }) + tx(x(b) + 5, yy + 15, o.fmt(b), { fs: 9.5, c: C.mut });
     });
     body += ln(x(o.base), T - 4, x(o.base), T + rows.length * rh, C.ink, { sw: 1.5 }) + tx(x(o.base), H - 4, o.baseL || '', { a: 'middle', fs: 9.5, c: C.ink, w: 700 });
     return svg(W, H, body, o.aria);
@@ -93,8 +101,8 @@
 
   /* Uncertainty cone: the range of a value at each estimate class, narrowing as the estimate matures; the current class is marked. */
   function cone(o) {
-    const st = o.stages || [], W = 720, H = o.h || 190, L = 70, R = 20, T = 18, B = 34;
-    const all = st.flatMap((s) => [fin(s.lo), fin(s.hi)]), lo = Math.min(...all), hi = Math.max(...all), x = lin(0, Math.max(1, st.length - 1), L + 40, W - R - 60), y = lin(lo, hi, H - B, T);
+    const st = o.stages || [], W = 720, H = o.h || 190, R = 20, T = 18, B = 34;
+    const all = st.flatMap((s) => [fin(s.lo), fin(s.hi)]), lo = Math.min(...all), hi = Math.max(...all), L = Math.max(70, ...ticks(lo, hi, 3).map((v) => tw(o.fmt(v), 9.5) + 12)), x = lin(0, Math.max(1, st.length - 1), L + 40, W - R - 60), y = lin(lo, hi, H - B, T);
     const top = st.map((s, i) => `${r1(x(i))},${r1(y(s.hi))}`), bot = st.map((s, i) => `${r1(x(i))},${r1(y(s.lo))}`).reverse();
     let body = `<polygon points="${top.concat(bot).join(' ')}" fill="${C.tot}" fill-opacity="0.08" stroke="${C.div}"/>`;
     for (const v of ticks(lo, hi, 3)) body += tx(L - 6, y(v) + 3.5, o.fmt(v), { a: 'end', fs: 9.5, c: C.mut }) + ln(L, y(v), W - R, y(v), '#EEF2F6');
@@ -160,14 +168,26 @@
     return svg(W, H + 8, body, o.aria);
   }
 
-  /* Milestone timeline on the month axis. */
+  /* Milestone timeline on the month axis. Each label takes the first slot (above, below, then a second row) where it does not overlap a label already placed. */
   function timeline(o) {
-    const ms = (o.ms || []).filter((m) => m && m.m != null), W = 720, H = 92, L = 30, R = 30, N = Math.max(1, o.N || 1, ...ms.map((m) => fin(m.m))), x = lin(0, N, L, W - R), yy = 46;
+    const ms = (o.ms || []).filter((m) => m && m.m != null), W = 720, L = 30, R = 30, N = Math.max(1, o.N || 1, ...ms.map((m) => fin(m.m))), x = lin(0, N, L, W - R);
+    const slots = [-1, 1, -2, 2], used = { '-1': [], 1: [], '-2': [], 2: [] }, put = [];
+    ms.forEach((m) => {
+      const cx = x(Math.min(N, fin(m.m))), w = Math.max(tw(m.label, 10.5), tw(m.sub || '', 9.5)) + 10;
+      const a = cx - w / 2 < 4 ? 'start' : cx + w / 2 > W - 4 ? 'end' : 'middle', x0 = a === 'start' ? cx - 6 : a === 'end' ? cx - w + 6 : cx - w / 2;
+      const sl = slots.find((k) => used[k].every(([p, q]) => x0 + w <= p || x0 >= q)) || slots[put.length % 2];
+      used[sl].push([x0, x0 + w]);
+      put.push({ m, cx, a, sl });
+    });
+    const two = put.some((p) => Math.abs(p.sl) === 2), yy = two ? 70 : 46, H = two ? 140 : 92;
     let body = ln(L, yy, W - R, yy, C.tot, { sw: 2 });
-    ms.forEach((m, i) => {
-      const up = i % 2 === 0, cx = x(Math.min(N, fin(m.m))), col = m.c || C.tot;
+    put.forEach(({ m, cx, a, sl }) => {
+      const col = m.c || C.tot, ax = a === 'start' ? cx - 6 : a === 'end' ? cx + 6 : cx, d = Math.abs(sl) === 2 ? 26 : 0;
       body += `<circle cx="${r1(cx)}" cy="${yy}" r="6" fill="#FFFFFF" stroke="${col}" stroke-width="2.5"/>`;
-      body += tx(cx, up ? yy - 24 : yy + 26, m.label, { a: 'middle', fs: 10.5, c: C.ink, w: 700 }) + tx(cx, up ? yy - 12 : yy + 38, m.sub || '', { a: 'middle', fs: 9.5, c: C.mut });
+      if (d) body += ln(cx, sl < 0 ? yy - 8 : yy + 8, cx, sl < 0 ? yy - 8 - d + 4 : yy + 8 + d - 4, C.div);
+      body += sl < 0
+        ? tx(ax, yy - 24 - d, m.label, { a, fs: 10.5, c: C.ink, w: 700 }) + tx(ax, yy - 12 - d, m.sub || '', { a, fs: 9.5, c: C.mut })
+        : tx(ax, yy + 26 + d, m.label, { a, fs: 10.5, c: C.ink, w: 700 }) + tx(ax, yy + 38 + d, m.sub || '', { a, fs: 9.5, c: C.mut });
     });
     return svg(W, H, body, o.aria);
   }

@@ -804,6 +804,16 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 .rp .mkc span{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B}.rp .mkc b{font-size:15px;font-weight:700;color:#334155}
 .rp.mm .pos{color:#0F766E}.rp.mm .att{color:#B45309}.rp.mm .neg{color:#B91C1C}
 .rp .mblk{break-inside:avoid;page-break-inside:avoid}
+.rp .nw{white-space:nowrap}
+.rp.mm .rpk{display:block}
+.rp .mblk.brk{break-inside:auto;page-break-inside:auto}.rp .mblk.brk tr{break-inside:avoid;page-break-inside:avoid}.rp .mblk.brk h2.at{break-after:avoid;page-break-after:avoid}.rp .mblk.brk thead{display:table-header-group}
+.rp .mfn{margin:6px 0 0;font-size:11px;line-height:1.4;color:#475569}
+.rp .m2c{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 18px}
+.rp .m2c table{font-size:12px}
+.rp table.cmpm tr.tot th,.rp table.cmpm tr.tot td{font-weight:700;border-top:1px solid #111827}
+.rp table.cmpm tr.res th,.rp table.cmpm tr.res td{font-weight:800}
+.rp table.cmpm td{white-space:nowrap}
+.rp table.au td:nth-child(3),.rp table.au td:nth-child(4){white-space:nowrap}
 .rp table.mt th,.rp table.mt td{padding:5px 6px;border-bottom:1px solid #E2E8F0;text-align:right}.rp table.mt th:first-child,.rp table.mt td:first-child{text-align:left}
 .rp table.mt thead th{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;border-bottom:1px solid #CBD5E1}
 .rp table.rk td{text-align:left!important;white-space:normal}.rp table.au td:nth-child(3){text-align:left}
@@ -827,7 +837,9 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 @media print{
  .rdraw{display:none!important}
  .rp.mm .pg{border-bottom:0;margin:0;padding:0;break-after:page;page-break-after:always}
- .rp.mm .pg:last-child{break-after:auto;page-break-after:auto}
+ .rp.mm .pg.p3,.rp.mm .pg:last-child{break-after:auto;page-break-after:auto}
+ .rp.mm .pg.pa{padding-top:4px}
+ .rp.mm h2.at{margin:12px 0 6px}
  .rp.mm .mopt{grid-template-columns:1fr 1fr}
 }
 @media print{

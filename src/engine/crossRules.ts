@@ -94,10 +94,12 @@ export function evaluate(c: Case, E: Engine, F: Fmt): Alert[] {
 
   /* 2. Volume × CAPEX × break-even */
   if (I > 0 && V > 0 && gain > 0) {
-    const perUnit = I / (V * (H / 12));
-    const k = perUnit / gain;
-    if (k > 1) add('capex_unit', 'risk', 'red', 'capex', 'eng', [F.money(perUnit), F.money(gain)]);
-    else if (k > 0.5) add('capex_unit', 'risk', 'amber', 'capex', 'eng', [F.money(perUnit), F.money(gain)]);
+    /* Only the volume made after the lead time pays off the investment: nothing is produced while the tooling is being built. */
+    const opM = Math.max(0, H - LT), vOp = V * (opM / 12);
+    const perUnit = vOp > 0 ? I / vOp : Infinity;
+    const k = perUnit / gain, args = [F.money(isFinite(perUnit) ? perUnit : I), F.money(gain), F.n(Math.round(vOp)), F.n(opM), F.n(LT)];
+    if (k > 1) add('capex_unit', 'risk', 'red', 'capex', 'eng', args);
+    else if (k > 0.5) add('capex_unit', 'risk', 'amber', 'capex', 'eng', args);
   }
   if (ev && hasBenefit && ev.base.npv >= 0 && V > 0) {
     if (ev.be < 0.1) add('slack', 'risk', 'red', 'volume', 'ops', [F.pct(ev.be)]);

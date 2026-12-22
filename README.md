@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V6.2
+# Fast BC (Fast Business Case) · V6.3
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -226,6 +226,18 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - As abas das etapas seguintes levam os nomes das peças e ficam logo abaixo das cadeiras, acima do quadro da etapa, sem ficar presas no topo da tela.
 - Um gráfico de duas barras compara o custo por peça da atual e da nova, abaixo das abas e no comparar lado a lado. Ele acompanha a revisão aberta, inclusive uma contra-proposta.
 - Abrir/Montar negócio não muda. O caso exemplo continua com VPL de R$ 59.531 e payback no mês 27.
+
+## V6.3: memorando em PDF revisado (3 a 4 páginas, premissas transparentes)
+
+- **Paginação:** o memorando tem quatro blocos de página. Pág. 1: cabeçalho, KPIs, tabela comparativa e ponte do VPL. Pág. 2: curva de caixa, tornado, tabela VPL = 0 e cenários de volume lado a lado, funil de precisão. Pág. 3: origem/Pareto, Monte Carlo, linha do tempo e riscos. O anexo de auditoria segue logo depois e só começa outra página quando não cabe. Não há quebra forçada antes de cada gráfico: `break-inside: avoid` fica só em cards, tabelas e gráficos; a tabela de riscos pode quebrar entre linhas, repetindo o cabeçalho.
+- **PDF no app:** em vez de uma imagem por seção, cada bloco é renderizado e encaixado na folha A4 (títulos ficam com o bloco seguinte, páginas 1 e 2 fecham no fim da seção).
+- **Tornado:** rótulos numa coluna fixa (165 px, alinhados à direita); a margem esquerda do gráfico é calculada pelo maior valor mínimo, então o texto negativo nunca encosta nos rótulos.
+- **Cabeçalho:** o subtítulo só aparece se for diferente do título; "Rev. 0 — Base" não quebra; o selo mostra só a decisão na cor do veredito (o nome da cor fica no `aria-label`).
+- **Curva de caixa:** folga à direita, eixo Y com margem calculada pelo maior rótulo, e o texto de payback vai para a esquerda da linha tracejada quando encostaria no fim do eixo. A linha do tempo distribui os rótulos em faixas para não se sobreporem.
+- **Rateio do investimento (risco):** CAPEX ÷ volume produzido depois do lead time, `volumeAnual × (horizonteMeses − leadTimeMeses) / 12`. No exemplo: R$ 350.000 ÷ 30.000 un. = R$ 11,67/un. O texto mostra a base de unidades e meses.
+- **Caixa em trânsito:** a tabela da página 1 mostra custo posto, custo anual das peças, dias e valor parado em trânsito, custo anual desse caixa (× WACC), custos fixos por ano e o custo total anual de cada lado antes do delta. No exemplo: R$ 180,0 mil de diferença da peça + R$ 26,2 mil de caixa em trânsito (R$ 187,4 mil × 14%) = R$ 206,2 mil. Os dias em trânsito entram na tabela "Origem de cada premissa".
+- **Notas de método:** sob o fluxo anual do anexo, o memorando explica que VPL e TIR usam o fluxo mensal depois do lead time (ex.: M7–M36) à taxa mensal efetiva `(1 + WACC)^(1/12) − 1` (1,098% ao mês para 14% a.a.), e mostra o VPL que sairia descontando os totais anuais no fim de cada ano (menor, só leitura consolidada). Uma nota de rodapé explica que o custo posto é aditivo: `custo × (1 + II + frete)` + itens por peça.
+- O motor financeiro não mudou: o exemplo "Importar ou Local" segue com VPL de R$ 59.531,17 e payback no mês 27.
 
 ## V6.2: custos fixos por tipo, subcomponentes sem soma, time do caso e PDF
 

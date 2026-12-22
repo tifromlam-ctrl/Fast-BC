@@ -2358,15 +2358,31 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const kpis = `<div class="mk">${kp.map(([k, v, cc]) => `<div class="mkc"><span>${esc(k)}</span><b class="${cc}">${esc(v)}</b></div>`).join('')}</div>`;
     let sq = '';
     if (!B) {
-      const a = E.landedA(c), p = E.landedP(c, c.core.Cp), V = num(c.core.per === 'm' ? num(c.core.V) * 12 : c.core.V) || 0;
-      const rows = [[t('mm.sq.pc'), money(a, c, true), money(p, c, true), money(p - a, c, true)], [t('mm.sq.yr'), money(a * e.ann / Math.max(1e-9, a - p) || 0, c), '', ''].slice(0, 0)];
-      rows.push([t('mm.sq.ann'), '', '', sgn(e.ann, c)]);
-      const fa = E.fixedSum ? E.fixedSum(c, 'a') : 0, fp = E.fixedSum ? E.fixedSum(c, 'p') : 0;
-      if (fa || fp) rows.push([t('mm.sq.fix'), money(fa, c) + t('u.mo'), money(fp, c) + t('u.mo'), money(fp - fa, c) + t('u.mo')]);
+      const a = E.landedA(c), p = E.landedP(c, c.core.Cp), V = E.annV(c), r = num(c.r) / 100, tr = c.blocks.transit || {};
+      const dA = tr.on ? num(tr.Da) : 0, dP = tr.on ? num(tr.Dp) : 0, stA = (a * V * dA) / 365, stP = (p * V * dP) / 365;
+      const fa = E.fixedSum ? E.fixedSum(c, 'a') * 12 : 0, fp = E.fixedSum ? E.fixedSum(c, 'p') * 12 : 0;
+      const mg = c.blocks.margin && c.blocks.margin.on ? num(c.blocks.margin.Vx) * (num(c.blocks.margin.P) - num(c.blocks.margin.Cu)) : 0;
+      const totA = a * V + stA * r + fa, totP = p * V + stP * r + fp, dfm = (x, y) => money(y - x, c);
+      const hasAd = (() => { const x = E.adders(c, 'a'), y = E.adders(c, 'p'); return !!(x.p || x.u || y.p || y.u); })();
+      const rows = [[t('mm.sq.pc') + (hasAd ? '\u00b9' : ''), money(a, c, true), money(p, c, true), money(p - a, c, true)], [t('mm.sq.yr2', nf(V)), money(a * V, c), money(p * V, c), dfm(a * V, p * V)]];
+      if (tr.on) {
+        rows.push([t('mm.sq.tr') + '\u00b2', t('mm.sq.trv', nf(dA), money(stA, c)), t('mm.sq.trv', nf(dP), money(stP, c)), t('mm.sq.trd', (dP - dA > 0 ? '+' : '') + nf(dP - dA))]);
+        rows.push([t('mm.sq.trc', pct(r)), money(stA * r, c), money(stP * r, c), dfm(stA * r, stP * r)]);
+      }
+      if (fa || fp) rows.push([t('mm.sq.fixy'), money(fa, c), money(fp, c), dfm(fa, fp)]);
+      rows.push([t('mm.sq.tot'), money(totA, c), money(totP, c), dfm(totA, totP), 'tot']);
+      if (mg) rows.push([t('mm.sq.mg'), '', '', sgn(mg, c)]);
+      rows.push([t('mm.sq.ann'), '', '', sgn(e.ann, c), 'res']);
       if (e.It) rows.push([t('mm.capex0'), '—', money(e.It, c), money(e.It, c)]);
-      sq = atT(t(p < a ? 'mm.sq.at' : 'mm.sq.at2', money(Math.abs(p - a), c, true), money(Math.abs(e.ann), c))) +
-        `<table class="tb mt"><thead><tr><th></th><th>${esc(sdName(c, 'a'))}</th><th>${esc(sdName(c, 'p'))}</th><th>Δ</th></tr></thead><tbody>${rows.map((r) => `<tr><th>${esc(r[0])}</th>${r.slice(1).map((x) => `<td>${esc(x || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-      void V;
+      const parts = [[a * V - p * V, 'mm.sq.pp'], [(stA - stP) * r, 'mm.sq.pt'], [fa - fp, 'mm.sq.pf'], [mg, 'mm.sq.pm']].filter(([v]) => Math.abs(v) >= 0.5);
+      const ad = E.adders(c, 'a'), adP = E.adders(c, 'p'), side = ad.p || ad.u ? ['a', ad, num(c.core.Ca), a] : ['p', adP, num(c.core.Cp), p];
+      const fn = [];
+      if (!E.useSubs(c, side[0]) && (side[1].p || side[1].u)) fn.push(t('mm.sq.fn1', sdName(c, side[0]), `${money(side[2], c, true)} × (1 + ${pct(side[1].p)})${side[1].u ? ' + ' + money(side[1].u, c, true) : ''} = ${money(side[3], c, true)}`));
+      else if (hasAd) fn.push(t('mm.sq.fn1b'));
+      if (tr.on) fn.push(t('mm.sq.fn2', pct(r)));
+      sq = atT(p < a ? (parts.length > 1 && parts.every(([v]) => v > 0) ? t('mm.sq.at3', money(a - p, c, true), money(Math.abs(e.ann), c), parts.map(([v, k]) => t(k, money(v, c))).join(t('mm.sq.and'))) : t('mm.sq.at', money(a - p, c, true), money(Math.abs(e.ann), c))) : t('mm.sq.at2', money(Math.abs(p - a), c, true), money(Math.abs(e.ann), c))) +
+        `<table class="tb mt cmpm"><thead><tr><th></th><th>${esc(sdName(c, 'a'))}</th><th>${esc(sdName(c, 'p'))}</th><th>${esc(t('mm.sq.d'))}</th></tr></thead><tbody>${rows.map((r) => `<tr${r[4] ? ` class="${r[4]}"` : ''}><th>${esc(r[0])}</th>${r.slice(1, 4).map((x, j) => `<td${j === 2 && r[4] === 'res' ? ` class="${e.ann >= 0 ? 'pos' : 'neg'}"` : ''}>${esc(x || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>` +
+        (fn.length ? `<p class="mfn">${fn.map(esc).join('<br>')}</p>` : '');
     } else {
       const u = num(c.core.Cu) + E.subCost(c).total, pr = num(c.core.P);
       sq = atT(t('mm.sq.biz', money(pr - u, c, true), pr > 0 ? pct((pr - u) / pr, 1) : '—')) +
@@ -2379,11 +2395,13 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const cc = atT(e.base.pb != null ? t('mm.cc.at', pbF(e.base.pb), D.dpb != null ? pbF(D.dpb) : t('pb.none')) : t('mm.cc.at0')) +
       SVGR.cumCash({ nom: e.base.cum, disc: D.disc, lt: e.LT, ltLabel: t('mm.lt'), pb: e.base.pb, pbLabel: t('mm.pbs'), dpb: D.dpb, dpbLabel: t('k.dpb'), fmt, xl: (m) => (m ? t('cf.y', m / 12) : 'M0'), aria: t('mm.cc.t') }) +
       `<p class="lg"><i class="k1"></i>${esc(t('mm.nom'))}<i class="k2"></i>${esc(t('mm.disc'))}<i class="k3"></i>${esc(t('mm.lt'))}</p>`;
-    const p1 = `<section class="pg"><header class="mh"><div class="mhl"><span class="rpe">${brandEmblem(26, { mono: true })}</span><div><p class="rpk">${esc(t('mm.title'))} · ${esc(rev)}</p><h1>${esc(caseName(c))}</h1>
-        <p class="rpm">${esc(t('tpl.' + c.tpl))}${cityOf(c) ? ' · ' + esc(cityOf(c)) : ''}</p></div></div><div class="mseal ${col}"><b>${esc(decT)}</b><small>${esc(t('v.' + e.v))}</small></div></header>
+    const nm = caseName(c), norm = (x) => String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+    const sub = [t('tpl.' + c.tpl), cityOf(c)].filter((x) => String(x || '').trim() && norm(x) !== norm(nm)).join(' · ');
+    const p1 = `<section class="pg p1"><header class="mh"><div class="mhl"><span class="rpe">${brandEmblem(26, { mono: true })}</span><div><p class="rpk">${esc(t('mm.title'))} · <span class="nw">${esc(rev)}</span></p><h1>${esc(nm)}</h1>
+        ${sub ? `<p class="rpm">${esc(sub)}</p>` : ''}</div></div><div class="mseal ${col}" role="img" aria-label="${esc(decT + ' · ' + t('v.' + e.v))}"><b>${esc(decT)}</b></div></header>
       ${strip.length ? `<div class="mstrip">${strip.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${atT(t('mm.at', decT, money(e.base.npv, c), e.base.pb != null ? pbF(e.base.pb) : t('pb.none'), D.mc ? nf(D.mc.probPositivePct) + '%' : '—'))}${kpis}
-      <div class="mblk">${sq}${revs}</div><div class="mblk">${wf}</div><div class="mblk">${cc}</div></section>`;
+      <div class="mblk">${sq}${revs}</div><div class="mblk">${wf}</div></section>`;
     /* page 2 */
     const tor = D.tor.rows.length ? `<div class="mblk">${atT(t('mm.tor.at', drvLabel(c, D.tor.rows[0].k), money(D.tor.rows[0].swing, c)))}${SVGR.tornado({ rows: D.tor.rows.map((r) => ({ label: `${drvLabel(c, r.k)} ±${Math.round(r.r * 100)}%`, lo: r.lo, hi: r.hi })), base: e.base.npv, baseL: t('mm.base0'), lowL: t('mm.low'), highL: t('mm.high'), fmt, aria: t('mm.tor.t') })}</div>` : '';
     const sws = D.sw.filter((x) => x.value != null);
@@ -2392,14 +2410,14 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const scn = [[-0.3, '−30%'], [-0.2, '−20%'], [0, t('rp.base')], [0.15, '+15%']].map(([d, l]) => { const x = d ? E.evalCase(c, -d).at : e.base; return [l, money(x.npv, c), x.pb == null ? t('pb.none') : pbF(x.pb), x.npv >= 0 ? t('rp.viable') : t('rp.not'), x.npv >= 0]; });
     const neg = scn.filter((x) => !x[4]).map((x) => x[0]);
     const scT = `<div class="mblk">${atT(neg.length ? t('mm.sc.at', neg.join(', ')) : t('mm.sc.at0'))}<table class="tb mt"><thead><tr><th>${esc(t('mm.sc.v'))}</th><th>${esc(t('k.npv'))}</th><th>${esc(t('k.pb'))}</th><th>${esc(t('rp.status'))}</th></tr></thead><tbody>${scn.map((x) => `<tr><th>${esc(x[0])}</th><td class="${x[4] ? 'pos' : 'neg'}">${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td></tr>`).join('')}</tbody></table></div>`;
-    const I0 = e.It, cone = I0 > 0 ? `<div class="mblk">${atT(t('mm.cone.at', cls, money(I0 * (1 - q.band), c), money(I0 * (1 + q.band), c)))}${SVGR.cone({ stages: [['rom', 0.5], ['bud', 0.25], ['def', 0.1]].map(([k, b]) => ({ label: `${t('q.' + k)} ±${b * 100}%`, lo: I0 * (1 - b), hi: I0 * (1 + b), cur: k === q.cls })), mid: I0, fmt, aria: t('mm.cone.t') })}</div>` : '';
+    const I0 = e.It, cone = I0 > 0 ? `<div class="mblk">${atT(t('mm.cone.at', cls, money(I0 * (1 - q.band), c), money(I0 * (1 + q.band), c)))}${SVGR.cone({ stages: [['rom', 0.5], ['bud', 0.25], ['def', 0.1]].map(([k, b]) => ({ label: `${t('q.' + k)} ±${b * 100}%`, lo: I0 * (1 - b), hi: I0 * (1 + b), cur: k === q.cls })), mid: I0, fmt, h: 160, aria: t('mm.cone.t') })}</div>` : '';
     const parts = E.SRCS.concat('none').map((k) => ({ label: t('src.' + k), share: q.share[k] || 0, color: SRC_COL[k] }));
     const qual = q.total > 0 ? `<div class="mblk">${atT(t('mm.q.at', pct((q.share.quote || 0) + (q.share.hist || 0)), pct(q.share.none || 0), cls))}${SVGR.stackBar({ parts, aria: t('mm.q.t') })}
       ${SVGR.pareto({ items: q.pareto.slice(0, 8).map((x) => ({ label: itemLabel(c, x), v: x.v, color: confCol(x.r), cum: x.cum })), fmt, aria: t('mm.q.p') })}<p class="lg sm">${esc(t('mm.q.lg'))}</p></div>` : '';
-    const mc = D.mc ? `<div class="mblk">${atT(t('mm.mc.at', nf(D.mc.probPositivePct) + '%', money(D.mc.p50, c), money(D.mc.p10, c), money(D.mc.p90, c)))}${SVGR.histogram({ bins: D.mc.bins, p10: D.mc.p10, p50: D.mc.p50, p90: D.mc.p90, fmt, aria: t('mm.mc.t') })}<p class="lg sm">${esc(t('mm.mc.lg', nf(D.mc.n)))}</p></div>` : '';
+    const mc = D.mc ? `<div class="mblk">${atT(t('mm.mc.at', nf(D.mc.probPositivePct) + '%', money(D.mc.p50, c), money(D.mc.p10, c), money(D.mc.p90, c)))}${SVGR.histogram({ bins: D.mc.bins, p10: D.mc.p10, p50: D.mc.p50, p90: D.mc.p90, fmt, h: 175, aria: t('mm.mc.t') })}<p class="lg sm">${esc(t('mm.mc.lg', nf(D.mc.n)))}</p></div>` : '';
     const resB = D.res.on ? `<div class="mblk">${atT(t('mm.res.at', money(D.res.capexCeilingTotal, c), money(D.res.capexBase, c)))}${SVGR.waterfall({ items: [{ label: t('mm.res.b'), v: D.res.capexBase, c: '#334155' }, { label: t('res.ct'), v: D.res.contingencyAmount, c: '#B45309' }, { label: t('res.mr'), v: D.res.managementReserveAmount, c: '#B91C1C' }], total: { label: t('mm.ceil'), v: D.res.capexCeilingTotal }, fmt, h: 200, aria: t('res.t') })}</div>` : '';
     const pq = D.pert ? `<div class="mblk">${atT(t('mm.pert.at', nf(E.pertExp(c), 1), nf(D.pert.O), nf(D.pert.P)))}${SVGR.dumbbell({ rows: [{ label: t(B ? 'f.bLT' : 'f.LT'), O: num(D.pert.O), M: num(D.pert.M), P: num(D.pert.P), E: E.pertExp(c) }], unit: ' ' + t('u.mos'), eL: 'E', aria: t('pert.t') })}</div>` : '';
-    const p2 = `<section class="pg">${tor}${swT}${scT}${cone}${qual}${mc}${resB}${pq}</section>`;
+    const p2 = `<section class="pg p2"><div class="mblk">${cc}</div>${tor}<div class="m2c">${swT}${scT}</div>${cone}</section>`;
     /* page 3 */
     const LT = e.LT || 0, ms = [{ label: t('mm.ms.ap'), m: 0, sub: 'M0' }];
     if (!B && LT >= 3) ms.push({ label: t('mm.ms.sup'), m: Math.round(LT * 0.4), sub: t('mo.m', Math.round(LT * 0.4)) });
@@ -2410,7 +2428,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const esgK = ['peo', 'pla', 'pro'].filter((k) => String(L.esg[k] || '').trim());
     const esg = esgK.length ? `<div class="mesg">${esgK.map((k) => `<div class="mes ${k}"><b>${esc(t('mm.esg.' + k))}</b><span>${esc(L.esg[k])}</span></div>`).join('')}</div>` : '';
     const al = alertsOf(c).filter((a) => a.sev !== 'info'), PI = { red: t('mm.pi.hi'), amber: t('mm.pi.md') };
-    const rk = `<div class="mblk">${atT(al.length ? (() => { const hi = al.filter((a) => a.sev === 'red').length; return t((al.length === 1 ? 'mm.rk.at1' : 'mm.rk.at') + (hi ? '' : 'n'), al.length, hi); })() : t('mm.rk.at0'))}${al.length ? `<table class="tb mt rk"><thead><tr><th>${esc(t('mm.rk.r'))}</th><th>${esc(t('mm.rk.pi'))}</th><th>${esc(t('mm.rk.m'))}</th><th>${esc(t('tm.resp'))}</th></tr></thead><tbody>` +
+    const rk = `<div class="mblk brk">${atT(al.length ? (() => { const hi = al.filter((a) => a.sev === 'red').length; return t((al.length === 1 ? 'mm.rk.at1' : 'mm.rk.at') + (hi ? '' : 'n'), al.length, hi); })() : t('mm.rk.at0'))}${al.length ? `<table class="tb mt rk"><thead><tr><th>${esc(t('mm.rk.r'))}</th><th>${esc(t('mm.rk.pi'))}</th><th>${esc(t('mm.rk.m'))}</th><th>${esc(t('tm.resp'))}</th></tr></thead><tbody>` +
       al.map((a) => `<tr><td>${esc(alertText(a))}</td><td class="${a.sev === 'red' ? 'neg' : 'att'}">${esc(PI[a.sev] || PI.amber)}</td><td>${esc(has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'))}</td><td>${(() => { const o = L.own[a.id] || {}, w = whoTxt(c, o.n); return w ? `<b>${esc(w)}</b>${o.dt ? `<br><span class="mut">${esc(t('tm.by', dmy(o.dt)))}</span>` : ''}` : esc(t('seat.' + (a.kind === 'risk' ? 'risk' : a.role))); })()}</td></tr>`).join('') + '</tbody></table>' : ''}</div>`;
     const AX = ['mm.rd.0', 'mm.rd.1', 'mm.rd.2', 'mm.rd.3', 'mm.rd.4'];
     const opt = [];
@@ -2424,6 +2442,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     /* audit annex */
     const lvl = (s) => (s === 'none' ? t('src.none') : s === 'ai' ? t('src.ai') : t('src.' + s));
     const au = q.pareto.map((x) => [itemLabel(c, x), x.k === 'capex' || x.k === 'tool' || x.k === 'dev' ? money(num(get(c, x.p)), c) : x.k === 'fixa' || x.k === 'fixp' ? money(num(get(c, x.p)), c) + t('u.mo') : x.k === 'tax' || x.k === 'freight' ? (String(get(c, x.p.replace(/\.val$/, '.kind'))) === 'pct' ? nf(get(c, x.p), 2) + '%' : money(num(get(c, x.p)), c, true) + t('u.pc')) : money(num(get(c, x.p)), c, true) + t('u.pc'), x.src]);
+    const trB = c.blocks.transit;
+    if (!B && trB && trB.on) { const s0 = E.srcOf(c, 'blocks.transit.Da') || 'none'; au.push([t('mm.au.tr'), t('mm.au.trv', nf(num(trB.Da)), nf(num(trB.Dp)), pct(num(c.r) / 100)), s0]); }
     for (const o of q.other) if (o.src) au.push([o.p === 'core.V' ? drvLabel(c, 'V') : drvLabel(c, 'LT'), o.p === 'core.V' ? nf(o.v) + '\u00a0' + t('u.peryr') : mos(o.v) + (o.pert ? ' · PERT' : ''), o.src]);
     const auT = `<table class="tb mt au"><thead><tr><th>${esc(t('mm.au.p'))}</th><th>${esc(t('mm.au.v'))}</th><th>${esc(t('mm.au.o'))}</th><th>${esc(t('mm.au.r'))}</th></tr></thead><tbody>${au.map(([a, b, s]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td><td><span class="sb" style="--sc:${SRC_COL[s] || '#94A3B8'}"></span>${esc(s === 'none' ? t('mm.au.none') : lvl(s))}</td><td>±${Math.round((E.SRC[s] || 0.4) * 100)}%</td></tr>`).join('')}</tbody></table>`;
     const m0 = ui.months; ui.months = false;
@@ -2433,11 +2453,19 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const acts = [...L.acts.filter((x) => String(x.t || '').trim()).map((x) => ({ t: x.t, n: x.n, dt: x.dt })), ...al.filter((a) => L.own[a.id] && L.own[a.id].n).map((a) => ({ t: has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'), n: L.own[a.id].n, dt: L.own[a.id].dt }))];
     const acT = acts.length ? `<div class="mblk">${atT(t(acts.length === 1 ? 'tm.at1' : 'tm.at', acts.length, new Set(acts.map((x) => x.n).filter(Boolean)).size))}<table class="tb mt"><thead><tr><th>${esc(t('tm.act'))}</th><th>${esc(t('tm.resp'))}</th><th>${esc(t('tm.due'))}</th></tr></thead><tbody>${acts.map((x) => `<tr><td>${esc(x.t)}</td><td>${esc(whoTxt(c, x.n) || t('tm.none'))}</td><td>${esc(dmy(x.dt))}</td></tr>`).join('')}</tbody></table></div>` : '';
     const vr = (revsOf(c).length ? revsOf(c) : [{ n: t('rv.base'), dt: new Date().toISOString().slice(0, 10) }]).map((r, i) => `<tr><th>${esc(r.n || t('rv.n', i))}</th><td>${esc(r.dt || '')}</td><td>${esc(i === (c.rev || 0) ? t('mm.vc.cur') : '')}</td></tr>`).join('');
-    const p3 = `<section class="pg">${tl}${esg}${rk}${opt.length ? `<div class="mblk mopt">${opt.join('')}</div>` : ''}${raT}${acT}
-      <div class="mblk ann"><h2 class="at">${esc(t('mm.au.t'))}</h2><h3>${esc(t('mm.au.h1'))}</h3>${auT}<h3>${esc(t('mm.au.h2'))}</h3><div class="tw">${cf}</div>
-      <h3>${esc(t('mm.au.h3'))}</h3>${ap}<h3>${esc(t('mm.au.h4'))}</h3><table class="tb mt"><thead><tr><th>${esc(t('rv.h.rev'))}</th><th>${esc(t('mm.ap.date'))}</th><th></th></tr></thead><tbody>${vr}</tbody></table></div>
+    const p3 = `<section class="pg p3">${qual}${mc}${tl}${rk}${resB}${pq}${esg}${opt.length ? `<div class="mblk mopt">${opt.join('')}</div>` : ''}${raT}${acT}</section>`;
+    /* annex: may start at the end of page 3 when it fits */
+    const ltM = e.LT || 0, ry = num(c.r) / 100, im = Math.pow(1 + ry, 1 / 12) - 1, fl = e.base.f || [];
+    let npvY = fl[0] || 0;
+    for (let y = 1; y * 12 <= N; y++) { let sy = 0; for (let m = (y - 1) * 12 + 1; m <= y * 12; m++) sy += fl[m] || 0; npvY += sy / Math.pow(1 + ry, y); }
+    const meth = t('mm.au.meth', t('mo.m', ltM + 1) + '–' + t('mo.m', N), nf(im * 100, 3) + '%', pct(ry), money(e.base.npv, c), money(npvY, c), t(npvY < e.base.npv ? 'mm.au.lo' : 'mm.au.hi'));
+    const pa = `<section class="pg pa"><h2 class="at ann0">${esc(t('mm.au.t'))}</h2>
+      <div class="mblk ann"><h3>${esc(t('mm.au.h1'))}</h3>${auT}</div>
+      <div class="mblk ann"><h3>${esc(t('mm.au.h2'))}</h3><div class="tw">${cf}</div><p class="mfn">${esc(meth)}</p></div>
+      <div class="mblk ann"><h3>${esc(t('mm.au.h3'))}</h3>${ap}</div>
+      <div class="mblk ann"><h3>${esc(t('mm.au.h4'))}</h3><table class="tb mt"><thead><tr><th>${esc(t('rv.h.rev'))}</th><th>${esc(t('mm.ap.date'))}</th><th></th></tr></thead><tbody>${vr}</tbody></table></div>
       <footer class="rpf mft">${esc(t('mm.foot'))}</footer></section>`;
-    return p1 + p2 + p3;
+    return p1 + p2 + p3 + pa;
   }
   /* Clean text for WhatsApp or e-mail. */
   function reportText(c) {
@@ -2486,17 +2514,33 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       box.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#fff';
       box.innerHTML = `<article class="rp mm" style="max-width:none;width:794px;margin:0;box-shadow:none">${reportHTML(c)}</article>`;
       document.body.appendChild(box);
-      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), W = 210, H = 297, M = 10, cw = W - 2 * M, ch = H - 2 * M;
-      let first = true;
+      /* Packs the memo's blocks onto A4 pages, the way the print layout does: pages 1 and 2 end where their section ends,
+         page 3 and the audit annex flow together, a heading stays with the block after it, and a block never splits unless it is taller than a page. */
+      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), W = 210, H = 297, M = 10, cw = W - 2 * M, ch = H - 2 * M, GAP = 3.5;
+      const k = cw / 794, list = [];
       for (const pg of box.querySelectorAll('.pg')) {
-        const cv = await window.html2canvas(pg, { scale: 2, backgroundColor: '#ffffff', windowWidth: 794, logging: false });
-        const ratio = cv.height / cv.width, hmm = cw * ratio;
-        if (hmm <= ch * 1.3) { const h = Math.min(ch, hmm), w = h / ratio; if (!first) pdf.addPage(); pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', M + (cw - w) / 2, M, w, h); first = false; continue; }
-        const sliceH = Math.floor(cv.width * (ch / cw));
-        for (let y = 0; y < cv.height; y += sliceH) {
-          const part = document.createElement('canvas'); part.width = cv.width; part.height = Math.min(sliceH, cv.height - y);
-          part.getContext('2d').drawImage(cv, 0, y, cv.width, part.height, 0, 0, cv.width, part.height);
-          if (!first) pdf.addPage(); pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, cw, cw * (part.height / part.width)); first = false;
+        for (const el of pg.children) if (el.offsetHeight > 0) list.push({ el, h: el.offsetHeight * k, keep: /^H[23]$/.test(el.tagName) });
+        if (!pg.classList.contains('p3')) list.push({ brk: true });
+      }
+      let y = 0, brk = false;
+      const top = () => (y > 0 ? y + GAP : 0), next = () => { pdf.addPage(); y = 0; brk = false; };
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (b.brk) { brk = y > ch * 0.35; continue; } /* a page that only holds a small spill is shared with the next section */
+        if (brk) next();
+        const need = b.h + (b.keep && list[i + 1] && !list[i + 1].brk ? GAP + Math.min(list[i + 1].h, ch / 2) : 0);
+        if (y > 0 && top() + need > ch) next();
+        const cv = await window.html2canvas(b.el, { scale: 2, backgroundColor: '#ffffff', windowWidth: 794, logging: false });
+        const w = b.el.offsetWidth * k, hh = w * (cv.height / cv.width);
+        if (hh <= ch - top()) { pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', M, M + top(), w, hh); y = top() + hh; continue; }
+        if (y > 0) next();
+        const sliceH = Math.floor(cv.width * (ch / w));
+        for (let s0 = 0; s0 < cv.height; s0 += sliceH) {
+          const part = document.createElement('canvas'); part.width = cv.width; part.height = Math.min(sliceH, cv.height - s0);
+          part.getContext('2d').drawImage(cv, 0, s0, cv.width, part.height, 0, 0, cv.width, part.height);
+          if (s0 > 0) next();
+          const ph = w * (part.height / part.width);
+          pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, w, ph); y = ph;
         }
       }
       const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'memo') + '.pdf';
