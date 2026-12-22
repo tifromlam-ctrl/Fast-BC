@@ -16,6 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { codeOk, codeRequired } from '../../src/server/access';
 import { ROLES, type Role,
   advisorInput, buildAdvisorPrompt, sanitizeAdvisor, boxesInput, buildBoxesPrompt, sanitizeBoxes,
+  fcrReviewInput, buildFcrReviewPrompt, sanitizeFcrReview,
   buildBriefingPrompt, buildInterviewPrompt, sanitizeBriefing, sanitizeTurn, LIMITS, TPLS,
   type BriefFacts, type ChatLine, type InterviewInput, type Tpl,
 } from '../../src/services/agentPrompts';
@@ -133,6 +134,10 @@ export default async (req: Request): Promise<Response> => {
     const inp = boxesInput(body.input);
     if (!inp) return json(400, { ok: false, code: 'bad_request' }, cors);
     prompt = buildBoxesPrompt(inp); maxTokens = 800;
+  } else if (task === 'fcr') {
+    const inp = fcrReviewInput(body.input);
+    if (!inp) return json(400, { ok: false, code: 'bad_request' }, cors);
+    prompt = buildFcrReviewPrompt(inp); maxTokens = 1000;
   } else return json(400, { ok: false, code: 'bad_task' }, cors);
 
   const client = new Anthropic();
@@ -157,7 +162,7 @@ export default async (req: Request): Promise<Response> => {
     if (msg.stop_reason === 'refusal') return json(200, { ok: false, code: 'refused' }, cors);
     let parsed: unknown;
     try { parsed = tools ? parseFromBlocks(msg.content as Block[]) : parseJson(textOf(msg as { content: Block[] })); } catch { return json(502, { ok: false, code: 'bad_output' }, cors); }
-    const data = task === 'interview' ? sanitizeTurn(parsed) : task === 'advisor' ? sanitizeAdvisor(parsed, advKeys) : task === 'boxes' ? sanitizeBoxes(parsed) : sanitizeBriefing(parsed);
+    const data = task === 'interview' ? sanitizeTurn(parsed) : task === 'advisor' ? sanitizeAdvisor(parsed, advKeys) : task === 'boxes' ? sanitizeBoxes(parsed) : task === 'fcr' ? sanitizeFcrReview(parsed) : sanitizeBriefing(parsed);
     return json(200, { ok: true, data }, cors);
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) return json(429, { ok: false, code: 'rate_limited' }, cors);

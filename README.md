@@ -34,6 +34,23 @@ netlify/functions/
 netlify.toml
 ```
 
+## Fast Cost Reduction (V7.0)
+
+Nova opção na página inicial: um business case rápido para uma ideia de redução de custo.
+
+- **Cálculo puro e testado** em `src/engine/costReduction.ts` (`calculateCostReduction(inputs)`), com os casos de teste em `src/engine/costReduction.test.ts` (`npm test`). Saving por unidade, saving anual, custo total, payback simples, VPL (fluxos anuais de fim de período, primeiro ano proporcional ao mês do SoP), TIR por bisseção (só com exatamente uma troca de sinal) e a triagem preliminar: Aguardando dados, Fast Track / Go, Revisão necessária ou No Go. A triagem nunca bloqueia salvar ou exportar; só erros de validação bloqueiam.
+- **Ano-base fixo em 2027 por padrão**, para as ideias ficarem comparáveis entre si; dá para desligar nas premissas financeiras.
+- **Taxa de desconto**: o padrão é a taxa do app (WACC 14%), ou uma taxa digitada. Ela só entra no VPL.
+- **Parecer do Gerente de Projetos e do Gerente de Risco**: neste módulo eles fazem o papel crítico. O parecer vem só da IA real (dentro do Claude ou na Netlify Function com a sua chave, tarefa `fcr`). Sem IA, a tela diz isso e o cálculo continua funcionando; não há texto pronto.
+- **Salvar e exportar**: as ideias ficam na lista da própria tela (no navegador) e saem em CSV ou JSON.
+- Nenhuma marca, nome interno ou dado de terceiros foi copiado da ferramenta usada como referência; só a lógica.
+
+### Ajustes no memorando PDF (V7.0)
+
+- Pág. 2: "Payback simples" fica à esquerda da linha de M27 e "Payback descontado" à direita da linha de M31, em duas linhas quando falta espaço, os dois na mesma altura e com fundo branco.
+- Págs. 3 e 4: a nota do Monte Carlo diz o que o código faz com o lead time (sem três pontos, varia pela faixa da origem, arredondado para meses inteiros; com três pontos, usa a estimativa), que os dias em trânsito ficam fixos e que as variáveis são sorteadas de forma independente. A coluna Faixa do anexo mostra o mesmo.
+- Pág. 1: "Memorando de decisão & base das estimativas" fica em uma linha. O documento segue com 4 páginas.
+
 ## Rodar localmente
 
 ```bash

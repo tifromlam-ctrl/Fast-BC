@@ -464,6 +464,35 @@ Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": str
     }
     return { boxes, note: str(v.note, 160) };
   }
+  function buildFcrReviewPrompt(i) {
+    const m = (v) => `${Math.round(v * 100) / 100} ${i.cur}`;
+    return `You review one cost reduction idea in Fast Business Case, a quick screening app. Reply in ${i.lang === "pt" ? "Brazilian Portuguese" : "English"}.
+Two people speak, each in their own voice:
+- "pm", the Project Manager: practical; looks at whether the plan can be delivered: the start of production (SoP) date against the payment years, validation, tooling and supplier lead times, the first year that only counts part of the saving, and whether the one-time costs are complete.
+- "rm", the Risk Manager: the pessimist of the table; looks for what can make the saving smaller or later than written: volume and take rate, supplier price holding, quality or validation failures, one product carrying all the volume, low estimate confidence, a payback near the limit, and costs that may be missing.
+The idea (numbers already calculated by the app; do not recalculate or change them):
+Title: "${i.title || "not named"}". Owner/area: "${i.owner || "not given"}". Category: ${i.category || "not given"}. Estimate confidence: ${i.confidence || "not selected"}. Strategic reason ticked: ${i.strategic ? "yes" : "no"}.
+Cost per unit: current ${m(i.current)}, future ${m(i.future)}; saving per unit ${m(i.unitSaving)}.
+Affected yearly volume by product: ${i.rows.filter((r) => r.qty > 0).map((r) => `${r.label || "unnamed"} ${r.qty}`).join("; ") || "none"}${i.otherDesc ? ` (other: ${i.otherDesc})` : ""}.
+One-time costs: R&D ${m(i.costs.rd)}, vendor tooling ${m(i.costs.tool)}, manufacturing investments ${m(i.costs.mfg)}, other ${m(i.costs.other)}; total ${m(i.totalCost)}.
+Payments by year: ${i.payments.map((p) => `${p.year}: ${m(p.amount)}`).join("; ") || "none"}. Target SoP ${i.sop}. Last benefit year ${i.end}.
+Full-year saving ${m(i.annualSaving)}. Simple payback ${i.payback == null ? "not defined" : `${Math.round(i.payback * 10) / 10} months`} against a limit of ${i.limit} months. NPV at ${i.rate}% a year: ${m(i.npv)}. IRR: ${i.irr == null ? "not defined" : `${Math.round(i.irr * 1e3) / 10}%`}.
+Yearly net flows: ${i.flows.map((f) => `${f.year}: ${Math.round(f.net)}`).join("; ")}.
+Preliminary screening by the app's rule: ${i.recommendation}.
+${i.note ? `What the owner wrote about the idea: "${i.note}"
+` : ""}Rules: speak only about this idea and these numbers; do not invent prices, rates or facts you were not given; when something is missing, say it is missing. Do not approve or reject the idea: the screening is preliminary and the decision is the team's.
+For each person give: "status" ("green" when they see no relevant concern, "amber" for a concern to check, "red" for a concern that can change the screening), "text" (at most 2 sentences, each at most 22 words, naming the specific number or date that worries them), and "question" (one question to the idea owner, at most 15 words).
+No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string, "text": string, "question": string}, "rm": {"status": string, "text": string, "question": string}}`;
+  }
+  function sanitizeFcrReview(raw) {
+    const v = raw && typeof raw === "object" ? raw : {};
+    const seat = (x) => {
+      const o = x && typeof x === "object" ? x : {};
+      const st = o.status === "red" || o.status === "amber" || o.status === "green" ? o.status : "amber";
+      return { status: st, text: str(o.text, 320), question: str(o.question, 160) };
+    };
+    return { pm: seat(v.pm), rm: seat(v.rm) };
+  }
 
   // src/services/aiAgent.ts
   var AgentError = class extends Error {
@@ -564,6 +593,12 @@ Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": str
         const b = sanitizeBoxes(raw);
         if (!b.boxes.length) throw new AgentError("bad_output");
         return b;
+      },
+      async fcrReview(input, signal) {
+        const raw = o.mode === "artifact" ? await viaSample(buildFcrReviewPrompt(input)) : await viaNetlify("fcr", input, signal);
+        const r = sanitizeFcrReview(raw);
+        if (!r.pm.text && !r.rm.text) throw new AgentError("bad_output");
+        return r;
       }
     };
   }
@@ -1394,6 +1429,163 @@ Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": str
     return s;
   }
 
+  // src/engine/costReduction.ts
+  var FCR_YEAR_MIN = 2026;
+  var FCR_YEAR_MAX = 2100;
+  var FCR_TOL = 0.01;
+  var isNum = (v) => typeof v === "number" && Number.isFinite(v);
+  var isYear = (v) => isNum(v) && Number.isInteger(v) && v >= FCR_YEAR_MIN && v <= FCR_YEAR_MAX;
+  function parseSop(s) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(s || "").trim());
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]);
+    return mo >= 1 && mo <= 12 ? { y, m: mo } : null;
+  }
+  function presentValue(nets, r) {
+    return nets.reduce((a, v, i) => a + v / Math.pow(1 + r, i + 1), 0);
+  }
+  function irrBisection(nets) {
+    const signs = nets.filter((v) => Math.abs(v) > 1e-8).map((v) => Math.sign(v));
+    const signChanges = signs.slice(1).filter((s, i) => s !== signs[i]).length;
+    if (signChanges !== 1) return { irr: NaN, signChanges };
+    const pv = (r) => presentValue(nets, r);
+    let lo = -0.99, hi = 1;
+    while (pv(lo) * pv(hi) > 0 && hi < 1024) hi *= 2;
+    if (pv(lo) * pv(hi) > 0) return { irr: NaN, signChanges };
+    for (let i = 0; i < 100; i++) {
+      const m = (lo + hi) / 2;
+      if (pv(lo) * pv(m) <= 0) hi = m;
+      else lo = m;
+    }
+    return { irr: (lo + hi) / 2, signChanges };
+  }
+  function calculateCostReduction(inp) {
+    const errors = /* @__PURE__ */ new Set();
+    const n = (v) => isNum(v) ? v : 0;
+    const costs = [inp.rd, inp.tool, inp.mfg, inp.other];
+    const required = [inp.current, inp.future, ...costs, inp.rate, inp.end, inp.investmentYear, inp.limit];
+    const sop = parseSop(inp.sop);
+    if (required.some((v) => !isNum(v)) || !sop) errors.add("required");
+    if ([inp.current, inp.future, ...costs].some((v) => isNum(v) && v < 0)) errors.add("range");
+    if (isNum(inp.rate) && (inp.rate < 0 || inp.rate > 100)) errors.add("range");
+    if (isNum(inp.end) && !isYear(inp.end) || isNum(inp.investmentYear) && !isYear(inp.investmentYear)) errors.add("range");
+    if (isNum(inp.limit) && inp.limit <= 0) errors.add("range");
+    const rows = (inp.volumes || []).map((r) => r.qty);
+    if (rows.concat(inp.otherQty).some((v) => isNum(v) && v < 0)) errors.add("range");
+    const volume = rows.reduce((a, v) => a + Math.max(0, n(v)), 0) + Math.max(0, n(inp.otherQty));
+    if (!(volume > 0)) errors.add("volume");
+    if (n(inp.otherQty) > 0 && !String(inp.otherDesc || "").trim()) errors.add("otherDesc");
+    const unitSaving = n(inp.current) - n(inp.future);
+    const annualSaving = unitSaving * volume;
+    const totalCost = costs.reduce((a, v) => a + Math.max(0, n(v)), 0);
+    const payback = annualSaving > 0 ? totalCost / annualSaving * 12 : NaN;
+    const typed = (inp.payments || []).filter((p) => isNum(p.amount));
+    const customPlan = typed.length > 0;
+    const payments = {};
+    if (customPlan) {
+      for (const p of typed) {
+        if (!isYear(p.year)) {
+          errors.add("payYear");
+          continue;
+        }
+        payments[p.year] = (payments[p.year] || 0) + n(p.amount);
+        if (n(p.amount) < 0) errors.add("range");
+      }
+    } else if (isYear(inp.investmentYear)) payments[inp.investmentYear] = totalCost;
+    const allocated = customPlan ? typed.reduce((a, p) => a + n(p.amount), 0) : totalCost;
+    const remaining = totalCost - allocated;
+    if (customPlan && Math.abs(allocated - totalCost) > FCR_TOL) errors.add("payTotal");
+    const end = n(inp.end), iy = n(inp.investmentYear);
+    if (sop && isNum(inp.end) && isNum(inp.investmentYear)) {
+      if (!Number.isInteger(sop.y) || sop.y < FCR_YEAR_MIN || sop.y > end || iy > end || Object.entries(payments).some(([y, v]) => Number(y) > end && v > 0)) errors.add("horizon");
+    }
+    const valid = errors.size === 0;
+    const sopYear = sop ? sop.y : NaN, sopMonth = sop ? sop.m : NaN;
+    const payYears = Object.keys(payments).map(Number);
+    const fixed = isYear(inp.fixedBaseYear) ? [inp.fixedBaseYear] : [];
+    const baseYear = valid ? Math.min(sopYear, ...payYears, ...fixed) : NaN;
+    const rate = n(inp.rate) / 100, limit = n(inp.limit);
+    const flows = [];
+    if (valid) {
+      for (let y = baseYear; y <= end && y <= FCR_YEAR_MAX; y++) {
+        const saving = y < sopYear ? 0 : y === sopYear ? annualSaving * (13 - sopMonth) / 12 : annualSaving;
+        const payment = payments[y] || 0;
+        flows.push({ year: y, saving, payment, net: saving - payment });
+      }
+    }
+    const nets = flows.map((f) => f.net);
+    const npv = valid ? presentValue(nets, rate) : NaN;
+    const { irr, signChanges } = valid ? irrBisection(nets) : { irr: NaN, signChanges: 0 };
+    let recommendation = "pending", reason = "pending";
+    if (valid) {
+      if (annualSaving > 0 && payback <= limit) {
+        recommendation = "go";
+        reason = totalCost === 0 ? "go_free" : "go";
+      } else if (annualSaving > 0) {
+        recommendation = "review";
+        reason = "review_pb";
+      } else if (inp.strategic) {
+        recommendation = "review";
+        reason = "review_strat";
+      } else if (inp.confidence !== "High") {
+        recommendation = "review";
+        reason = inp.confidence ? "review_conf" : "review_noconf";
+      } else {
+        recommendation = "nogo";
+        reason = "nogo";
+      }
+    }
+    return {
+      valid,
+      errors: [...errors],
+      volume,
+      unitSaving,
+      annualSaving,
+      totalCost,
+      payback,
+      immediate: valid && annualSaving > 0 && totalCost === 0,
+      customPlan,
+      payments,
+      allocated,
+      remaining,
+      sopYear,
+      sopMonth,
+      baseYear,
+      end,
+      rate,
+      limit,
+      flows,
+      npv,
+      irr,
+      signChanges,
+      recommendation,
+      reason,
+      assumptions: ["constant_saving", "first_year_prorated", "end_of_year_flows", "no_tax", "no_inflation", "no_residual"]
+    };
+  }
+  function fcrDefaults() {
+    return {
+      current: null,
+      future: null,
+      volumes: [{ label: "", qty: 0 }, { label: "", qty: 0 }],
+      otherQty: 0,
+      otherDesc: "",
+      rd: 0,
+      tool: 0,
+      mfg: 0,
+      other: 0,
+      sop: "2027-01",
+      investmentYear: 2027,
+      rate: 14,
+      end: 2030,
+      limit: 12,
+      payments: [2027, 2028, 2029, 2030].map((year) => ({ year, amount: null })),
+      confidence: "",
+      strategic: false,
+      fixedBaseYear: 2027
+    };
+  }
+
   // src/browser.ts
   var g = globalThis;
   g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
@@ -1401,4 +1593,5 @@ Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": str
   g.FBCSTT = { createSTT, pickSTTMode };
   g.FBCAuth = { createAuth, AuthError };
   g.FBCRules = { evaluate, chairStatus, stepOf, worse };
+  g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
 })();

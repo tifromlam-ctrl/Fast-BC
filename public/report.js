@@ -72,16 +72,29 @@
     const path = (a) => a.map((v, m) => `${m ? 'L' : 'M'}${r1(x(m))},${r1(y(v))}`).join('');
     if (dis.length) body += `<path d="${path(dis)}" fill="none" stroke="${C.pos}" stroke-width="2" stroke-dasharray="5 3"/>`;
     body += `<path d="${path(nom)}" fill="none" stroke="${C.ink}" stroke-width="2.2"/>`;
-    /* payback labels sit low in the plot, where the curves have already risen past their trough, each on a white
-       halo so no line runs through the text; a label that would run past the right edge goes to the left of its line */
-    const mark = (m, lab, col, ly) => {
-      if (m == null) return '';
-      const xm = x(m), w = tw(lab, 10) + 8, left = xm + 4 + w > W - 4, x0 = left ? xm - 4 - w : xm + 4;
-      return ln(xm, T, xm, H - B, col, { dash: '3 3' }) + `<circle cx="${r1(xm)}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>` +
-        `<rect x="${r1(x0)}" y="${r1(ly - 10)}" width="${r1(w)}" height="14" rx="3" fill="#FFFFFF" fill-opacity="0.94"/>` +
-        tx(x0 + 4, ly, lab, { fs: 10, c: col, w: 700 });
+    /* payback labels: the simple one to the left of its line and the discounted one to the right of its own, so they
+       read in order (simple, then discounted). Both boxes share one top edge low in the plot, clear of the x axis, on a
+       white background so no dashed line runs through the letters. A label that would pass the plot's right edge breaks
+       onto two lines; if it still does not fit, or a left label would pass the axis labels, it goes to the other side. */
+    const XR = W - R - 4, XL = L + 4, y0 = H - B - 36;
+    const mark = (m, lab, col, side) => {
+      if (m == null) return ['', ''];
+      const xm = x(m), words = String(lab).split(' '), one = [String(lab)], two = words.length > 1 ? [words[0], words.slice(1).join(' ')] : one;
+      const wOf = (ls) => Math.max(...ls.map((s) => tw(s, 10))) + 8;
+      const fitR = (ls) => xm + 4 + wOf(ls) <= XR, fitL = (ls) => xm - 4 - wOf(ls) >= XL;
+      let ls = one, left = side === 'l';
+      if (left ? !fitL(one) : !fitR(one)) {
+        if (left ? fitL(two) : fitR(two)) ls = two;
+        else if (left ? fitR(one) : fitL(one)) left = !left;
+        else { ls = two; left = !left; }
+      }
+      const w = wOf(ls), x0 = left ? xm - 4 - w : xm + 4, h = 4 + ls.length * 12;
+      return [ln(xm, T, xm, H - B, col, { dash: '3 3' }) + `<circle cx="${r1(xm)}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>`,
+        `<rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(w)}" height="${h}" rx="3" fill="#FFFFFF"/>` +
+        ls.map((s, k) => tx(x0 + 4, y0 + 11 + k * 12, s, { fs: 10, c: col, w: 700 })).join('')];
     };
-    body += mark(o.pb, o.pbLabel || '', C.ink, H - B - 22) + mark(o.dpb, o.dpbLabel || '', C.pos, H - B - 6);
+    const m1 = mark(o.pb, o.pbLabel || '', C.ink, 'l'), m2 = mark(o.dpb, o.dpbLabel || '', C.pos, 'r');
+    body += m1[0] + m2[0] + m1[1] + m2[1];
     return svg(W, H, body, o.aria);
   }
 

@@ -13,6 +13,7 @@
 import {
   buildAdvisorPrompt, buildBriefingPrompt, buildInterviewPrompt, sanitizeAdvisor, sanitizeBriefing, sanitizeTurn,
   buildBoxesPrompt, sanitizeBoxes, type BoxesInput, type BoxesAnswer,
+  buildFcrReviewPrompt, sanitizeFcrReview, type FcrReviewInput, type FcrReviewAnswer,
   type AdvisorAnswer, type AdvisorInput, type AgentTurn, type BriefFacts, type BriefScript, type InterviewInput,
 } from './agentPrompts';
 
@@ -48,6 +49,8 @@ export interface Agent {
   advisor(input: AdvisorInput, signal?: AbortSignal): Promise<AdvisorAnswer>;
   /** V6.2: the boxes that make up a fixed cost the user named. No values: the user types them. */
   boxes(input: BoxesInput, signal?: AbortSignal): Promise<BoxesAnswer>;
+  /** V7.0: the Project Manager's and the Risk Manager's review of a cost reduction idea. */
+  fcrReview(input: FcrReviewInput, signal?: AbortSignal): Promise<FcrReviewAnswer>;
   /** True when the server asks for an access code before using the AI. */
   needsCode: boolean;
 }
@@ -90,7 +93,7 @@ export function createAgent(o: AgentOptions): Agent {
     }
   }
 
-  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor' | 'boxes', input: unknown, signal?: AbortSignal): Promise<unknown> {
+  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor' | 'boxes' | 'fcr', input: unknown, signal?: AbortSignal): Promise<unknown> {
     const f = o.fetchImpl || fetch;
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), timeoutMs);
@@ -138,6 +141,12 @@ export function createAgent(o: AgentOptions): Agent {
       const b = sanitizeBoxes(raw);
       if (!b.boxes.length) throw new AgentError('bad_output');
       return b;
+    },
+    async fcrReview(input, signal) {
+      const raw = o.mode === 'artifact' ? await viaSample(buildFcrReviewPrompt(input)) : await viaNetlify('fcr', input, signal);
+      const r = sanitizeFcrReview(raw);
+      if (!r.pm.text && !r.rm.text) throw new AgentError('bad_output');
+      return r;
     },
   };
 }

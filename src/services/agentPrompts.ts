@@ -613,3 +613,68 @@ export function sanitizeBoxes(raw: unknown): BoxesAnswer {
   }
   return { boxes, note: str(v.note, 160) };
 }
+
+/* ---------- V7.0: Fast Cost Reduction, review by the Project Manager and the Risk Manager ---------- */
+
+export interface FcrReviewInput {
+  lang: Lang; cur: string; title: string; owner: string; category: string; confidence: string; strategic: boolean;
+  current: number; future: number; rows: { label: string; qty: number }[]; otherDesc: string;
+  costs: { rd: number; tool: number; mfg: number; other: number }; sop: string; investmentYear: number; end: number;
+  rate: number; limit: number; unitSaving: number; annualSaving: number; totalCost: number; payback: number | null;
+  npv: number; irr: number | null; recommendation: string; flows: { year: number; net: number }[]; payments: { year: number; amount: number }[];
+  /** What the user typed in the "about the idea" note, if anything. */
+  note: string;
+}
+export interface FcrSeat { status: 'green' | 'amber' | 'red'; text: string; question: string }
+export interface FcrReviewAnswer { pm: FcrSeat; rm: FcrSeat }
+
+const num0 = (v: unknown): number => fin(v) ?? 0;
+const numN = (v: unknown): number | null => (fin(v) === undefined ? null : (fin(v) as number));
+
+/** Rebuilds a clean input from anything the browser sent. */
+export function fcrReviewInput(raw: unknown): FcrReviewInput | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>, c = (r.costs || {}) as Record<string, unknown>;
+  const rows = Array.isArray(r.rows) ? r.rows.slice(0, 12).map((x) => { const o = (x || {}) as Record<string, unknown>; return { label: str(o.label, 60), qty: num0(o.qty) }; }) : [];
+  const flows = Array.isArray(r.flows) ? r.flows.slice(0, 80).map((x) => { const o = (x || {}) as Record<string, unknown>; return { year: num0(o.year), net: num0(o.net) }; }) : [];
+  const payments = Array.isArray(r.payments) ? r.payments.slice(0, 80).map((x) => { const o = (x || {}) as Record<string, unknown>; return { year: num0(o.year), amount: num0(o.amount) }; }) : [];
+  if (!rows.length && !flows.length) return null;
+  return {
+    lang: r.lang === 'en' ? 'en' : 'pt', cur: str(r.cur, 8).replace(/[^A-Za-z$€£R]/g, '') || 'BRL', title: str(r.title, 120), owner: str(r.owner, 80),
+    category: str(r.category, 20), confidence: str(r.confidence, 8), strategic: r.strategic === true,
+    current: num0(r.current), future: num0(r.future), rows, otherDesc: str(r.otherDesc, 80),
+    costs: { rd: num0(c.rd), tool: num0(c.tool), mfg: num0(c.mfg), other: num0(c.other) }, sop: str(r.sop, 7), investmentYear: num0(r.investmentYear), end: num0(r.end),
+    rate: num0(r.rate), limit: num0(r.limit), unitSaving: num0(r.unitSaving), annualSaving: num0(r.annualSaving), totalCost: num0(r.totalCost),
+    payback: numN(r.payback), npv: num0(r.npv), irr: numN(r.irr), recommendation: str(r.recommendation, 20), flows, payments, note: str(r.note, 600),
+  };
+}
+
+export function buildFcrReviewPrompt(i: FcrReviewInput): string {
+  const m = (v: number) => `${Math.round(v * 100) / 100} ${i.cur}`;
+  return `You review one cost reduction idea in Fast Business Case, a quick screening app. Reply in ${i.lang === 'pt' ? 'Brazilian Portuguese' : 'English'}.
+Two people speak, each in their own voice:
+- "pm", the Project Manager: practical; looks at whether the plan can be delivered: the start of production (SoP) date against the payment years, validation, tooling and supplier lead times, the first year that only counts part of the saving, and whether the one-time costs are complete.
+- "rm", the Risk Manager: the pessimist of the table; looks for what can make the saving smaller or later than written: volume and take rate, supplier price holding, quality or validation failures, one product carrying all the volume, low estimate confidence, a payback near the limit, and costs that may be missing.
+The idea (numbers already calculated by the app; do not recalculate or change them):
+Title: "${i.title || 'not named'}". Owner/area: "${i.owner || 'not given'}". Category: ${i.category || 'not given'}. Estimate confidence: ${i.confidence || 'not selected'}. Strategic reason ticked: ${i.strategic ? 'yes' : 'no'}.
+Cost per unit: current ${m(i.current)}, future ${m(i.future)}; saving per unit ${m(i.unitSaving)}.
+Affected yearly volume by product: ${i.rows.filter((r) => r.qty > 0).map((r) => `${r.label || 'unnamed'} ${r.qty}`).join('; ') || 'none'}${i.otherDesc ? ` (other: ${i.otherDesc})` : ''}.
+One-time costs: R&D ${m(i.costs.rd)}, vendor tooling ${m(i.costs.tool)}, manufacturing investments ${m(i.costs.mfg)}, other ${m(i.costs.other)}; total ${m(i.totalCost)}.
+Payments by year: ${i.payments.map((p) => `${p.year}: ${m(p.amount)}`).join('; ') || 'none'}. Target SoP ${i.sop}. Last benefit year ${i.end}.
+Full-year saving ${m(i.annualSaving)}. Simple payback ${i.payback == null ? 'not defined' : `${Math.round(i.payback * 10) / 10} months`} against a limit of ${i.limit} months. NPV at ${i.rate}% a year: ${m(i.npv)}. IRR: ${i.irr == null ? 'not defined' : `${Math.round(i.irr * 1000) / 10}%`}.
+Yearly net flows: ${i.flows.map((f) => `${f.year}: ${Math.round(f.net)}`).join('; ')}.
+Preliminary screening by the app's rule: ${i.recommendation}.
+${i.note ? `What the owner wrote about the idea: "${i.note}"\n` : ''}Rules: speak only about this idea and these numbers; do not invent prices, rates or facts you were not given; when something is missing, say it is missing. Do not approve or reject the idea: the screening is preliminary and the decision is the team's.
+For each person give: "status" ("green" when they see no relevant concern, "amber" for a concern to check, "red" for a concern that can change the screening), "text" (at most 2 sentences, each at most 22 words, naming the specific number or date that worries them), and "question" (one question to the idea owner, at most 15 words).
+No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string, "text": string, "question": string}, "rm": {"status": string, "text": string, "question": string}}`;
+}
+
+export function sanitizeFcrReview(raw: unknown): FcrReviewAnswer {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const seat = (x: unknown): FcrSeat => {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    const st = o.status === 'red' || o.status === 'amber' || o.status === 'green' ? o.status : 'amber';
+    return { status: st, text: str(o.text, 320), question: str(o.question, 160) };
+  };
+  return { pm: seat(v.pm), rm: seat(v.rm) };
+}
