@@ -72,9 +72,16 @@
     const path = (a) => a.map((v, m) => `${m ? 'L' : 'M'}${r1(x(m))},${r1(y(v))}`).join('');
     if (dis.length) body += `<path d="${path(dis)}" fill="none" stroke="${C.pos}" stroke-width="2" stroke-dasharray="5 3"/>`;
     body += `<path d="${path(nom)}" fill="none" stroke="${C.ink}" stroke-width="2.2"/>`;
-    /* a label that would run past the right edge goes to the left of its dashed line */
-    const mark = (m, lab, col, dy) => { if (m == null) return ''; const xm = x(m), left = xm + 5 + tw(lab, 10) > W - 4; return ln(xm, T, xm, H - B, col, { dash: '3 3' }) + `<circle cx="${r1(xm)}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>` + tx(left ? xm - 5 : xm + 5, T + 24 + dy, lab, { fs: 10, c: col, w: 700, a: left ? 'end' : '' }); };
-    body += mark(o.pb, o.pbLabel || '', C.ink, 0) + mark(o.dpb, o.dpbLabel || '', C.pos, 13);
+    /* payback labels sit low in the plot, where the curves have already risen past their trough, each on a white
+       halo so no line runs through the text; a label that would run past the right edge goes to the left of its line */
+    const mark = (m, lab, col, ly) => {
+      if (m == null) return '';
+      const xm = x(m), w = tw(lab, 10) + 8, left = xm + 4 + w > W - 4, x0 = left ? xm - 4 - w : xm + 4;
+      return ln(xm, T, xm, H - B, col, { dash: '3 3' }) + `<circle cx="${r1(xm)}" cy="${r1(y(0))}" r="3.5" fill="${col}"/>` +
+        `<rect x="${r1(x0)}" y="${r1(ly - 10)}" width="${r1(w)}" height="14" rx="3" fill="#FFFFFF" fill-opacity="0.94"/>` +
+        tx(x0 + 4, ly, lab, { fs: 10, c: col, w: 700 });
+    };
+    body += mark(o.pb, o.pbLabel || '', C.ink, H - B - 22) + mark(o.dpb, o.dpbLabel || '', C.pos, H - B - 6);
     return svg(W, H, body, o.aria);
   }
 
@@ -127,12 +134,12 @@
 
   /* Pareto of the money: biggest inputs first, coloured by confidence, with the cumulative share. */
   function pareto(o) {
-    const it = (o.items || []).slice(0, o.max || 8), W = 720, rh = 22, H = 14 + it.length * rh, L = 210, R = 120, top = Math.max(1, ...it.map((x) => fin(x.v)));
+    const it = (o.items || []).slice(0, o.max || 8), W = 720, rh = o.rh || 19, H = 12 + it.length * rh, L = 210, R = 120, top = Math.max(1, ...it.map((x) => fin(x.v)));
     let body = '';
     it.forEach((x, i) => {
-      const yy = 6 + i * rh, w = (fin(x.v) / top) * (W - L - R);
-      body += tx(L - 8, yy + 13, x.label, { a: 'end', fs: 10.5, c: C.ink }) + rc(L, yy + 3, w, rh - 8, x.color, { rx: 2 });
-      body += tx(L + w + 6, yy + 13, o.fmt(x.v), { fs: 9.5, c: C.sub }) + tx(W - 6, yy + 13, Math.round(fin(x.cum) * 100) + '%', { a: 'end', fs: 9.5, c: C.mut });
+      const yy = 5 + i * rh, w = (fin(x.v) / top) * (W - L - R);
+      body += tx(L - 8, yy + 12, x.label, { a: 'end', fs: 10.5, c: C.ink }) + rc(L, yy + 3, w, rh - 7, x.color, { rx: 2 });
+      body += tx(L + w + 6, yy + 12, o.fmt(x.v), { fs: 9.5, c: C.sub }) + tx(W - 6, yy + 12, Math.round(fin(x.cum) * 100) + '%', { a: 'end', fs: 9.5, c: C.mut });
     });
     return svg(W, H, body, o.aria);
   }
@@ -179,7 +186,7 @@
       used[sl].push([x0, x0 + w]);
       put.push({ m, cx, a, sl });
     });
-    const two = put.some((p) => Math.abs(p.sl) === 2), yy = two ? 70 : 46, H = two ? 140 : 92;
+    const two = put.some((p) => Math.abs(p.sl) === 2), yy = two ? 62 : 46, H = two ? 130 : 92;
     let body = ln(L, yy, W - R, yy, C.tot, { sw: 2 });
     put.forEach(({ m, cx, a, sl }) => {
       const col = m.c || C.tot, ax = a === 'start' ? cx - 6 : a === 'end' ? cx + 6 : cx, d = Math.abs(sl) === 2 ? 26 : 0;

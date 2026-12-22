@@ -791,6 +791,7 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 .rp.mm .pg{padding:0 0 18px;margin:0 0 22px;border-bottom:1px dashed #CBD5E1}.rp.mm .pg:last-child{border-bottom:0}
 .rp.mm h2.at{font-size:14.5px;font-weight:700;letter-spacing:0;text-transform:none;color:#111827;margin:16px 0 8px;padding-bottom:5px;border-bottom:1px solid #CBD5E1;line-height:1.3}
 .rp.mm h3{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#334155;margin:14px 0 6px}
+.rp h3.msub,.rp.mm h3.msub{font-size:10.5px;font-weight:600;letter-spacing:0;text-transform:none;color:#475569;margin:2px 0 4px;line-height:1.35}
 .rp .mh{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding-bottom:12px;border-bottom:2px solid #111827}
 .rp .mhl{display:flex;gap:12px;align-items:flex-start}.rp .mh h1{margin:2px 0}
 .rp .mseal{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding:8px 12px;border:2px solid currentColor;border-radius:4px;max-width:230px;text-align:right}
@@ -805,7 +806,7 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 .rp.mm .pos{color:#0F766E}.rp.mm .att{color:#B45309}.rp.mm .neg{color:#B91C1C}
 .rp .mblk{break-inside:avoid;page-break-inside:avoid}
 .rp .nw{white-space:nowrap}
-.rp.mm .rpk{display:block}
+.rp.mm .rpk{display:block}.rp .rpv{display:block;white-space:nowrap}
 .rp .mblk.brk{break-inside:auto;page-break-inside:auto}.rp .mblk.brk tr{break-inside:avoid;page-break-inside:avoid}.rp .mblk.brk h2.at{break-after:avoid;page-break-after:avoid}.rp .mblk.brk thead{display:table-header-group}
 .rp .mfn{margin:6px 0 0;font-size:11px;line-height:1.4;color:#475569}
 .rp .m2c{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 18px}
@@ -837,7 +838,8 @@ body[data-skin="night"] .srcs.s-quote{color:#3DDC84}body[data-skin="night"] .src
 @media print{
  .rdraw{display:none!important}
  .rp.mm .pg{border-bottom:0;margin:0;padding:0;break-after:page;page-break-after:always}
- .rp.mm .pg.p3,.rp.mm .pg:last-child{break-after:auto;page-break-after:auto}
+ .rp.mm .pg:last-child{break-after:auto;page-break-after:auto}
+ .rp.mm .pg.p3 h2.at{margin:8px 0 4px;padding-bottom:3px}.rp.mm .pg.p3 .mblk{margin-bottom:4px}.rp.mm .pg.p3 p{margin:3px 0}.rp.mm .pg.p3 .tb td,.rp.mm .pg.p3 .tb th{padding-top:3px;padding-bottom:3px}
  .rp.mm .pg.pa{padding-top:4px}
  .rp.mm h2.at{margin:12px 0 6px}
  .rp.mm .mopt{grid-template-columns:1fr 1fr}

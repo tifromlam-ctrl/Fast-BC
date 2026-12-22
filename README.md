@@ -227,6 +227,17 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Um gráfico de duas barras compara o custo por peça da atual e da nova, abaixo das abas e no comparar lado a lado. Ele acompanha a revisão aberta, inclusive uma contra-proposta.
 - Abrir/Montar negócio não muda. O caso exemplo continua com VPL de R$ 59.531 e payback no mês 27.
 
+## V6.3.1: ajustes finais do memorando
+
+Sem mudança no motor financeiro nem na estrutura de 4 páginas.
+
+- **Payback (pág. 2):** os rótulos "Payback simples" e "Payback descontado" ficam na parte baixa do gráfico, onde as curvas já passaram do fundo, cada um sobre um fundo branco, para nenhuma linha cruzar o texto.
+- **Riscos (pág. 3):** espaçamento da pág. 3 mais justo (histograma, Pareto, linha do tempo e tabelas), com quebra forçada depois dela; o anexo de auditoria começa limpo na pág. 4.
+- **Tabela comparativa (pág. 1):** valores abaixo de R$ 2 mi em "mil" (R$ 1.140,0 mil, R$ 1.166,2 mil), para a soma fechar com R$ 26,2 mil e R$ 960,0 mil. A revisão ("Rev. 0 — Base") vai numa linha própria no cabeçalho, sem "·" solto.
+- **Severidade dos riscos:** Alta / Alto quando a chance de VPL negativo é de 30% ou mais (riscos de volume e de pagar o investimento), a folga de volume é de 5% ou menos, ou o CAPEX é 65% ou mais de tudo o que o caso gera; os demais são Média / Médio. O título conta os dois ("4 pontos pedem atenção (3 altos, 1 médio).") e uma nota abaixo da tabela mostra o critério.
+- **Donos por tema:** ferramental/cotação → Engenharia / Compras; volume/contrato → Comercial; CAPEX e caixa em trânsito → Financeiro / Compras (no lugar de "Diretor de Risco").
+- **Textos:** "−30% ou −20%"; "uma queda de 2,6%" (ou "uma alta de", quando o limite é para cima); o Pareto ganhou o subtítulo "Peso no modelo / sensibilidade (custos mutuamente excludentes não são somados como desembolso real)"; a legenda separa ±50% (classe global) de ±40% (faixa por premissa sem origem); o Monte Carlo diz que usa distribuição triangular (mínimo, valor informado como mais provável, máximo pela faixa da origem) e a estimativa de três pontos para o lead time; a nota ¹ avisa que impostos não informados (PIS/COFINS, ICMS, despachante) ficam fora do cálculo.
+
 ## V6.3: memorando em PDF revisado (3 a 4 páginas, premissas transparentes)
 
 - **Paginação:** o memorando tem quatro blocos de página. Pág. 1: cabeçalho, KPIs, tabela comparativa e ponte do VPL. Pág. 2: curva de caixa, tornado, tabela VPL = 0 e cenários de volume lado a lado, funil de precisão. Pág. 3: origem/Pareto, Monte Carlo, linha do tempo e riscos. O anexo de auditoria segue logo depois e só começa outra página quando não cabe. Não há quebra forçada antes de cada gráfico: `break-inside: avoid` fica só em cards, tabelas e gráficos; a tabela de riscos pode quebrar entre linhas, repetindo o cabeçalho.
