@@ -14,6 +14,7 @@ import {
   buildAdvisorPrompt, buildBriefingPrompt, buildInterviewPrompt, sanitizeAdvisor, sanitizeBriefing, sanitizeTurn,
   buildBoxesPrompt, sanitizeBoxes, type BoxesInput, type BoxesAnswer,
   buildFcrReviewPrompt, sanitizeFcrReview, type FcrReviewInput, type FcrReviewAnswer,
+  buildEngineerPrompt, sanitizeEngineerTurn, engInput, type EngTurn,
   type AdvisorAnswer, type AdvisorInput, type AgentTurn, type BriefFacts, type BriefScript, type InterviewInput,
 } from './agentPrompts';
 
@@ -40,6 +41,8 @@ export interface AgentOptions {
   /** Netlify only: returns the access code the person typed (FBC_ACCESS_CODE on the server). */
   code?: () => string;
   needsCode?: boolean;
+  /** Netlify only: the Engenheiro may use the AI without the code (FBC_ENG_OPEN=on). */
+  engOpen?: boolean;
 }
 
 export interface Agent {
@@ -51,8 +54,12 @@ export interface Agent {
   boxes(input: BoxesInput, signal?: AbortSignal): Promise<BoxesAnswer>;
   /** V7.0: the Project Manager's and the Risk Manager's review of a cost reduction idea. */
   fcrReview(input: FcrReviewInput, signal?: AbortSignal): Promise<FcrReviewAnswer>;
+  /** V7.2: one turn of "Fale com o Engenheiro" (one question at a time). */
+  engineer(input: unknown, signal?: AbortSignal): Promise<EngTurn>;
   /** True when the server asks for an access code before using the AI. */
   needsCode: boolean;
+  /** True when the Engenheiro may use the AI without the code. */
+  engOpen: boolean;
 }
 
 export const DEFAULT_ENDPOINT = '/.netlify/functions/agent';
@@ -93,7 +100,7 @@ export function createAgent(o: AgentOptions): Agent {
     }
   }
 
-  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor' | 'boxes' | 'fcr', input: unknown, signal?: AbortSignal): Promise<unknown> {
+  async function viaNetlify(task: 'interview' | 'briefing' | 'advisor' | 'boxes' | 'fcr' | 'eng', input: unknown, signal?: AbortSignal): Promise<unknown> {
     const f = o.fetchImpl || fetch;
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), timeoutMs);
@@ -120,6 +127,7 @@ export function createAgent(o: AgentOptions): Agent {
   return {
     mode: o.mode,
     needsCode: o.mode === 'netlify' && !!o.needsCode,
+    engOpen: o.mode === 'artifact' || !o.needsCode || !!o.engOpen,
     async interview(input, signal) {
       const raw = o.mode === 'artifact' ? await viaSample(buildInterviewPrompt(input), !!input.research) : await viaNetlify('interview', input, signal);
       const turn = sanitizeTurn(raw);
@@ -148,6 +156,14 @@ export function createAgent(o: AgentOptions): Agent {
       if (!r.pm.text && !r.rm.text) throw new AgentError('bad_output');
       return r;
     },
+    async engineer(raw, signal) {
+      const inp = engInput(raw);
+      if (!inp) throw new AgentError('bad_output');
+      const out = o.mode === 'artifact' ? await viaSample(buildEngineerPrompt(inp)) : await viaNetlify('eng', inp, signal);
+      const turn = sanitizeEngineerTurn(out, inp.known);
+      if (!turn.reply) throw new AgentError('bad_output');
+      return turn;
+    },
   };
 }
 
@@ -170,8 +186,8 @@ export async function detectAgent(opts: { sample?: SampleFn | null; endpoint?: s
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), 5000);
     const r = await f(endpoint, { method: 'GET', signal: ctl.signal }).finally(() => clearTimeout(tm));
-    const b = await r.json().catch(() => null) as { ready?: boolean; code?: boolean } | null;
-    return r.ok && b && b.ready ? createAgent({ mode: 'netlify', endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true }) : null;
+    const b = await r.json().catch(() => null) as { ready?: boolean; code?: boolean; engOpen?: boolean } | null;
+    return r.ok && b && b.ready ? createAgent({ mode: 'netlify', endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
   } catch {
     return null;
   }

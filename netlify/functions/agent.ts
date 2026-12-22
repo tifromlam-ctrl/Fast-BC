@@ -8,6 +8,8 @@
  *   FBC_ALLOWED_ORIGIN   optional. If set, only this origin may call the function.
  *   FBC_WEB_SEARCH       optional. "off" disables the market research web search.
  *   FBC_ACCESS_CODE      optional. If set, people must type this code in the app to use the AI.
+ *   FBC_ENG_OPEN         optional. "on" lets "Fale com o Engenheiro" use the AI without the access code
+ *                        (only that prompt), so shop floor phones from the QR code get the AI too.
  *
  * The browser sends {task, input}; the prompts are built here, so the endpoint can't be
  * used as a general-purpose LLM proxy with your key.
@@ -16,7 +18,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { codeOk, codeRequired } from '../../src/server/access';
 import { ROLES, type Role,
   advisorInput, buildAdvisorPrompt, sanitizeAdvisor, boxesInput, buildBoxesPrompt, sanitizeBoxes,
-  fcrReviewInput, buildFcrReviewPrompt, sanitizeFcrReview,
+  fcrReviewInput, buildFcrReviewPrompt, sanitizeFcrReview, engInput, buildEngineerPrompt, sanitizeEngineerTurn, type EngInput,
   buildBriefingPrompt, buildInterviewPrompt, sanitizeBriefing, sanitizeTurn, LIMITS, TPLS,
   type BriefFacts, type ChatLine, type InterviewInput, type Tpl,
 } from '../../src/services/agentPrompts';
@@ -100,20 +102,21 @@ export default async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors ? { 'access-control-allow-origin': cors, 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type, x-fbc-code' } : {} });
 
   const ready = !!process.env.ANTHROPIC_API_KEY && !!process.env.ANTHROPIC_MODEL;
-  if (req.method === 'GET') return json(200, { ready, code: codeRequired() }, cors);
+  if (req.method === 'GET') return json(200, { ready, code: codeRequired(), engOpen: process.env.FBC_ENG_OPEN === 'on' }, cors);
   if (req.method !== 'POST') return json(405, { ok: false, code: 'method' }, cors);
   if (!ready) return json(503, { ok: false, code: 'unavailable', message: 'Set ANTHROPIC_API_KEY and ANTHROPIC_MODEL in Netlify.' }, cors);
-  if (!codeOk(req)) return json(401, { ok: false, code: 'need_code' }, cors);
 
   const rawText = await req.text();
   if (rawText.length > LIMITS.body) return json(413, { ok: false, code: 'too_large' }, cors);
   let body: { task?: string; input?: unknown };
   try { body = JSON.parse(rawText); } catch { return json(400, { ok: false, code: 'bad_request' }, cors); }
+  if (!codeOk(req) && !(body.task === 'eng' && process.env.FBC_ENG_OPEN === 'on')) return json(401, { ok: false, code: 'need_code' }, cors);
 
   let prompt = '', maxTokens = 2000, research = false;
   const task = body.task;
   let facts: BriefFacts | null = null;
   let advKeys: string[] = [];
+  let eng: EngInput | null = null;
   if (task === 'interview') {
     const inp = interviewInput(body.input);
     if (!inp) return json(400, { ok: false, code: 'bad_request' }, cors);
@@ -138,6 +141,10 @@ export default async (req: Request): Promise<Response> => {
     const inp = fcrReviewInput(body.input);
     if (!inp) return json(400, { ok: false, code: 'bad_request' }, cors);
     prompt = buildFcrReviewPrompt(inp); maxTokens = 1000;
+  } else if (task === 'eng') {
+    eng = engInput(body.input);
+    if (!eng) return json(400, { ok: false, code: 'bad_request' }, cors);
+    prompt = buildEngineerPrompt(eng); maxTokens = 700;
   } else return json(400, { ok: false, code: 'bad_task' }, cors);
 
   const client = new Anthropic();
@@ -162,7 +169,7 @@ export default async (req: Request): Promise<Response> => {
     if (msg.stop_reason === 'refusal') return json(200, { ok: false, code: 'refused' }, cors);
     let parsed: unknown;
     try { parsed = tools ? parseFromBlocks(msg.content as Block[]) : parseJson(textOf(msg as { content: Block[] })); } catch { return json(502, { ok: false, code: 'bad_output' }, cors); }
-    const data = task === 'interview' ? sanitizeTurn(parsed) : task === 'advisor' ? sanitizeAdvisor(parsed, advKeys) : task === 'boxes' ? sanitizeBoxes(parsed) : task === 'fcr' ? sanitizeFcrReview(parsed) : sanitizeBriefing(parsed);
+    const data = task === 'interview' ? sanitizeTurn(parsed) : task === 'advisor' ? sanitizeAdvisor(parsed, advKeys) : task === 'boxes' ? sanitizeBoxes(parsed) : task === 'fcr' ? sanitizeFcrReview(parsed) : task === 'eng' ? sanitizeEngineerTurn(parsed, (eng as EngInput).known) : sanitizeBriefing(parsed);
     return json(200, { ok: true, data }, cors);
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) return json(429, { ok: false, code: 'rate_limited' }, cors);

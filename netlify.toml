@@ -11,3 +11,14 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# The factory QR code points to /ideias: the same page opens in the shop-floor mode (no sign-in).
+[[redirects]]
+  from = "/ideias"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/ideias/*"
+  to = "/:splat"
+  status = 200

@@ -909,7 +909,8 @@
       ${it('new', '', 'flag', t('m.new'), t('m.new.d'))}
       ${it('fcr', '', 'margin', t('m.fcr'), t('m.fcr.d'))}
       ${S.fcr && S.fcr.list && S.fcr.list.length ? it('fcr-ideas', '', 'table', t('fcr.ideas'), t('fcr.ideas.n', S.fcr.list.length)) : ''}
-      </nav><p class="mut sm foot">${t('saved')}</p>`;
+      ${IDX && resp() ? it('kanban', '', 'board', t('m.kanban'), t('m.kanban.d')) + it('stats', '', 'margin', t('m.stats'), t('m.stats.d')) : ''}
+      </nav><p class="mut sm foot">${t('saved')}${IDX && resp() ? ` · <button class="lnk" data-a="logout">${esc(t('kb.out'))}</button>` : ''}</p>`;
   }
   function newHTML() {
     const card = (k, feat) => `<button class="mode${feat ? ' feat' : ''}" data-a="tpl" data-v="${k}"><span class="tag${k === 'biz' ? ' new' : ''}">${t('tag.' + k)}</span><span class="art">${ART[k]}</span><span class="tx"><b>${t('tpl.' + k)}</b><span>${t('tpl.' + k + '.d')}</span></span></button>`;
@@ -1126,9 +1127,21 @@
     $('#langb').textContent = S.lang === 'pt' ? 'PT' : 'EN';
     { const ib = $('#ideasb'), nI = S.fcr && Array.isArray(S.fcr.list) ? S.fcr.list.length : 0; if (ib) { ib.innerHTML = ICON.margin + `<span>${esc(t('fcr.ideas'))}</span>${nI ? `<b class="hbn">${nI}</b>` : ''}`; ib.setAttribute('aria-label', t('fcr.ideas.n', nI)); ib.hidden = !FC; } }
     ro.disconnect();
-    const ae = document.activeElement, focusK = keep && ae && ae.dataset && ae.dataset.k, focusF = keep && ae && ae.dataset && ae.dataset.fk;
+    const ae = document.activeElement, focusK = keep && ae && ae.dataset && ae.dataset.k, focusF = keep && ae && ae.dataset && ae.dataset.fk, focusI = keep && ae && ae.dataset && (ae.dataset.ek ? ['ek', ae.dataset.ek] : ae.dataset.kk && ae.dataset.kk !== 'st' ? ['kk', ae.dataset.kk] : ae.dataset.ik ? ['ik', ae.dataset.ik] : null);
     let h;
-    if (S.view === 'home') h = homeHTML();
+    if (opMode && !OP_VIEWS.includes(S.view)) S.view = 'fcrh';
+    if (RESP_VIEWS.includes(S.view) && !resp()) S.view = 'home';
+    const gated = IDX && isGated();
+    document.body.dataset.mode = opMode ? 'op' : gated ? 'gate' : 'full';
+    { const ub = $('#userb'), ib = $('#ideasb'); if (ub) ub.hidden = opMode || gated; if (ib && (opMode || gated)) ib.hidden = true; }
+    if (gated) h = ui.gate === 'resp' ? respHTML() : gateHTML();
+    else if (ui.gate === 'resp' && opMode) h = respHTML();
+    else if (S.view === 'home') h = homeHTML();
+    else if (S.view === 'fcrh') h = fcrhHTML();
+    else if (S.view === 'eng') h = engHTML();
+    else if (S.view === 'track') h = trackHTML();
+    else if (S.view === 'kanban') h = kanbanHTML();
+    else if (S.view === 'stats') h = statsHTML();
     else if (S.view === 'new') h = newHTML();
     else if (S.view === 'cases') h = casesHTML();
     else if (S.view === 'learn' || S.view === 'train') { S.view = 'learn'; h = learnHTML(); }
@@ -1139,7 +1152,7 @@
       if (!c) { S.view = 'home'; return render(); }
       h = S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
     }
-    app.className = 'v-' + S.view;
+    app.className = 'v-' + (gated ? 'gate' : S.view);
     app.innerHTML = h;
     if (S.view === 'case' || S.view === 'chal' || S.view === 'setup') {
       if (!keep) { prev = {}; lastEval = null; }
@@ -1149,9 +1162,11 @@
       if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); }
     }
     if (S.view === 'agent') sizeComposer();
-    if (S.view === 'fcr') paintFcr();
+    if (S.view === 'fcr' && !gated) paintFcr();
     if (focusF) { const el = $(`[data-fk="${focusF}"]`); if (el && el.focus) el.focus(); }
     if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
+    if (focusI) { const el = $(`[data-${focusI[0]}="${focusI[1]}"]`); if (el && el.focus) { el.focus(); if (el.setSelectionRange && /^(text|search|)$/.test(el.type || '') && el.value) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number fields */ } } } }
+    if (S.view === 'eng') engFocus();
     save();
   }
 
@@ -2001,6 +2016,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     }
     if (el.id === 'adv-q') ui.advq = el.value;
     if (el.id === 'xr-in' && ui.xr) ui.xr.draft = el.value;
+    if (el.id === 'eng-in' && S.eng) { S.eng.draft = el.value; save(); }
   }
   const MIC_ERR = { not_granted: 'mic.denied', rate_limited: 'mic.busy', no_speech: 'mic.nospeech', time_limit: 'mic.limit', upstream_error: 'mic.err', hidden: 'rec.hidden', viewer_stopped: 'rec.hidden' };
   function micReasonNote(id, reason) {
@@ -3090,10 +3106,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
 
   function act(a, v, b) {
-    if (a && a.indexOf('fcr-') === 0 && fcrAct(a, v)) return;
+    if (a && a.indexOf('fcr-') === 0 && a !== 'fcr-form' && fcrAct(a, v)) return;
+    if (IDX && ideaAct(a, v, b)) return;
     const c = curCase(), now = Date.now(), s = c && sess(c);
     switch (a) {
-      case 'home': ui.menu = false; go('home'); break;
+      case 'home': ui.menu = false; go(opMode ? 'fcrh' : 'home'); break;
       case 'new': ui.door = null; go('new'); break;
       case 'cases': ui.menu = false; ui.syncNote = false; go('cases'); break;
       case 'skin': S.skin = S.skin === 'night' ? 'day' : 'night'; render(true); break;
@@ -3121,10 +3138,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'learn': ui.menu = false; ui.learnTab = ui.learnTab || 'guides'; go('learn'); break;
       case 'ltab': ui.learnTab = v; render(true); break;
       case 'board': boardNew(); break;
-      case 'fcr': ui.fcrErr = false; go('fcr'); break;
+      case 'fcr': ui.fcrErr = false; go(IDX ? 'fcrh' : 'fcr'); break;
       case 'umenu': ui.menu = !ui.menu; ui.login = null; paintUser(); { const f = ui.menu && $('#umenu .umi'); if (f) f.focus(); } break;
       case 'login': openLogin(''); break;
-      case 'logout': ui.menu = false; if (auth) auth.signOut().then(() => render(true)); break;
+      case 'logout': ui.menu = false; if (IDX) { respOut(); break; } if (auth) auth.signOut().then(() => render(true)); break;
       case 'lg-x': closeLogin(); break;
       case 'lg-tab': if (ui.login) { ui.login.tab = ui.login.tab === 'up' ? 'in' : 'up'; ui.login.err = null; paintUser(); } break;
       case 'lg-go': break; // handled by the form's submit
@@ -3349,6 +3366,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   rep.addEventListener('toggle', (ev) => { if (ev.target && ev.target.id === 'rdw') ui.drawer = ev.target.open; }, true);
   app.addEventListener('input', (ev) => {
     const el = ev.target, c = curCase();
+    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { if (el.tagName !== 'SELECT' && el.type !== 'checkbox') ideaInput(el, false); return; }
     if (el.dataset && el.dataset.fk) {
       if (el.type === 'checkbox' || el.tagName === 'SELECT') return; // handled on change
       fcrSet(el.dataset.fk, el); paintFcr(); save(); return;
@@ -3400,6 +3418,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   app.addEventListener('toggle', (ev) => { if (ev.target && ev.target.classList && ev.target.classList.contains('wa-und')) ui.agUnd = ev.target.open; }, true);
   app.addEventListener('change', (ev) => {
     const el = ev.target, c = curCase();
+    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { ideaInput(el, true); return; }
     if (el.dataset && el.dataset.fk) {
       const p = el.dataset.fk;
       if (el.type !== 'checkbox' && el.tagName !== 'SELECT' && p !== 'sop') return;
@@ -3538,7 +3557,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       : `<div class="in"><input type="${o.type || 'number'}" data-fk="${k}" value="${esc(val)}"${o.type && o.type !== 'number' ? '' : ` inputmode="decimal" step="${o.step || 'any'}" min="${o.min == null ? 0 : o.min}"${o.max != null ? ` max="${o.max}"` : ''}`}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.ro ? ' readonly' : ''} aria-label="${esc(label)}">${o.unit ? `<span class="u">${esc(o.unit)}</span>` : ''}</div>`;
     return `<label class="fld${o.cls ? ' ' + o.cls : ''}"><span class="sm mut">${esc(label)}${o.req ? ' *' : ''}</span>${inp}${o.hint ? `<small class="mut">${esc(o.hint)}</small>` : ''}</label>`;
   }
-  const fcrBack = () => `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button><span class="grow"></span><button class="chip" data-a="fcr-ideas">${ICON.table}<span>${esc(t('fcr.ideas.n', fcrS().list.length))}</span></button></div>`;
+  const fcrBack = () => `<div class="bar2"><button class="back" data-a="${IDX ? 'fcr' : 'home'}">${ICON.back}<span>${t(IDX ? 'fcr.h1' : 'menu')}</span></button><span class="grow"></span><button class="chip" data-a="fcr-ideas">${ICON.table}<span>${esc(t('fcr.ideas.n', fcrS().list.length))}</span></button></div>`;
   function fcrHTML() {
     if (!FC) return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div><p class="mut">${t('fcr.noeng')}</p>`;
     const st = fcrS(), f = st.cur, cu = f.cur, sy = fcrSopY(f), yph = sy ? String(sy) : '';
@@ -3595,8 +3614,9 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.act.t')}</h2><div class="fcr-acts">
         <button class="btn pri" data-a="fcr-save">${ICON.check}<span>${t('fcr.save')}</span></button>
         <button class="btn" data-a="fcr-pdf" id="fcr-pdfb">${ICON.report}<span>${t('fcr.pdf')}</span></button>
-        <button class="btn" data-a="fcr-case" data-v="mob">${ICON.flow || ICON.table}<span>${t('fcr.tocase')}</span></button>
-        <button class="btn" data-a="fcr-case" data-v="board">${ICON.board}<span>${t('fcr.toboard')}</span></button>
+        ${IDX && repo ? `<button class="btn" data-a="fcr-send">${ICON.send}<span>${t('fcr.send')}</span></button>` : ''}
+        ${opMode ? '' : `<button class="btn" data-a="fcr-case" data-v="mob">${ICON.flow || ICON.table}<span>${t('fcr.tocase')}</span></button>
+        <button class="btn" data-a="fcr-case" data-v="board">${ICON.board}<span>${t('fcr.toboard')}</span></button>`}
         <button class="btn ghost" data-a="fcr-new">${ICON.plus}<span>${t('fcr.new')}</span></button></div>
         <p class="sm mut" id="fcr-actn" role="status"></p><p class="sm mut">${t('fcr.act.h')}</p></section></div>`;
     return `${fcrBack()}
@@ -3758,7 +3778,19 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   /* Opens the idea as a business case (Make or Buy) or in the board room, with its numbers already filled in. */
   function fcrToCase(mode) {
-    const st = fcrS(), f = st.cur, c = fcrCosts(f), sy = fcrSopY(f), m = /^(\d{4})-(\d{2})$/.exec(f.sop || ''), now = new Date();
+    const st = fcrS(), f = st.cur, c = fcrCosts(f), sy = fcrSopY(f);
+    const n = fcrCase(f, fcrName(f));
+    f.caseId = n.id;
+    const i = st.list.findIndex((x) => x.f.uid === f.uid);
+    if (i >= 0) st.list[i] = { f: clone(f), at: Date.now() }; else st.list.unshift({ f: clone(f), at: Date.now() });
+    S.cid = n.id;
+    if (mode === 'board') { const r = fcrCalc(f); n.room = 'board'; n.chat = [{ role: 'assistant', text: t('fcr.brd.hi', fcrName(f), r.valid ? fMo(r.annualSaving, f) : '—', fMo(c.total, f)), q: [], opts: [], sug: [], spk: 'vp', src: [], devil: [], board: true }]; n.agent = { tplLock: true, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} }; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent'); }
+    else { S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); }
+    return sy;
+  }
+  /* The idea's numbers as a Make or Buy case (also used when the person in charge promotes a protocol). */
+  function fcrCase(f, name) {
+    const c = fcrCosts(f), m = /^(\d{4})-(\d{2})$/.exec(f.sop || ''), now = new Date();
     const lt = m ? Math.max(0, (+m[1] - now.getFullYear()) * 12 + (+m[2] - 1 - now.getMonth())) : 0;
     const items = [['tool', t('fcr.c.tool')], ['mfg', t('fcr.c.mfg')]].filter(([k]) => c[k] > 0).map(([k, n]) => item(n, c[k]))
       .concat(c.L.filter((x) => x.k === 'x' && x.v > 0 && x.kind !== 'test').map((x) => item(x.name || t('fcr.xk.' + x.kind), x.v)));
@@ -3767,14 +3799,20 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (c.sup > 0) dev.push({ id: uid(), name: t('fcr.c.sup'), kind: 'val', ph: 'dev', h: 0, val: c.sup });
     for (const x of c.L) if (x.k === 'x' && x.v > 0 && x.kind === 'test') dev.push({ id: uid(), name: x.name || t('fcr.xk.test'), kind: 'val', ph: 'test', h: 0, val: x.v });
     const n = addCase(mk('mob', { Ca: c0(f.current), Cp: c0(f.future), V: c0(f.qty), per: 'y', LT: lt }, { capex: { on: items.length > 0, items }, dev: { on: dev.length > 0, Dm: '', lines: dev } },
-      { example: false, name: fcrName(f), cur: f.cur, r: c0(f.rate) || FCR_APP_RATE, H: Math.min(10, Math.max(1, Math.round(c0(f.hz)) || 3)) }));
-    f.caseId = n.id;
-    const i = st.list.findIndex((x) => x.f.uid === f.uid);
-    if (i >= 0) st.list[i] = { f: clone(f), at: Date.now() }; else st.list.unshift({ f: clone(f), at: Date.now() });
-    S.cid = n.id;
-    if (mode === 'board') { const r = fcrCalc(f); n.room = 'board'; n.chat = [{ role: 'assistant', text: t('fcr.brd.hi', fcrName(f), r.valid ? fMo(r.annualSaving, f) : '—', fMo(c.total, f)), q: [], opts: [], sug: [], spk: 'vp', src: [], devil: [], board: true }]; n.agent = { tplLock: true, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} }; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent'); }
-    else { S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); }
-    return sy;
+      { example: false, name, cur: f.cur, r: c0(f.rate) || FCR_APP_RATE, H: Math.min(10, Math.max(1, Math.round(c0(f.hz)) || 3)) }));
+    return n;
+  }
+  /* The form, as a draft protocol: the same summary card as the Engenheiro, then the sender's sector. */
+  function fcrDraft(f) {
+    const c = fcrCosts(f), form = clone(f);
+    delete form.img;
+    const fin = IDX.computeFinancials({ cur: f.cur, current: fNum(f.current), future: fNum(f.future), qty: fNum(f.qty), oneTime: c.total, informal: true, form });
+    return {
+      title: fcrName(f), summary: [f.why, f.note].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n'), rawConversation: [],
+      submissionMode: 'direct_form', financials: fin, estimateOrigin: 'Estimativa informal',
+      validationPending: IDX.pendingFor({ origin: 'Estimativa informal', current: fin.current, future: fin.future, qty: fin.qty, adapt: c.total > 0 ? 'tool' : 'none', oneTime: c.total }).map((k) => t('eng.' + k)),
+      facts: { waste: [], freqN: null, freqPer: 'year', freqWhat: 'parts', adapt: c.total > 0 ? 'tool' : 'none' }, lang: S.lang, fromUid: f.uid,
+    };
   }
   /* A picture of the part or the concept, shrunk so the saved idea stays small. */
   function fcrImg(file) {
@@ -3821,7 +3859,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'fcr-ask': fcrAsk(); break;
       case 'fcr-pdf': fcrPdf(f, $('#fcr-pdfb')); break;
       case 'fcr-lpdf': { const x = st.list[+v]; if (x) fcrPdf(x.f, null); break; }
-      case 'fcr-case': fcrToCase(v === 'board' ? 'board' : 'mob'); break;
+      case 'fcr-case': if (opMode) break; fcrToCase(v === 'board' ? 'board' : 'mob'); break;
+      case 'fcr-send': if (!IDX || !repo) break; if (!fcrHas(f)) { ui.fcrErr = true; render(true); break; } fcrKeep(st); { const E2 = engReset(fcrDraft(f)); E2.id.name = f.owner || ''; } go('eng'); break;
       case 'fcr-ideas': go('fcrl'); break;
       case 'fcr-save': { const upd = fcrKeep(st); render(true); { const n = $('#fcr-actn'); if (n) n.textContent = t(upd ? 'fcr.saved2' : 'fcr.saved'); } break; }
       case 'fcr-load': { const x = st.list[+v]; if (x) { st.cur = fcrMig(clone(x.f)); go('fcr'); window.scrollTo(0, 0); } break; }
@@ -3832,6 +3871,528 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     save();
     return true;
   }
+
+  /* ---------- V7.2: shop floor door, "Fale com o Engenheiro", Kanban and statistics ---------- */
+  const IDX = self.FBCIdeas;
+  let repo = IDX ? IDX.createLocalRepo() : null;
+  const OP_VIEWS = ['fcrh', 'eng', 'track', 'fcr', 'fcrl'], RESP_VIEWS = ['kanban', 'stats'];
+  const MODE_KEY = 'fbc.mode';
+  const ses = {
+    get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+  };
+  // The factory QR code opens /ideias (Netlify redirect), ?modo=ideias or #ideias.
+  const qrEntry = (() => { try { return /(^|\/)ideias\/?$/i.test(location.pathname) || /[?&]modo=ideias(&|$)/i.test(location.search) || /^#\/?ideias$/i.test(location.hash); } catch (e) { return false; } })();
+  let opMode = qrEntry || ses.get(MODE_KEY) === 'op', opLock = qrEntry || ses.get(MODE_KEY + '.lock') === '1';
+  if (qrEntry) { ses.set(MODE_KEY, 'op'); ses.set(MODE_KEY + '.lock', '1'); }
+  function setOp(on) {
+    opMode = !!on;
+    if (!on) { opLock = false; ses.set(MODE_KEY + '.lock', null); }
+    ses.set(MODE_KEY, on ? 'op' : null);
+  }
+  const gateOn = () => metaC('fbc-gate') !== 'off';
+  /** The person in charge: the server session on Netlify, the app's own sign-in in the local demo. */
+  function resp() {
+    if (repo && repo.mode === 'netlify') return repo.session();
+    const u = user();
+    return u ? { name: u.name || '', email: u.email, role: 'admin' } : null;
+  }
+  const respName = () => { const r = resp(); return r ? (r.name || t('kb.resp')) : t('kb.resp'); };
+  const isGated = () => !opMode && gateOn() && !resp();
+  const HAT = (cls) => `<svg viewBox="0 0 64 64" class="hat${cls ? ' ' + cls : ''}" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="var(--card2)" stroke="var(--line)" stroke-width="2"/><path d="M15 37c0-10 7.6-18 17-18s17 8 17 18z" fill="var(--acc)"/><rect x="29" y="16" width="6" height="12" rx="2" fill="var(--acc3)"/><rect x="10" y="36" width="44" height="6" rx="3" fill="var(--acc)"/><circle cx="25.5" cy="47.5" r="2" fill="var(--ink)"/><circle cx="38.5" cy="47.5" r="2" fill="var(--ink)"/><path d="M25 52.5c4 3 10 3 14 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  const stLabel = (s) => t('st.' + s);
+  const orgLabel = (o) => t('org.' + Math.max(0, IDX ? IDX.ORIGINS.indexOf(o) : 0));
+  const dt = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(fLoc()) + ' ' + d.toLocaleTimeString(fLoc(), { hour: '2-digit', minute: '2-digit' }); };
+  const moneyI = (v, cur) => (v == null || !isFinite(v) ? '—' : money(v, { cur: cur || 'BRL' }, Math.abs(v) < 1000));
+  const repoNote = () => (repo && repo.mode === 'netlify' ? '' : `<p class="sm mut op-note">${t(repo && repo.cfg === 'missing' ? 'idea.n.cfg' : 'idea.n.local')}</p>`);
+
+  /* The entrance: two doors. */
+  function gateHTML() {
+    const door = (a, ic, b, s) => `<button class="mi door" data-a="${a}"><span class="mic">${ic}</span><span><b>${b}</b><small>${s}</small></span>${ICON.next}</button>`;
+    return `<section class="title"><span class="kick">${t('gate.kick')}</span><h1 class="ttl1">Fast <em>Business</em><br>Case</h1><p class="lead">${t('gate.lead')}</p></section>
+      <nav class="menu doors" aria-label="${esc(t('gate.kick'))}">
+      ${door('door-op', HAT('sm'), esc(t('m.fcr')), esc(t('gate.op.d')))}
+      ${door('door-resp', ICON.user, esc(t('gate.resp')), esc(t('gate.resp.d')))}
+      </nav>`;
+  }
+  function respHTML() {
+    const net = repo && repo.mode === 'netlify', loc = !net && auth && auth.mode === 'local';
+    const R = ui.resp || (ui.resp = { tab: loc && !auth.hasAccounts() ? 'up' : 'in', err: '', busy: false, e: '', n: '' });
+    const up = loc && R.tab === 'up';
+    const note = net ? 'resp.n.net' : repo && repo.cfg === 'missing' ? 'resp.n.cfg' : !auth ? 'resp.n.none' : auth.mode === 'local' ? 'resp.n.local' : 'resp.n.sb';
+    return `<div class="bar2"><button class="back" data-a="resp-back">${ICON.back}<span>${t('gate.back')}</span></button></div>
+      <section class="fcr-top"><span class="kick">${t('gate.resp')}</span><h1 class="ttl1">${t(up ? 'resp.up' : 'resp.in')}</h1><p class="lead">${t('resp.lead')}</p></section>
+      <form id="resp-form" class="card resp-f" novalidate>
+        ${up ? `<label class="lgf"><span>${t('lg.name')}</span><input id="rs-n" autocomplete="name" maxlength="60" value="${esc(R.n)}"></label>` : ''}
+        <label class="lgf"><span>${t('lg.email')}</span><input id="rs-e" type="email" inputmode="email" autocomplete="username" required value="${esc(R.e)}"></label>
+        <label class="lgf"><span>${t('lg.pw')}</span><input id="rs-p" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="8" required></label>
+        ${R.err ? `<p class="lg-err" role="alert">${esc(t('resp.e.' + R.err))}</p>` : ''}
+        <button class="btn pri big" type="submit"${R.busy ? ' disabled' : ''}>${R.busy ? '<span class="spin"></span>' : ''}<span>${t(up ? 'resp.up.b' : 'resp.in.b')}</span></button>
+      </form>
+      ${loc ? `<button class="lnk" data-a="resp-tab">${t(up ? 'resp.sw.in' : 'resp.sw.up')}</button>` : ''}
+      <p class="mut sm lg-note">${t(note)}</p>`;
+  }
+  function respGo() {
+    const R = ui.resp;
+    if (!R || R.busy) return;
+    const val = (s) => (($(s) || {}).value || '');
+    const e = val('#rs-e'), p = val('#rs-p'), n = val('#rs-n');
+    R.e = e; R.n = n; R.busy = true; R.err = ''; render(true);
+    const net = repo && repo.mode === 'netlify';
+    const pr = net ? repo.login(e, p) : !auth ? Promise.reject({ code: 'unavailable' }) : R.tab === 'up' && auth.mode === 'local' ? auth.signUp(e, p, n) : auth.signIn(e, p);
+    pr.then(() => {
+      ui.resp = null; ui.gate = null; setOp(false);
+      if (!RESP_VIEWS.includes(S.view) && (OP_VIEWS.includes(S.view) || S.view === 'home')) S.view = 'home';
+      render();
+    }, (err) => { R.busy = false; R.err = (err && err.code) || 'unavailable'; if (!has('resp.e.' + R.err)) R.err = 'unavailable'; render(true); const f = $('#rs-p'); if (f) f.focus(); });
+  }
+  function respOut() {
+    if (repo) repo.logout();
+    ui.kb = null; ui.resp = null; ui.gate = null; ui.menu = false;
+    const done = () => { S.view = 'home'; render(); };
+    if (auth && auth.current()) auth.signOut().then(done, done); else done();
+  }
+
+  /* The Fast Redução de Custo landing: the Engenheiro first, the form second, the follow-up last. */
+  function fcrhHTML() {
+    const nI = fcrS().list.length;
+    return `<div class="bar2">${opMode ? '' : `<button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button>`}<span class="grow"></span>${nI ? `<button class="chip" data-a="fcr-ideas">${ICON.table}<span>${esc(t('fcr.ideas.n', nI))}</span></button>` : ''}</div>
+      <section class="fcr-top"><span class="kick">${t('fcrh.kick')}</span><h1 class="ttl1">${t('fcr.h1')}</h1><p class="lead">${t('fcrh.lead')}</p></section>
+      <div class="fcrh">
+        <button class="eng-door" data-a="eng">${HAT()}<span><b>${t('eng.t')}</b><small>${t('eng.sub')}</small></span>${ICON.next}</button>
+        <button class="btn fcrh-b" data-a="fcr-form">${ICON.table}<span>${t('fcrh.direct')}</span></button>
+        <button class="lnk fcrh-t" data-a="track">${t('trk.t')}</button>
+      </div>
+      ${opMode ? `<p class="opfoot sm"><button class="lnk" data-a="door-resp">${t('gate.resp')}</button>${opLock ? '' : ` · <button class="lnk" data-a="door-exit">${t('gate.exit')}</button>`}</p>` : ''}`;
+  }
+
+  /* ---------- Fale com o Engenheiro ---------- */
+  const curDef = () => (S.lang === 'pt' ? 'BRL' : 'USD');
+  const engAI = () => !!(agent && agent.engineer && (agent.engOpen || getCode()));
+  function engReset(pre) {
+    const ai = !pre && engAI();
+    S.eng = { ans: IDX.emptyAnswers(curDef()), msgs: [], step: 'idea', ai, phase: pre ? 'review' : 'chat', draft: '', id: { name: '', sector: '', contact: '' }, receipt: null, pre: pre || null, err: '', fixing: false };
+    if (!pre) {
+      S.eng.msgs.push({ role: 'engineer', text: t(ai ? 'eng.hi.ai' : 'eng.hi') });
+      if (!ai) S.eng.msgs.push({ role: 'engineer', text: t('eng.q.idea') });
+    }
+    ui.engFix = false; ui.engCopied = false;
+    return S.eng;
+  }
+  function engS() { if (!S.eng || !S.eng.ans || !Array.isArray(S.eng.msgs)) engReset(); return S.eng; }
+  function engDraftNow() {
+    const E2 = engS();
+    if (E2.pre) return E2.pre;
+    const d = IDX.engDraft(E2.ans, E2.msgs.map((m) => ({ role: m.role, text: m.text })), S.lang);
+    d.validationPending = d.validationPending.map((k) => t('eng.' + k));
+    return d;
+  }
+  function engEcho(st, a) {
+    const cu = { cur: a.cur };
+    if (st === 'idea') return a.idea + (a.waste.length ? '\n(' + a.waste.map((w) => t('eng.w.' + w)).join(', ') + ')' : '');
+    const note = (x) => (x ? '\n' + x : '');
+    if (st === 'freq') return (a.freqUnknown ? t('eng.f.unk') : t('eng.f.echo', nf(a.freqN, 2), t('eng.what.' + a.freqWhat), t('eng.per.' + a.freqPer))) + note(a.freqNote);
+    if (st === 'adapt') return t('eng.ad.' + a.adapt) + (a.investment != null ? ' · ' + moneyI(a.investment, a.cur) : '') + note(a.adaptNote);
+    const p = [];
+    if (a.current != null) p.push(t('eng.e.now', money(a.current, cu, true)));
+    if (a.future != null) p.push(t('eng.e.after', money(a.future, cu, true)));
+    p.push(t('eng.or.' + a.originChoice));
+    return p.join(' · ') + note(a.costNote);
+  }
+  const NOTE_OF = { freq: 'freqNote', adapt: 'adaptNote', cost: 'costNote' };
+  function engAsk(E2, st) {
+    E2.step = st;
+    if (st === 'review') { E2.phase = 'review'; E2.msgs.push({ role: 'engineer', text: t('eng.done') }); return; }
+    E2.draft = st === 'idea' ? E2.ans.idea : E2.ans[NOTE_OF[st]] || '';
+    E2.msgs.push({ role: 'engineer', text: t('eng.q.' + st) });
+  }
+  /* Guided mode: store the answer as given and ask the next fixed question. */
+  function engNext() {
+    const E2 = engS(), a = E2.ans, st = E2.step, txt = String(E2.draft || '').trim();
+    if (st === 'idea') a.idea = txt; else if (NOTE_OF[st]) a[NOTE_OF[st]] = txt;
+    if (!IDX.stepDone(st, a)) { E2.err = t('eng.need.' + st); render(true); return; }
+    E2.err = ''; E2.draft = '';
+    E2.msgs.push({ role: 'user', text: engEcho(st, a) });
+    if (E2.fixing) { E2.fixing = false; const nx = IDX.firstOpen(a); if (nx === 'review') { E2.phase = 'review'; E2.step = 'review'; E2.msgs.push({ role: 'engineer', text: t('eng.done2') }); } else engAsk(E2, nx); }
+    else { const nx = IDX.firstOpen(a); if (nx !== 'review') E2.msgs.push({ role: 'engineer', text: t('eng.ack') }); engAsk(E2, nx); }
+    save(); render(true); engFocus();
+  }
+  /* AI mode: Claude reads the message and fills the same fields; on any failure the guided questions take over. */
+  let engCtl = null;
+  async function engSendAI() {
+    const E2 = engS(), txt = String(E2.draft || '').trim();
+    if (!txt || ui.engBusy) { if (!txt) { E2.err = t('eng.need.idea'); render(true); } return; }
+    E2.err = ''; E2.msgs.push({ role: 'user', text: txt }); E2.draft = ''; ui.engBusy = true; render(true);
+    try {
+      engCtl = new AbortController();
+      const turn = await agent.engineer({ lang: S.lang, cur: E2.ans.cur, history: E2.msgs.slice(0, -1).slice(-24), message: txt, known: E2.ans }, engCtl.signal);
+      E2.ans = Object.assign(turn.answers, { cur: turn.answers.cur || E2.ans.cur });
+      E2.msgs.push({ role: 'engineer', text: turn.reply });
+      E2.step = turn.step;
+      if (turn.step === 'review') E2.phase = 'review';
+    } catch (err) {
+      E2.ai = false;
+      if (!E2.ans.idea && E2.step === 'idea') E2.ans.idea = txt; // their own words, as typed
+      E2.msgs.push({ role: 'engineer', text: t('eng.ai.off') });
+      engAsk(E2, IDX.firstOpen(E2.ans));
+    }
+    ui.engBusy = false; engCtl = null; save();
+    if (S.view === 'eng') { render(true); engFocus(); }
+  }
+  function engFocus() { const l = $('#eng-log'); if (l) l.scrollTop = l.scrollHeight; }
+  function engSetOrigin(o) {
+    const E2 = engS();
+    if (!IDX.ORIGINS.includes(o)) return;
+    if (E2.pre) {
+      const F = E2.pre.financials;
+      E2.pre.estimateOrigin = o;
+      E2.pre.financials = IDX.computeFinancials({ cur: F.cur, current: F.current, future: F.future, qty: F.qty, oneTime: F.oneTime, informal: o === 'Estimativa informal', form: F.form });
+      E2.pre.validationPending = IDX.pendingFor({ origin: o, current: F.current, future: F.future, qty: F.qty, adapt: E2.pre.facts.adapt, oneTime: F.oneTime }).map((k) => t('eng.' + k));
+      return;
+    }
+    const back = { 'Estimativa informal': E2.ans.originChoice === 'unknown' ? 'unknown' : 'guess', 'Referência de sistema': 'system', 'Cotação': 'quote', 'Histórico': 'history' };
+    E2.ans.originChoice = back[o];
+  }
+  async function engSubmit() {
+    const E2 = engS();
+    if (ui.engBusy) return;
+    const d = Object.assign({}, engDraftNow(), { authorName: E2.id.name.trim() || IDX.ANON, sector: E2.id.sector.trim(), contact: E2.id.contact.trim() });
+    delete d.fromUid;
+    if (!d.sector) { E2.err = t('eng.need.sector'); render(true); const f = $('[data-ek="id.sector"]'); if (f) f.focus(); return; }
+    E2.err = ''; ui.engBusy = true; render(true);
+    try {
+      const p = await repo.submit(d);
+      E2.receipt = { protocol: p.protocol, title: p.title }; E2.phase = 'sent';
+      S.mine = [{ p: p.protocol, title: p.title, at: Date.now() }].concat((S.mine || []).filter((x) => x.p !== p.protocol)).slice(0, 20);
+      if (E2.pre && E2.pre.fromUid) { const it = fcrS().list.find((x) => x.f.uid === E2.pre.fromUid); if (it) it.f.protocol = p.protocol; }
+    } catch (err) {
+      const c = (err && err.code) || 'unavailable';
+      E2.err = t(has('eng.err.' + c) ? 'eng.err.' + c : 'eng.err.unavailable');
+    }
+    ui.engBusy = false; save(); render(true);
+  }
+  function engInputHTML(E2) {
+    const a = E2.ans, st = E2.step, cu = a.cur;
+    const ta = (ph) => `<div class="eng-ta"><textarea id="eng-in" data-ek="draft" rows="3" maxlength="2000" placeholder="${esc(ph)}" aria-label="${esc(ph)}">${esc(E2.draft || '')}</textarea>${micBtn('eng-in', ui.engBusy)}</div>${micNote('eng-in')}`;
+    const chip = (act2, v, on, lab) => `<button type="button" class="chip${on ? ' on' : ''}" data-a="${act2}" data-v="${v}" aria-pressed="${on}">${esc(lab)}</button>`;
+    const numF = (k, lab, unit) => `<label class="fld"><span class="sm mut">${esc(lab)}</span><div class="in"><input type="number" inputmode="decimal" min="0" step="any" data-ek="${k}" value="${a[k] == null ? '' : esc(a[k])}" aria-label="${esc(lab)}">${unit ? `<span class="u">${esc(unit)}</span>` : ''}</div></label>`;
+    const selF = (k, lab, opts) => `<label class="fld"><span class="sm mut">${esc(lab)}</span><select class="sel" data-ek="${k}" aria-label="${esc(lab)}">${opts.map(([v, tx]) => `<option value="${v}"${a[k] === v ? ' selected' : ''}>${esc(tx)}</option>`).join('')}</select></label>`;
+    const err = E2.err ? `<p class="lg-err" role="alert">${esc(E2.err)}</p>` : '';
+    if (E2.ai) {
+      return `<div class="eng-in">${ta(t('eng.ph.ai'))}${err}<div class="eng-acts"><button class="btn pri" data-a="eng-send"${ui.engBusy ? ' disabled' : ''}>${ui.engBusy ? '<span class="spin"></span>' : ''}<span>${t('eng.send')}</span></button><button class="lnk" data-a="eng-guided">${t('eng.toguided')}</button></div></div>`;
+    }
+    let body = '';
+    if (st === 'idea') body = ta(t('eng.ph.idea')) + `<p class="sm mut">${t('eng.waste')}</p><div class="chips">${IDX.WASTES.map((w) => chip('eng-waste', w, a.waste.includes(w), t('eng.w.' + w))).join('')}</div>`;
+    else if (st === 'freq') {
+      body = `<div class="eng-g3">${numF('freqN', t('eng.f.n'))}${selF('freqWhat', t('eng.f.what'), [['parts', t('eng.what.parts')], ['times', t('eng.what.times')]])}${selF('freqPer', t('eng.f.per'), ['day', 'week', 'month', 'year'].map((x) => [x, t('eng.per.' + x)]))}</div>
+        <div class="chips">${chip('eng-unk', '', a.freqUnknown, t('eng.f.unk'))}</div>${ta(t('eng.ph.more'))}`;
+    } else if (st === 'adapt') {
+      body = `<div class="eng-opts">${['none', 'tool', 'design', 'unknown'].map((x) => chip('eng-adapt', x, a.adapt === x, t('eng.ad.' + x))).join('')}</div>
+        ${a.adapt === 'tool' || a.adapt === 'design' ? numF('investment', t('eng.inv'), cu) : ''}${ta(t('eng.ph.more'))}`;
+    } else if (st === 'cost') {
+      body = `<div class="eng-g3">${numF('current', t('eng.c.now'), cu)}${numF('future', t('eng.c.after'), cu)}${selF('cur', t('fcr.ccy'), FCR_CURS.map((k) => [k, k]))}</div><p class="sm mut">${t('eng.c.h')}</p>
+        <p class="eng-oq"><b>${t('eng.orig.q')}</b></p><div class="eng-opts">${IDX.ORIGIN_CHOICES.map((o) => chip('eng-orig', o, a.originChoice === o, t('eng.or.' + o))).join('')}</div>${ta(t('eng.ph.more'))}`;
+    }
+    return `<div class="eng-in">${body}${err}<div class="eng-acts"><button class="btn pri" data-a="eng-next">${t('eng.next')}</button><span class="sm mut">${t('eng.stepn', Math.max(1, IDX.ENG_STEPS.indexOf(st) + 1), 4)}</span></div></div>`;
+  }
+  function engImpact(d) {
+    const F = d.financials, cu = F.cur, out = [];
+    if (F.annualSaving == null) out.push(t('eng.imp.none'));
+    else if (F.annualSaving <= 0) out.push(t('eng.imp.neg'));
+    else {
+      out.push(F.range ? t('eng.imp.range', moneyI(F.range.low, cu), moneyI(F.range.high, cu)) : t('eng.imp.pt', moneyI(F.annualSaving, cu)));
+      if (F.paybackMonths === 0) out.push(t('eng.imp.pb0'));
+      else if (F.paybackMonths != null) out.push(t('eng.imp.pb', nf(Math.max(1, Math.round(F.paybackMonths)))));
+    }
+    if (d.facts && (d.facts.freqPer === 'day' || d.facts.freqPer === 'week') && F.qty != null) out.push(t('eng.imp.days'));
+    return out.join(' ');
+  }
+  function engReviewHTML(E2) {
+    const d = engDraftNow();
+    return `<section class="card eng-rv" aria-labelledby="eng-rvt"><h2 id="eng-rvt">${t('eng.rv.t')}</h2>
+      <label class="fld"><span class="sm mut">${t('eng.rv.title')}</span><div class="in"><input type="text" data-ek="title" maxlength="120" value="${esc(d.title)}" aria-label="${esc(t('eng.rv.title'))}"></div></label>
+      <dl class="eng-dl"><dt>${t('eng.rv.what')}</dt><dd class="pre">${esc(d.summary || '—')}</dd>
+        <dt>${t('eng.rv.imp')}</dt><dd>${esc(engImpact(d))}</dd>
+        <dt>${t('eng.rv.orig')}</dt><dd><select class="sel" data-ek="origin" aria-label="${esc(t('eng.rv.orig'))}">${IDX.ORIGINS.map((o) => `<option value="${esc(o)}"${o === d.estimateOrigin ? ' selected' : ''}>${esc(orgLabel(o))}</option>`).join('')}</select></dd>
+        <dt>${t('eng.rv.val')}</dt><dd>${d.validationPending.length ? `<ul>${d.validationPending.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(t('eng.rv.val0'))}</dd></dl>
+      <p class="eng-ask"><b>${t('eng.rv.ask')}</b></p>
+      <div class="eng-acts"><button class="btn pri" data-a="eng-ok">${ICON.check}<span>${t('eng.ok')}</span></button><button class="btn" data-a="eng-fix">${t('eng.fix')}</button></div>
+      ${ui.engFix && !E2.ai && !E2.pre ? `<div class="chips" role="group" aria-label="${esc(t('eng.fix'))}">${IDX.ENG_STEPS.map((s) => `<button class="chip" data-a="eng-fixs" data-v="${s}">${esc(t('eng.s.' + s))}</button>`).join('')}</div>` : ''}</section>`;
+  }
+  function engIdentHTML(E2) {
+    const f = (k, lab, ph, ac, req) => `<label class="fld"><span class="sm mut">${esc(lab)}${req ? ' *' : ''}</span><div class="in"><input type="text" data-ek="id.${k}" maxlength="${k === 'contact' ? 120 : 80}" value="${esc(E2.id[k])}" placeholder="${esc(ph)}" autocomplete="${ac}" aria-label="${esc(lab)}"></div></label>`;
+    return `<section class="card eng-id"><h2>${t('eng.id.t')}</h2><p class="sm mut">${t('eng.id.d')}</p>
+      ${f('name', t('eng.id.name'), t('eng.id.name.ph'), 'name')}${f('sector', t('eng.id.sector'), t('eng.id.sector.ph'), 'organization-title', 1)}${f('contact', t('eng.id.contact'), t('eng.id.contact.ph'), 'email')}
+      ${E2.err ? `<p class="lg-err" role="alert">${esc(E2.err)}</p>` : ''}
+      <div class="eng-acts"><button class="btn pri" data-a="eng-submit"${ui.engBusy ? ' disabled' : ''}>${ui.engBusy ? '<span class="spin"></span>' : ''}<span>${t('eng.submit')}</span></button><button class="btn ghost" data-a="eng-rv">${ICON.back}<span>${t('eng.rv.back')}</span></button></div>
+      <p class="sm mut">${t('eng.id.priv')}</p></section>`;
+  }
+  function engSentHTML(E2) {
+    const r = E2.receipt || {};
+    return `<section class="card eng-ok" role="status"><div class="eng-okh">${HAT('sm')}<h2>${t('eng.sent.t')}</h2></div><p>${t('eng.sent.d')}</p>
+      <p class="eng-code"><b id="eng-code">${esc(r.protocol || '')}</b><button class="btn sm" data-a="eng-copy">${ICON.check}<span>${t(ui.engCopied ? 'eng.copied' : 'eng.copy')}</span></button></p>
+      <p class="sm mut">${esc(r.title || '')}</p>
+      <div class="eng-acts"><button class="btn" data-a="track" data-v="${esc(r.protocol || '')}">${t('trk.t')}</button><button class="btn ghost" data-a="eng-new">${ICON.plus}<span>${t('eng.again')}</span></button></div>
+      ${repoNote()}</section>`;
+  }
+  function engHTML() {
+    if (!IDX || !repo) return `${fcrBackH()}<p class="mut">${t('fcr.noeng')}</p>`;
+    const E2 = engS();
+    const log = `<div class="eng-log" id="eng-log" aria-live="polite">${E2.msgs.map((m) => `<div class="eng-m ${m.role === 'engineer' ? 'e' : 'u'}">${m.role === 'engineer' ? HAT('xs') : ''}<p>${esc(m.text)}</p></div>`).join('')}${ui.engBusy && E2.phase === 'chat' ? `<div class="eng-m e">${HAT('xs')}<p><span class="spin"></span>${t('eng.think')}</p></div>` : ''}</div>`;
+    const body = E2.phase === 'sent' ? engSentHTML(E2) : E2.phase === 'ident' ? engReviewMini(E2) + engIdentHTML(E2) : E2.phase === 'review' ? (E2.msgs.length ? log : '') + engReviewHTML(E2) : log + engInputHTML(E2);
+    return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' ? `<button class="chip" data-a="eng-new">${t('eng.restart')}</button>` : ''}</div>
+      <section class="eng-hd">${HAT()}<div><h1 class="ttl1">${t('eng.t')}</h1><p class="sm mut">${E2.pre ? t('eng.m.form') : t(E2.ai ? 'eng.m.ai' : 'eng.m.guided')}</p></div></section>
+      <div class="eng">${body}</div>`;
+  }
+  function engReviewMini(E2) {
+    const d = engDraftNow();
+    return `<section class="card eng-mini"><b>${esc(d.title)}</b><p class="sm">${esc(engImpact(d))}</p><p class="sm mut">${esc(orgLabel(d.estimateOrigin))}</p></section>`;
+  }
+  const fcrBackH = () => `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button></div>`;
+
+  /* ---------- Acompanhar minha ideia: status and comments by protocol, no login ---------- */
+  function trackHTML() {
+    const T = ui.trk || (ui.trk = { code: '', res: null, err: '', busy: false });
+    const mine = (S.mine || []).slice(0, 8);
+    const R = T.res;
+    const res = R ? `<section class="card trk-r" aria-labelledby="trk-rt"><div class="trk-h"><b id="trk-rt">${esc(R.protocol)}</b><span class="kbs s-${R.status}">${esc(stLabel(R.status))}</span></div><p>${esc(R.title)}</p>
+        <ol class="trk-tl">${R.statusHistory.slice().reverse().map((h) => `<li><span class="kbs s-${h.status}">${esc(stLabel(h.status))}</span><small class="mut">${esc(dt(h.date))}${h.author ? ' · ' + esc(h.author) : ''}</small>${h.note ? `<p>${esc(h.note)}</p>` : ''}</li>`).join('')}</ol></section>` : '';
+    return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button></div>
+      <section class="fcr-top"><span class="kick">${esc(t('m.fcr'))}</span><h1 class="ttl1">${t('trk.t')}</h1><p class="lead">${t('trk.lead')}</p></section>
+      <form id="trk-form" class="card trk-f" novalidate><label class="fld"><span class="sm mut">${t('trk.code')}</span><div class="in"><input id="trk-in" data-ik="code" autocapitalize="characters" autocomplete="off" placeholder="CR-${new Date().getFullYear()}-001" value="${esc(T.code)}" aria-label="${esc(t('trk.code'))}"></div></label>
+        <button class="btn pri" type="submit"${T.busy ? ' disabled' : ''}>${T.busy ? '<span class="spin"></span>' : ''}<span>${t('trk.go')}</span></button>
+        ${T.err ? `<p class="lg-err" role="alert">${esc(T.err)}</p>` : ''}</form>
+      ${res}
+      ${mine.length ? `<p class="sm mut">${t('trk.mine')}</p><div class="chips">${mine.map((x) => `<button class="chip" data-a="trk-pick" data-v="${esc(x.p)}">${esc(x.p)}</button>`).join('')}</div>` : ''}
+      ${repoNote()}`;
+  }
+  async function trkGo(code) {
+    const T = ui.trk || (ui.trk = { code: '', res: null, err: '', busy: false });
+    if (code != null) T.code = code;
+    const p = IDX.parseProtocol(T.code);
+    if (!p) { T.err = t('trk.bad'); T.res = null; render(true); return; }
+    T.code = p; T.busy = true; T.err = ''; render(true);
+    try { const r = await repo.lookup(p); T.res = r; if (!r) T.err = t('trk.none', p); } catch (err) { T.res = null; T.err = t('trk.fail'); }
+    T.busy = false; if (S.view === 'track') render(true);
+  }
+
+  /* ---------- Kanban de Ideias (person in charge only) ---------- */
+  const kbS = () => ui.kb || (ui.kb = { list: null, busy: false, err: '', open: null, edit: null, msg: '' });
+  const kbFind = (p) => (kbS().list || []).find((x) => x.protocol === p);
+  function kbLoad() {
+    const K = kbS();
+    if (!repo) return;
+    K.busy = true; K.err = '';
+    repo.list().then((L) => { K.list = Array.isArray(L) ? L : []; }, (err) => { K.err = t(err && err.code === 'auth' ? 'kb.e.auth' : 'kb.e.load'); if (err && err.code === 'auth') { respOut(); } })
+      .then(() => { K.busy = false; if (RESP_VIEWS.includes(S.view)) render(true); });
+  }
+  function kbTabs() {
+    const tab = (v, lab) => `<button class="sdt${S.view === v ? ' on' : ''}" data-a="${v}" aria-current="${S.view === v ? 'page' : 'false'}">${lab}</button>`;
+    return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button><span class="grow"></span><button class="chip" data-a="kb-reload">${t('kb.reload')}</button><button class="chip" data-a="logout">${t('kb.out')}</button></div>
+      <div class="kbtabs" role="navigation">${tab('kanban', t('kb.t'))}${tab('stats', t('stt.t'))}</div>`;
+  }
+  function kbCard(i) {
+    const F = i.financials || {};
+    const sv = F.annualSaving != null && F.annualSaving > 0 ? (F.validated || i.status === 'implantada' ? '' : '≈ ') + moneyI(F.annualSaving, F.cur) + t('kb.peryr') : t('kb.val');
+    return `<article class="kbc" draggable="true" data-p="${esc(i.protocol)}">
+      <div class="kbc-h"><b class="kbc-p">${esc(i.protocol)}</b><span class="kbc-b ${i.submissionMode === 'direct_form' ? 'f' : 'e'}">${t(i.submissionMode === 'direct_form' ? 'kb.b.form' : 'kb.b.eng')}</span></div>
+      <button class="kbc-t" data-a="kb-open" data-v="${esc(i.protocol)}">${esc(i.title)}</button>
+      <small class="mut">${esc([i.sector || '—', i.authorName || IDX.ANON].join(' · '))}</small>
+      <span class="kbc-o${i.estimateOrigin === 'Estimativa informal' && !F.validated ? ' inf' : ''}">${esc(orgLabel(i.estimateOrigin))}${F.validated ? ' · ' + t('kb.ok') : ''}</span>
+      <b class="kbc-s">${esc(sv)}</b>
+      <label class="kbc-st"><span class="sm mut">${t('kb.st')}</span><select class="sel" data-kk="st" data-p="${esc(i.protocol)}" aria-label="${esc(t('kb.st.of', i.protocol))}">${IDX.STATUSES.map((s) => `<option value="${s}"${s === i.status ? ' selected' : ''}>${esc(stLabel(s))}</option>`).join('')}</select></label>
+      ${i.linkedBusinessCaseId ? `<small class="kbc-l">${t('kb.linked')}</small>` : ''}</article>`;
+  }
+  function kanbanHTML() {
+    const K = kbS();
+    if (K.list == null && !K.busy && !K.err) kbLoad();
+    const L = K.list || [];
+    const cols = IDX.STATUSES.map((s) => { const it = L.filter((i) => i.status === s); return `<section class="kbcol" data-st="${s}" aria-label="${esc(stLabel(s))}"><h2><span class="kbs s-${s}">${esc(stLabel(s))}</span><b>${it.length}</b></h2>${it.map(kbCard).join('') || `<p class="sm mut">${t('kb.empty')}</p>`}</section>`; }).join('');
+    return `${kbTabs()}
+      <section class="fcr-top"><span class="kick">${t('gate.resp')}</span><h1 class="ttl1">${t('kb.t')}</h1><p class="lead">${t('kb.lead')}</p></section>
+      ${repoNote()}
+      <p class="sm" id="kb-msg" role="status">${esc(K.msg || '')}</p>
+      ${K.err ? `<p class="lg-err" role="alert">${esc(K.err)}</p>` : ''}
+      ${K.list == null ? `<p class="mut"><span class="spin"></span>${t('kb.loading')}</p>` : `<div class="kb">${cols}</div>`}
+      ${K.open ? kbDrawerHTML() : ''}`;
+  }
+  function kbOpen(p) {
+    const i = kbFind(p), K = kbS();
+    if (!i) return;
+    const F = i.financials || {}, s = (v) => (v == null ? '' : String(v));
+    K.open = p; K.msg = '';
+    K.edit = { title: i.title, sector: i.sector, summary: i.summary, origin: i.estimateOrigin, current: s(F.current), future: s(F.future), qty: s(F.qty), oneTime: s(F.oneTime), cur: F.cur || 'BRL', validated: !!F.validated, pending: (i.validationPending || []).join('\n'), processTag: i.processTag || '', companyId: i.companyId || '', status: i.status, note: '' };
+    render(true);
+    const f = $('[data-kk="e.title"]'); if (f) f.focus();
+  }
+  function kbDrawerHTML() {
+    const K = kbS(), i = kbFind(K.open), E2 = K.edit, r = resp();
+    if (!i || !E2) return '';
+    const fld = (k, lab, o) => {
+      o = o || {};
+      const inp = o.sel ? `<select class="sel" data-kk="e.${k}" aria-label="${esc(lab)}">${o.sel.map(([v, tx]) => `<option value="${esc(v)}"${String(E2[k]) === String(v) ? ' selected' : ''}>${esc(tx)}</option>`).join('')}</select>`
+        : o.area ? `<textarea class="fcr-ta" data-kk="e.${k}" rows="${o.rows || 3}" aria-label="${esc(lab)}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}>${esc(E2[k])}</textarea>`
+        : `<div class="in"><input type="${o.num ? 'number' : 'text'}" data-kk="e.${k}" value="${esc(E2[k])}"${o.num ? ' inputmode="decimal" min="0" step="any"' : ''} aria-label="${esc(lab)}">${o.unit ? `<span class="u">${esc(o.unit)}</span>` : ''}</div>`;
+      return `<label class="fld"><span class="sm mut">${esc(lab)}</span>${inp}</label>`;
+    };
+    const F = i.financials || {}, cu = E2.cur, sv = IDX.computeFinancials({ cur: cu, current: E2.current, future: E2.future, qty: E2.qty, oneTime: E2.oneTime });
+    const conv = (i.rawConversation || []).length ? `<details class="kbd-cv"><summary>${t('kb.conv', i.rawConversation.length)}</summary>${i.rawConversation.map((m) => `<p class="sm"><b>${esc(m.role === 'engineer' ? t('eng.t.s') : i.authorName || IDX.ANON)}:</b> ${esc(m.text)}</p>`).join('')}</details>` : '';
+    const linked = i.linkedBusinessCaseId && S.cases.find((c) => c.id === i.linkedBusinessCaseId);
+    return `<div class="kbd-bg"><div class="kbd" role="dialog" aria-modal="true" aria-labelledby="kbd-t">
+      <div class="kbd-h"><div><span class="kick">${esc(i.protocol)} · ${t(i.submissionMode === 'direct_form' ? 'kb.b.form' : 'kb.b.eng')}</span><h2 id="kbd-t">${esc(i.title)}</h2></div><button class="hb" data-a="kb-close" aria-label="${esc(t('lg.x'))}">✕</button></div>
+      <p class="sm mut">${esc(t('kb.by', i.authorName || IDX.ANON, i.sector || '—', dt(i.createdAt)))}${i.contact ? ' · ' + esc(i.contact) : ''}</p>
+      <div class="fcr-g2">${fld('title', t('fcr.title'))}${fld('sector', t('eng.id.sector'))}</div>
+      ${fld('summary', t('eng.rv.what'), { area: 1, rows: 3 })}${conv}
+      <h3 class="fcr-h3">${t('kb.nums')}</h3>
+      <div class="fcr-g2">${fld('current', t('eng.c.now'), { num: 1, unit: cu })}${fld('future', t('eng.c.after'), { num: 1, unit: cu })}${fld('qty', t('kb.qty'), { num: 1 })}${fld('oneTime', t('kb.one'), { num: 1, unit: cu })}${fld('cur', t('fcr.ccy'), { sel: FCR_CURS.map((k) => [k, k]) })}${fld('origin', t('eng.rv.orig'), { sel: IDX.ORIGINS.map((o) => [o, orgLabel(o)]) })}</div>
+      <p class="sm kbd-sv">${esc(sv.annualSaving == null ? t('kb.val') : t('kb.sv', moneyI(sv.annualSaving, cu), sv.paybackMonths == null ? '—' : nf(sv.paybackMonths, 1)))}</p>
+      <label class="fcr-ck"><input type="checkbox" data-kk="e.validated"${E2.validated ? ' checked' : ''}><span>${t('kb.validated')}</span></label>
+      ${fld('pending', t('kb.pending'), { area: 1, rows: 3, ph: t('kb.pending.ph') })}
+      <details class="kbd-fu"><summary>${t('kb.future')}</summary><div class="fcr-g2">${fld('processTag', t('kb.ptag'))}${fld('companyId', t('kb.cid'))}</div></details>
+      <h3 class="fcr-h3">${t('kb.fb')}</h3>
+      <div class="fcr-g2">${fld('status', t('kb.st'), { sel: IDX.STATUSES.map((s) => [s, stLabel(s)]) })}</div>
+      ${fld('note', t('kb.note'), { area: 1, rows: 3, ph: t('kb.note.ph') })}
+      <p class="sm mut">${t('kb.note.h')}</p>
+      <div class="eng-acts"><button class="btn pri" data-a="kb-save"${K.busy ? ' disabled' : ''}>${ICON.check}<span>${t('kb.save')}</span></button>
+        <button class="btn" data-a="kb-promote"${K.busy ? ' disabled' : ''}>${ICON.flow || ICON.table}<span>${t('kb.promote')}</span></button>
+        ${linked ? `<button class="btn ghost" data-a="open" data-v="${esc(linked.id)}">${t('kb.open.case')}</button>` : ''}
+        ${r && r.role === 'admin' ? `<button class="btn ghost" data-a="kb-del" data-v="${esc(i.protocol)}">${ICON.trash}<span>${t('kb.del')}</span></button>` : ''}</div>
+      <p class="sm" role="status">${esc(K.msg || '')}</p>
+      <h3 class="fcr-h3">${t('kb.hist')}</h3><ol class="trk-tl">${i.statusHistory.slice().reverse().map((h) => `<li><span class="kbs s-${h.status}">${esc(stLabel(h.status))}</span><small class="mut">${esc(dt(h.date))}${h.author ? ' · ' + esc(h.author) : ''}</small>${h.note ? `<p>${esc(h.note)}</p>` : ''}</li>`).join('')}</ol>
+    </div></div>`;
+  }
+  function kbPut(n) { const K = kbS(), j = (K.list || []).findIndex((x) => x.protocol === n.protocol); if (j >= 0) K.list[j] = n; else (K.list = K.list || []).unshift(n); }
+  function kbMove(p, st) {
+    const K = kbS(), i = kbFind(p);
+    if (!i || !IDX.STATUSES.includes(st) || i.status === st) return;
+    K.busy = true;
+    repo.update(p, { status: st }, respName()).then((n) => { kbPut(n); K.msg = t('kb.moved', p, stLabel(st)); }, () => { K.msg = t('kb.e.save'); })
+      .then(() => { K.busy = false; render(true); });
+  }
+  function kbSave() {
+    const K = kbS(), E2 = K.edit, p = K.open;
+    if (!E2 || !p || K.busy) return;
+    const before = kbFind(p), nh = before ? before.statusHistory.length : 0;
+    const patch = { title: E2.title, sector: E2.sector, summary: E2.summary, estimateOrigin: E2.origin, current: E2.current, future: E2.future, qty: E2.qty, oneTime: E2.oneTime, cur: E2.cur, validated: !!E2.validated,
+      validationPending: String(E2.pending || '').split('\n').map((x) => x.trim()).filter(Boolean), processTag: E2.processTag, companyId: E2.companyId, status: E2.status, note: E2.note };
+    K.busy = true; render(true);
+    repo.update(p, patch, respName()).then((n) => { kbPut(n); E2.note = ''; K.msg = t(n.statusHistory.length > nh ? 'kb.saved.c' : 'kb.saved'); }, () => { K.msg = t('kb.e.save'); })
+      .then(() => { K.busy = false; render(true); });
+  }
+  /* Promote: a Make or Buy draft in the main FastBC flow, pre-filled from the idea, linked back to it. */
+  function kbPromote(p) {
+    const K = kbS(), i = kbFind(p);
+    if (!i || K.busy) return;
+    const F = i.financials || {}, name = i.protocol + ' · ' + i.title;
+    let n;
+    if (F.form && FC) n = fcrCase(fcrMig(clone(F.form)), name);
+    else {
+      const one = +F.oneTime || 0;
+      n = addCase(mk('mob', { Ca: +F.current || 0, Cp: +F.future || 0, V: +F.qty || 0, per: 'y', LT: 0 }, { capex: { on: one > 0, items: one > 0 ? [item(t('kb.inv'), one)] : [] } },
+        { example: false, name, cur: F.cur || 'BRL', r: FCR_APP_RATE, H: 3 }));
+    }
+    K.busy = true;
+    const open = () => { K.busy = false; K.open = null; S.cid = n.id; S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); };
+    repo.update(p, { linkedBusinessCaseId: n.id }, respName()).then((x) => kbPut(x), () => {}).then(open);
+  }
+
+  /* ---------- Estatísticas (person in charge only), from the cards that exist ---------- */
+  function statsHTML() {
+    const K = kbS();
+    if (K.list == null && !K.busy && !K.err) kbLoad();
+    if (K.list == null) return `${kbTabs()}<p class="mut"><span class="spin"></span>${t('kb.loading')}</p>`;
+    const rank = ui.stRank === 'implanted' ? 'implanted' : 'count', s = IDX.ideaStats(K.list, rank);
+    const tile = (lab, v, sub) => `<div class="stt-k"><small>${esc(lab)}</small><b>${esc(v)}</b>${sub ? `<small class="mut">${esc(sub)}</small>` : ''}</div>`;
+    const sums = (o) => { const k = Object.keys(o); return k.length ? k.map((c) => moneyI(o[c], c)).join(' + ') : moneyI(0, curDef()); };
+    const bars = (rows) => { const mx = Math.max(1, ...rows.map((r) => r.n)); return `<div class="sbars">${rows.map((r) => `<div class="sbar"><span>${esc(r.label)}</span><i aria-hidden="true"><em class="${r.cls || ''}" style="width:${Math.round((r.n / mx) * 100)}%"></em></i><b>${r.n}</b></div>`).join('')}</div>`; };
+    const rk = s.ranking.length ? `<ol class="stt-rk">${s.ranking.map((p) => `<li><b>${esc(p.name)}</b><span class="mut sm">${esc(t('stt.rk.n', p.n, p.implanted))}</span></li>`).join('')}</ol>` : `<p class="sm mut">${t('stt.rk.none')}</p>`;
+    return `${kbTabs()}
+      <section class="fcr-top"><span class="kick">${t('gate.resp')}</span><h1 class="ttl1">${t('stt.t')}</h1><p class="lead">${t('stt.lead')}</p></section>
+      ${repoNote()}
+      <div class="stt-ks">${tile(t('stt.total'), nf(s.total))}${tile(t('stt.rev'), nf(s.inReview), t('stt.rev.d', s.byStatus.em_analise, s.byStatus.em_teste))}${tile(t('stt.impl'), nf(s.implanted))}${tile(t('stt.rate'), pct(s.implRate), t('stt.appr', pct(s.approvalRate)))}</div>
+      <section class="card"><h2>${t('stt.sv')}</h2><div class="stt-sv"><div><small>${t('stt.sv.est')}</small><b>${esc(sums(s.savingEstimated))}</b><small class="mut">${t('stt.sv.est.d')}</small></div><div class="ok"><small>${t('stt.sv.val')}</small><b>${esc(sums(s.savingValidated))}</b><small class="mut">${t('stt.sv.val.d')}</small></div></div></section>
+      <section class="card"><h2>${t('stt.bysec')}</h2>${s.bySector.length ? bars(s.bySector.map((x) => ({ label: x.sector, n: x.n }))) : `<p class="sm mut">${t('kb.empty')}</p>`}</section>
+      <section class="card"><h2>${t('stt.byst')}</h2>${bars(IDX.STATUSES.map((x) => ({ label: stLabel(x), n: s.byStatus[x], cls: 's-' + x })))}</section>
+      <section class="card"><h2>${t('stt.rk')}</h2><div class="chips" role="group" aria-label="${esc(t('stt.rk'))}"><button class="chip${rank === 'count' ? ' on' : ''}" data-a="st-rank" data-v="count" aria-pressed="${rank === 'count'}">${t('stt.rk.c')}</button><button class="chip${rank === 'implanted' ? ' on' : ''}" data-a="st-rank" data-v="implanted" aria-pressed="${rank === 'implanted'}">${t('stt.rk.i')}</button></div>${rk}<p class="sm mut">${t('stt.rk.h')}</p></section>`;
+  }
+
+  /* Typing in the new screens: store, repaint only what must change. */
+  function ideaInput(el, chg) {
+    const k = el.dataset.ek, kk = el.dataset.kk, ik = el.dataset.ik, v = el.type === 'checkbox' ? el.checked : el.value;
+    if (k) {
+      const E2 = engS();
+      if (k === 'draft') { E2.draft = v; if (micOn(el.id)) micS.base = v; save(); return; }
+      if (k.indexOf('id.') === 0) { E2.id[k.slice(3)] = v; save(); return; }
+      if (k === 'title') { if (E2.pre) E2.pre.title = v; else E2.ans.title = v; save(); return; }
+      if (k === 'origin') { if (chg) { engSetOrigin(v); save(); render(true); } return; }
+      E2.ans = IDX.sanitizeAnswers({ [k]: v }, E2.ans); save(); return;
+    }
+    if (ik) { kbS(); (ui.trk || (ui.trk = { code: '', res: null, err: '', busy: false })).code = v; return; }
+    if (kk) {
+      if (kk === 'st') { if (chg) kbMove(el.dataset.p, v); return; }
+      const K = kbS(); if (!K.edit) return;
+      K.edit[kk.slice(2)] = v;
+      if (chg && (kk === 'e.cur' || kk === 'e.current' || kk === 'e.future' || kk === 'e.qty' || kk === 'e.oneTime')) { const p = $('.kbd-sv'); if (p) { const sv = IDX.computeFinancials({ cur: K.edit.cur, current: K.edit.current, future: K.edit.future, qty: K.edit.qty, oneTime: K.edit.oneTime }); p.textContent = sv.annualSaving == null ? t('kb.val') : t('kb.sv', moneyI(sv.annualSaving, K.edit.cur), sv.paybackMonths == null ? '—' : nf(sv.paybackMonths, 1)); } }
+    }
+  }
+  function ideaAct(a, v, b) {
+    switch (a) {
+      case 'door-op': setOp(true); ui.gate = null; S.view = 'fcrh'; render(); window.scrollTo(0, 0); return true;
+      case 'door-resp': ui.gate = 'resp'; ui.resp = null; render(); { const f = $('#rs-e'); if (f) f.focus(); } return true;
+      case 'door-exit': setOp(false); ui.gate = null; S.view = 'home'; render(); return true;
+      case 'resp-back': ui.gate = null; ui.resp = null; if (!resp()) S.view = 'home'; render(); return true;
+      case 'resp-tab': if (ui.resp) { ui.resp.tab = ui.resp.tab === 'up' ? 'in' : 'up'; ui.resp.err = ''; } render(true); return true;
+      case 'fcr-form': ui.fcrErr = false; go('fcr'); window.scrollTo(0, 0); return true;
+      case 'eng': if (!S.eng || S.eng.phase === 'sent' || S.eng.pre) engReset(); go('eng'); engFocus(); return true;
+      case 'eng-new': micHalt(); if (engCtl) engCtl.abort(); ui.engBusy = false; engReset(); render(); return true;
+      case 'eng-guided': { const E2 = engS(); E2.ai = false; E2.msgs.push({ role: 'engineer', text: t('eng.guided.on') }); engAsk(E2, IDX.firstOpen(E2.ans)); save(); render(true); engFocus(); return true; }
+      case 'eng-send': engSendAI(); return true;
+      case 'eng-next': engNext(); return true;
+      case 'eng-waste': { const w = engS().ans.waste, i = w.indexOf(v); if (i >= 0) w.splice(i, 1); else w.push(v); save(); render(true); return true; }
+      case 'eng-unk': { const A = engS().ans; A.freqUnknown = !A.freqUnknown; if (A.freqUnknown) A.freqN = null; save(); render(true); return true; }
+      case 'eng-adapt': engS().ans.adapt = v; save(); render(true); return true;
+      case 'eng-orig': engS().ans.originChoice = v; save(); render(true); return true;
+      case 'eng-ok': { const E2 = engS(), d = engDraftNow(); if (!d.title && !d.summary) { E2.err = t('eng.err.empty'); render(true); return true; } E2.phase = 'ident'; E2.err = ''; save(); render(true); { const f = $('[data-ek="id.name"]'); if (f) f.focus(); } return true; }
+      case 'eng-rv': engS().phase = 'review'; save(); render(true); return true;
+      case 'eng-fix': {
+        const E2 = engS();
+        if (E2.pre) { go('fcr'); return true; }
+        if (E2.ai) { E2.phase = 'chat'; E2.msgs.push({ role: 'engineer', text: t('eng.fix.ai') }); save(); render(true); engFocus(); { const f = $('#eng-in'); if (f) f.focus(); } return true; }
+        ui.engFix = !ui.engFix; render(true); return true;
+      }
+      case 'eng-fixs': { const E2 = engS(); ui.engFix = false; E2.phase = 'chat'; E2.fixing = true; engAsk(E2, v); save(); render(true); engFocus(); return true; }
+      case 'eng-submit': engSubmit(); return true;
+      case 'eng-copy': {
+        const code = (engS().receipt || {}).protocol || '';
+        const ok = () => { ui.engCopied = true; render(true); };
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(ok, () => {}); } catch (e) { /* no clipboard */ }
+        const el = $('#eng-code'); if (el && window.getSelection) { const r = document.createRange(); r.selectNodeContents(el); const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r); }
+        return true;
+      }
+      case 'track': ui.trk = { code: v || (ui.trk && ui.trk.code) || '', res: null, err: '', busy: false }; go('track'); if (v) trkGo(v); return true;
+      case 'trk-pick': trkGo(v); return true;
+      case 'kanban': case 'stats': if (S.view !== a) { if (!RESP_VIEWS.includes(S.view)) kbS().list = null; go(a); } return true;
+      case 'kb-reload': kbS().list = null; kbS().msg = ''; kbLoad(); render(true); return true;
+      case 'kb-open': kbOpen(v); return true;
+      case 'kb-close': kbS().open = null; kbS().edit = null; render(true); return true;
+      case 'kb-save': kbSave(); return true;
+      case 'kb-promote': kbPromote(kbS().open); return true;
+      case 'kb-del': twoTap(b, 'kb.del.sure', () => { const K = kbS(); repo.remove(v).then(() => { K.list = (K.list || []).filter((x) => x.protocol !== v); K.open = null; K.msg = t('kb.deleted', v); }, () => { K.msg = t('kb.e.save'); }).then(() => render(true)); }); return true;
+      case 'st-rank': ui.stRank = v; render(true); return true;
+      default: return false;
+    }
+  }
+  app.addEventListener('dragstart', (ev) => { const c = ev.target && ev.target.closest && ev.target.closest('.kbc'); if (c && ev.dataTransfer) { ev.dataTransfer.setData('text/plain', c.dataset.p); ev.dataTransfer.effectAllowed = 'move'; } });
+  app.addEventListener('dragover', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('.kbcol')) ev.preventDefault(); });
+  app.addEventListener('drop', (ev) => { const col = ev.target && ev.target.closest && ev.target.closest('.kbcol'); if (!col || !ev.dataTransfer) return; ev.preventDefault(); const p = ev.dataTransfer.getData('text/plain'); if (p) kbMove(p, col.dataset.st); });
+  document.addEventListener('submit', (ev) => {
+    if (ev.target && ev.target.id === 'resp-form') { ev.preventDefault(); respGo(); }
+    if (ev.target && ev.target.id === 'trk-form') { ev.preventDefault(); const el = $('#trk-in'); trkGo(el ? el.value : ''); }
+  });
+  app.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.id === 'eng-in' && (ev.ctrlKey || ev.metaKey || (!ev.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches))) { ev.preventDefault(); act(engS().ai ? 'eng-send' : 'eng-next'); }
+  });
+
 
   /* ---------- boot ---------- */
   function fresh() {
@@ -3857,6 +4418,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     else if (S && S.view === 'setup') renderAdv();
   }
   const AG = self.FBCAgent;
+  if (IDX) IDX.detectRepo({ inClaude: inClaudeV }).then((r) => { if (r) { repo = r; if (S) render(true); } }, () => {});
   if (window.claude && window.claude.use) {
     window.claude.use('downloads').then((x) => { dl = x; }).catch(() => {});
     Promise.all([window.claude.use('dictation').catch(() => null), window.claude.use('tts').catch(() => null)]).then(([d, v]) => {

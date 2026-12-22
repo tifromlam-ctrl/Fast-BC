@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V6.3
+# Fast BC (Fast Business Case) · V7.2
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -33,6 +33,42 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## Portaria das ideias, Fale com o Engenheiro, Kanban e Estatísticas (V7.2)
+
+Duas portas no mesmo site:
+
+- **Operador (sem senha):** `https://SEU-SITE.netlify.app/ideias` (também vale `/?modo=ideias`). Abre só o Fast Redução de Custo, pensado para o celular: o card **Fale com o Engenheiro**, o botão **Já tenho os números (preencher direto)** e **Acompanhar minha ideia** pelo protocolo. A identificação (nome opcional, setor/linha, contato opcional) só é pedida na hora de protocolar. Use esta URL no QR Code da fábrica.
+- **Responsável:** `https://SEU-SITE.netlify.app/` → **Área do Responsável** → e-mail e senha. Libera o Fast BC completo, o **Kanban de Ideias** e as **Estatísticas**, com botão **Sair**.
+
+**Fale com o Engenheiro** faz quatro perguntas, uma por vez (ideia/desperdício, frequência/volume, adaptação/investimento, referência de custo), aceita texto ou microfone, nunca recusa uma ideia, mostra o resumo (o que vai mudar, faixa preliminar, o que validar) e gera o protocolo `CR-AAAA-NNN` com status Recebida.
+
+- Com IA (dentro do Claude, ou no Netlify com `ANTHROPIC_API_KEY`): o Claude lê o que a pessoa escreve e preenche os campos. O prompt fica em `src/services/agentPrompts.ts` (`buildEngineerPrompt`), a chamada em `services/aiAgent.ts` (`engineer`), e a resposta é conferida por `sanitizeEngineerTurn`.
+- Sem IA: **modo guiado**, com perguntas fixas, botões e respostas guardadas como a pessoa escreveu. A tela avisa "Modo guiado: perguntas fixas, sem IA". Não há leitura de texto por palavra-chave: a origem do número vem do botão que a pessoa toca (chute/não sei → Estimativa informal; etiqueta/sistema → Referência de sistema; cotação; histórico).
+
+Onde as ideias ficam:
+
+- **Netlify:** função `netlify/functions/ideas.ts` + Netlify Blobs (loja `fbc-ideas`). O celular do operador e o computador do Responsável veem os mesmos dados. O login do Responsável é conferido no servidor (token assinado, 12 horas).
+- **Prévia do Claude / arquivo local / servidor sem as variáveis:** `localStorage` do aparelho (`services/ideasRepo.ts`, modo local). Serve para demonstrar; as ideias não saem daquele aparelho. O acesso do Responsável é criado no próprio aparelho e protege só a navegação.
+
+Por que não usar `VITE_...` para a senha: tudo o que vai para o front-end pode ser lido por quem abre o site. Por isso a senha fica só nas variáveis do servidor.
+
+Variáveis no Netlify (Site configuration > Environment variables):
+
+| Variável | Obrigatória | Para quê |
+|---|---|---|
+| `FBC_AUTH_SECRET` | sim | texto aleatório com 16+ caracteres, assina o login |
+| `FBC_ADMIN_EMAIL` / `FBC_ADMIN_PASSWORD` | sim | login do Responsável (senha com 8+ caracteres) |
+| `FBC_ADMIN_NAME` | não | nome que aparece no histórico |
+| `FBC_EVALUATOR_EMAIL` / `FBC_EVALUATOR_PASSWORD` / `FBC_EVALUATOR_NAME` | não | um avaliador, que não pode excluir ideias |
+| `FBC_ENG_OPEN` | não | `on` deixa o Fale com o Engenheiro usar a IA sem o código de acesso (os outros usos da IA continuam pedindo `FBC_ACCESS_CODE`) |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | para IA | como nas seções acima |
+
+Testar localmente com os dois modos: `npm install`, crie um arquivo `.env` com as variáveis acima (não suba esse arquivo) e rode `npx netlify dev`. Operador: `http://localhost:8888/ideias`. Responsável: `http://localhost:8888/`. Num servidor estático simples (sem funções), use `http://localhost:PORTA/?modo=ideias`: tudo funciona em modo local.
+
+Kanban: colunas Recebida, Em análise, Em teste, Implantada, Arquivada; mova pelo seletor ou arrastando. O painel da ideia edita números e origem, marca "Números validados", grava um comentário que o autor vê pelo protocolo, e tem **Promover para Business Case completo** (abre um Make or Buy preenchido e grava `linkedBusinessCaseId`). `notifyStatusChange` é um ponto de extensão (hoje só registra no log) para um aviso futuro por e-mail ou mensagem. Os campos `processTag` e `companyId` ficam prontos para a ligação futura com a base técnica.
+
+O motor de cálculo e o memorando de 4 páginas não mudaram.
 
 ## Fast Redução de Custo (V7.1)
 

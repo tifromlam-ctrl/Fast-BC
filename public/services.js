@@ -1,25 +1,385 @@
 "use strict";
 (() => {
+  var __defProp = Object.defineProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
+  // src/ideas/engineerFlow.ts
+  var engineerFlow_exports = {};
+  __export(engineerFlow_exports, {
+    ENG_STEPS: () => ENG_STEPS,
+    ORIGIN_CHOICES: () => ORIGIN_CHOICES,
+    ORIGIN_OF: () => ORIGIN_OF,
+    WASTES: () => WASTES,
+    emptyAnswers: () => emptyAnswers,
+    engDraft: () => engDraft,
+    firstOpen: () => firstOpen,
+    nextStep: () => nextStep,
+    originOf: () => originOf,
+    sanitizeAnswers: () => sanitizeAnswers,
+    shortTitle: () => shortTitle,
+    stepDone: () => stepDone
+  });
+
+  // src/ideas/ideaModel.ts
+  var ideaModel_exports = {};
+  __export(ideaModel_exports, {
+    ADAPTATIONS: () => ADAPTATIONS,
+    ANON: () => ANON,
+    LIM: () => LIM,
+    ORIGINS: () => ORIGINS,
+    PER_YEAR: () => PER_YEAR,
+    STATUSES: () => STATUSES,
+    annualQty: () => annualQty,
+    applyPatch: () => applyPatch,
+    computeFinancials: () => computeFinancials,
+    formatProtocol: () => formatProtocol,
+    ideaStats: () => ideaStats,
+    isOrigin: () => isOrigin,
+    isStatus: () => isStatus,
+    newIdea: () => newIdea,
+    nextProtocol: () => nextProtocol,
+    notifyStatusChange: () => notifyStatusChange,
+    parseProtocol: () => parseProtocol,
+    pendingFor: () => pendingFor,
+    publicView: () => publicView,
+    sanitizeDraft: () => sanitizeDraft,
+    sanitizePatch: () => sanitizePatch
+  });
+  var STATUSES = ["recebida", "em_analise", "em_teste", "implantada", "arquivada"];
+  var ORIGINS = ["Estimativa informal", "Refer\xEAncia de sistema", "Cota\xE7\xE3o", "Hist\xF3rico"];
+  var ADAPTATIONS = ["none", "tool", "design", "unknown"];
+  var ANON = "An\xF4nimo";
+  var LIM = { title: 120, summary: 2e3, line: 1200, conv: 40, name: 80, sector: 80, contact: 120, note: 800, pending: 12, body: 6e4 };
+  var str = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max) : "";
+  var fin = (v) => {
+    if (v === null || v === void 0 || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+  var nn = (v) => {
+    const n = fin(v);
+    return n == null || n < 0 ? null : n;
+  };
+  var r2 = (v) => Math.round(v * 100) / 100;
+  var isStatus = (v) => STATUSES.includes(v);
+  var isOrigin = (v) => ORIGINS.includes(v);
+  var PER_YEAR = { day: 220, week: 48, month: 12, year: 1 };
+  function annualQty(n, per) {
+    if (n == null || !Number.isFinite(n) || n < 0) return null;
+    const k = PER_YEAR[per];
+    return k ? r2(n * k) : null;
+  }
+  function computeFinancials(i) {
+    const current = nn(i.current), future = nn(i.future), qty = nn(i.qty), oneTime = nn(i.oneTime);
+    let annualSaving = null, paybackMonths = null, range = null;
+    if (current != null && future != null && qty != null) {
+      annualSaving = r2((current - future) * qty);
+      if (annualSaving > 0 && oneTime != null) paybackMonths = r2(oneTime / (annualSaving / 12));
+      if (annualSaving > 0 && oneTime == null) paybackMonths = null;
+      if (i.informal && annualSaving > 0) range = { low: r2(annualSaving * 0.7), high: r2(annualSaving * 1.3) };
+    }
+    const cur = str(i.cur, 8).toUpperCase().replace(/[^A-Z]/g, "") || "BRL";
+    return { cur, current, future, qty, oneTime, annualSaving, paybackMonths, range, validated: !!i.validated, form: i.form || null };
+  }
+  function pendingFor(o) {
+    const p = [];
+    if (o.qty == null) p.push("val.qty.get");
+    else if (o.origin === "Estimativa informal") p.push("val.qty");
+    if (o.current == null || o.future == null) p.push("val.cost.get");
+    else if (o.origin === "Estimativa informal") p.push("val.cost");
+    else if (o.origin === "Refer\xEAncia de sistema") p.push("val.sys");
+    else if (o.origin === "Cota\xE7\xE3o") p.push("val.quote");
+    else if (o.origin === "Hist\xF3rico") p.push("val.hist");
+    if (o.adapt === "tool") p.push(o.oneTime == null ? "val.tool.get" : "val.tool");
+    if (o.adapt === "design") p.push("val.design");
+    if (o.adapt === "unknown") p.push("val.adapt");
+    return p;
+  }
+  function formatProtocol(year, n) {
+    return `CR-${year}-${String(n).padStart(3, "0")}`;
+  }
+  function parseProtocol(v) {
+    const m = /^\s*CR[\s\-_]*(\d{4})[\s\-_]*(\d{1,6})\s*$/i.exec(String(v == null ? "" : v));
+    return m ? formatProtocol(+m[1], +m[2]) : null;
+  }
+  function nextProtocol(existing, year) {
+    let max = 0;
+    for (const p of existing) {
+      const m = /^CR-(\d{4})-(\d+)$/.exec(p);
+      if (m && +m[1] === year) max = Math.max(max, +m[2]);
+    }
+    return formatProtocol(year, max + 1);
+  }
+  var facts0 = (raw) => {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const waste = Array.isArray(r.waste) ? r.waste.map((x) => str(x, 20)).filter((x) => /^[a-z]{2,12}$/.test(x)).slice(0, 6) : [];
+    return { waste, freqN: nn(r.freqN), freqPer: PER_YEAR[str(r.freqPer, 8)] ? str(r.freqPer, 8) : "", freqWhat: str(r.freqWhat, 12) === "parts" ? "parts" : "times", adapt: ADAPTATIONS.includes(r.adapt) ? r.adapt : "unknown" };
+  };
+  function cleanForm(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    let s;
+    try {
+      s = JSON.stringify(raw, (k, v) => k === "img" ? void 0 : v);
+    } catch {
+      return null;
+    }
+    if (s.length > 2e4) return null;
+    return JSON.parse(s);
+  }
+  function sanitizeDraft(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const r = raw, f = r.financials && typeof r.financials === "object" ? r.financials : {};
+    const title = str(r.title, LIM.title), summary = str(r.summary, LIM.summary);
+    if (!title && !summary) return null;
+    const origin = isOrigin(r.estimateOrigin) ? r.estimateOrigin : "Estimativa informal";
+    const fin0 = computeFinancials({ cur: f.cur, current: f.current, future: f.future, qty: f.qty, oneTime: f.oneTime, informal: origin === "Estimativa informal", form: cleanForm(f.form) });
+    const conv = Array.isArray(r.rawConversation) ? r.rawConversation.slice(-LIM.conv).map((m) => {
+      const o = m || {};
+      return { role: o.role === "engineer" ? "engineer" : "user", text: str(o.text, LIM.line) };
+    }).filter((m) => m.text) : [];
+    const pend = Array.isArray(r.validationPending) ? r.validationPending.map((x) => str(x, 160)).filter(Boolean).slice(0, LIM.pending) : [];
+    return {
+      title: title || summary.slice(0, 60),
+      summary,
+      rawConversation: conv,
+      authorName: str(r.authorName, LIM.name) || ANON,
+      sector: str(r.sector, LIM.sector),
+      contact: str(r.contact, LIM.contact),
+      submissionMode: r.submissionMode === "direct_form" ? "direct_form" : "engineer_chat",
+      financials: fin0,
+      estimateOrigin: origin,
+      validationPending: pend,
+      facts: facts0(r.facts),
+      lang: r.lang === "en" ? "en" : "pt"
+    };
+  }
+  function newIdea(d, protocol, id, now = /* @__PURE__ */ new Date()) {
+    const iso = now.toISOString();
+    return {
+      id,
+      protocol,
+      createdAt: iso,
+      updatedAt: iso,
+      title: d.title,
+      summary: d.summary,
+      rawConversation: d.rawConversation,
+      authorName: d.authorName || ANON,
+      sector: d.sector,
+      contact: d.contact,
+      submissionMode: d.submissionMode,
+      financials: d.financials,
+      estimateOrigin: d.estimateOrigin,
+      validationPending: d.validationPending,
+      facts: d.facts,
+      status: "recebida",
+      statusHistory: [{ status: "recebida", date: iso, author: "", note: "" }],
+      lang: d.lang
+    };
+  }
+  function publicView(i) {
+    return {
+      protocol: i.protocol,
+      title: i.title,
+      status: i.status,
+      createdAt: i.createdAt,
+      updatedAt: i.updatedAt,
+      statusHistory: i.statusHistory.map((h) => ({ status: h.status, date: h.date, author: h.author, note: h.note }))
+    };
+  }
+  function sanitizePatch(raw) {
+    const r = raw && typeof raw === "object" ? raw : {}, p = {};
+    if (isStatus(r.status)) p.status = r.status;
+    if (typeof r.note === "string") p.note = str(r.note, LIM.note);
+    for (const k of ["title", "summary", "sector", "processTag", "companyId", "linkedBusinessCaseId"]) if (typeof r[k] === "string") p[k] = str(r[k], k === "summary" ? LIM.summary : k === "title" ? LIM.title : 80);
+    if (isOrigin(r.estimateOrigin)) p.estimateOrigin = r.estimateOrigin;
+    for (const k of ["current", "future", "qty", "oneTime"]) if (k in r) p[k] = r[k];
+    if (typeof r.cur === "string") p.cur = str(r.cur, 8);
+    if (typeof r.validated === "boolean") p.validated = r.validated;
+    if (Array.isArray(r.validationPending)) p.validationPending = r.validationPending.map((x) => str(x, 160)).filter(Boolean).slice(0, LIM.pending);
+    return p;
+  }
+  function applyPatch(i, p, author, now = /* @__PURE__ */ new Date()) {
+    var _a, _b;
+    const o = JSON.parse(JSON.stringify(i)), iso = now.toISOString();
+    if (p.title !== void 0 && p.title) o.title = p.title;
+    if (p.summary !== void 0) o.summary = p.summary;
+    if (p.sector !== void 0) o.sector = p.sector;
+    if (p.processTag !== void 0) o.processTag = p.processTag || void 0;
+    if (p.companyId !== void 0) o.companyId = p.companyId || void 0;
+    if (p.linkedBusinessCaseId !== void 0) o.linkedBusinessCaseId = p.linkedBusinessCaseId || void 0;
+    if (p.estimateOrigin) o.estimateOrigin = p.estimateOrigin;
+    if (p.validationPending) o.validationPending = p.validationPending;
+    const numsChanged = ["current", "future", "qty", "oneTime", "cur"].some((k) => k in p) || p.estimateOrigin !== void 0 || p.validated !== void 0;
+    if (numsChanged) {
+      const F = o.financials;
+      const pick = (k) => k in p ? p[k] : F[k];
+      o.financials = computeFinancials({ cur: p.cur || F.cur, current: pick("current"), future: pick("future"), qty: pick("qty"), oneTime: pick("oneTime"), informal: o.estimateOrigin === "Estimativa informal" && !((_a = p.validated) != null ? _a : F.validated), validated: (_b = p.validated) != null ? _b : F.validated, form: F.form || null });
+    }
+    const moved = p.status && p.status !== o.status;
+    if (moved) o.status = p.status;
+    if (moved || p.note && p.note.trim()) o.statusHistory.push({ status: o.status, date: iso, author: str(author, 80), note: p.note || "" });
+    o.updatedAt = iso;
+    return o;
+  }
+  function ideaStats(list, rankBy = "count") {
+    const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+    const sec = /* @__PURE__ */ new Map(), people = /* @__PURE__ */ new Map();
+    const est = {}, val = {};
+    for (const i of list) {
+      byStatus[i.status] = (byStatus[i.status] || 0) + 1;
+      const s = (i.sector || "").trim() || "\u2014";
+      sec.set(s, (sec.get(s) || 0) + 1);
+      const a = (i.authorName || "").trim();
+      if (a && a.toLowerCase() !== ANON.toLowerCase() && a.toLowerCase() !== "anonimo" && a.toLowerCase() !== "anonymous") {
+        const k = a.toLowerCase(), e = people.get(k) || { name: a, n: 0, implanted: 0 };
+        e.n++;
+        if (i.status === "implantada") e.implanted++;
+        people.set(k, e);
+      }
+      const sv = i.financials && i.financials.annualSaving;
+      if (i.status !== "arquivada" && sv != null && sv > 0) {
+        const tgt = i.status === "implantada" || i.financials.validated ? val : est, cur = i.financials.cur || "BRL";
+        tgt[cur] = r2((tgt[cur] || 0) + sv);
+      }
+    }
+    const total = list.length;
+    const ranking = [...people.values()].filter((p) => rankBy === "implanted" ? p.implanted > 0 : true).sort((x, y) => (rankBy === "implanted" ? y.implanted - x.implanted || y.n - x.n : y.n - x.n || y.implanted - x.implanted) || x.name.localeCompare(y.name)).slice(0, 10);
+    return {
+      total,
+      inReview: byStatus.em_analise + byStatus.em_teste,
+      implanted: byStatus.implantada,
+      archived: byStatus.arquivada,
+      implRate: total ? byStatus.implantada / total : 0,
+      approvalRate: total ? (byStatus.em_teste + byStatus.implantada) / total : 0,
+      byStatus,
+      bySector: [...sec.entries()].map(([sector, n]) => ({ sector, n })).sort((a, b) => b.n - a.n || a.sector.localeCompare(b.sector)),
+      savingEstimated: est,
+      savingValidated: val,
+      ranking
+    };
+  }
+  function notifyStatusChange(idea, ev) {
+    if (typeof console !== "undefined" && console.info) console.info("[notifyStatusChange stub]", idea.protocol, ev.status);
+  }
+
+  // src/ideas/engineerFlow.ts
+  var ENG_STEPS = ["idea", "freq", "adapt", "cost"];
+  var ORIGIN_CHOICES = ["guess", "unknown", "system", "quote", "history"];
+  var ORIGIN_OF = {
+    guess: "Estimativa informal",
+    unknown: "Estimativa informal",
+    system: "Refer\xEAncia de sistema",
+    quote: "Cota\xE7\xE3o",
+    history: "Hist\xF3rico"
+  };
+  var WASTES = ["time", "part", "material", "rework", "energy", "other"];
+  var emptyAnswers = (cur = "BRL") => ({
+    idea: "",
+    waste: [],
+    freqN: null,
+    freqPer: "month",
+    freqWhat: "parts",
+    freqUnknown: false,
+    freqNote: "",
+    adapt: "",
+    investment: null,
+    adaptNote: "",
+    current: null,
+    future: null,
+    originChoice: "",
+    costNote: "",
+    title: "",
+    cur
+  });
+  var str2 = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max) : "";
+  var nn2 = (v) => {
+    if (v === null || v === void 0 || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  function sanitizeAnswers(raw, base = emptyAnswers()) {
+    const r = raw && typeof raw === "object" ? raw : {}, o = { ...base };
+    if ("idea" in r) o.idea = str2(r.idea, 2e3);
+    if (Array.isArray(r.waste)) o.waste = r.waste.filter((x) => WASTES.includes(x)).slice(0, 6);
+    if ("freqN" in r) o.freqN = nn2(r.freqN);
+    if (["day", "week", "month", "year"].includes(r.freqPer)) o.freqPer = r.freqPer;
+    if (r.freqWhat === "times" || r.freqWhat === "parts") o.freqWhat = r.freqWhat;
+    if (typeof r.freqUnknown === "boolean") o.freqUnknown = r.freqUnknown;
+    if ("freqNote" in r) o.freqNote = str2(r.freqNote, 600);
+    if (ADAPTATIONS.includes(r.adapt)) o.adapt = r.adapt;
+    if ("investment" in r) o.investment = nn2(r.investment);
+    if ("adaptNote" in r) o.adaptNote = str2(r.adaptNote, 600);
+    if ("current" in r) o.current = nn2(r.current);
+    if ("future" in r) o.future = nn2(r.future);
+    if (ORIGIN_CHOICES.includes(r.originChoice)) o.originChoice = r.originChoice;
+    if ("costNote" in r) o.costNote = str2(r.costNote, 600);
+    if ("title" in r) o.title = str2(r.title, 120);
+    if (typeof r.cur === "string" && /^[A-Z]{3}$/.test(r.cur)) o.cur = r.cur;
+    if (o.freqUnknown) o.freqN = null;
+    return o;
+  }
+  function stepDone(step, a) {
+    if (step === "idea") return a.idea.trim().length >= 3;
+    if (step === "freq") return a.freqUnknown || a.freqN != null && !!a.freqPer;
+    if (step === "adapt") return !!a.adapt;
+    if (step === "cost") return !!a.originChoice;
+    return true;
+  }
+  function nextStep(step) {
+    const i = ENG_STEPS.indexOf(step);
+    return i < 0 || i >= ENG_STEPS.length - 1 ? "review" : ENG_STEPS[i + 1];
+  }
+  function firstOpen(a) {
+    return ENG_STEPS.find((s) => !stepDone(s, a)) || "review";
+  }
+  function shortTitle(text) {
+    const s = String(text || "").replace(/\s+/g, " ").trim();
+    const first = s.split(/(?<=[.!?])\s/)[0] || s;
+    if (first.length <= 70) return first.replace(/[.!?]+$/, "");
+    const cut = first.slice(0, 70), sp = cut.lastIndexOf(" ");
+    return (sp > 30 ? cut.slice(0, sp) : cut).replace(/[,;:.!?]+$/, "") + "\u2026";
+  }
+  var originOf = (a) => a.originChoice ? ORIGIN_OF[a.originChoice] : "Estimativa informal";
+  function engDraft(a, conv, lang) {
+    const origin = originOf(a), qty = a.freqUnknown ? null : annualQty(a.freqN, a.freqPer);
+    const fin3 = computeFinancials({ cur: a.cur, current: a.current, future: a.future, qty, oneTime: a.adapt === "none" && a.investment == null ? 0 : a.investment, informal: origin === "Estimativa informal" });
+    const notes = [a.freqNote, a.adaptNote, a.costNote].filter(Boolean);
+    return {
+      title: a.title.trim() || shortTitle(a.idea),
+      summary: [a.idea.trim()].concat(notes).join("\n\n").slice(0, 2e3),
+      rawConversation: conv.slice(-40),
+      submissionMode: "engineer_chat",
+      financials: fin3,
+      estimateOrigin: origin,
+      validationPending: pendingFor({ origin, current: fin3.current, future: fin3.future, qty: fin3.qty, adapt: a.adapt || "unknown", oneTime: a.investment }),
+      facts: { waste: a.waste, freqN: a.freqUnknown ? null : a.freqN, freqPer: a.freqPer, freqWhat: a.freqWhat, adapt: a.adapt || "unknown" },
+      lang
+    };
+  }
+
   // src/services/agentPrompts.ts
   var TPLS = ["biz", "mob", "imp", "roi"];
   var ROLES = ["vp", "eng", "ops", "fin", "mkt", "risk", "consult", "pess", "pm", "rm"];
   var NONE_KEYS = ["subs", "tax", "freight", "fixed", "capex", "dev", "wc", "transit", "pack", "logi", "qual", "market", "margin", "sales"];
   var SLIDE_IDS = ["verdict", "invest", "payback", "risk", "action"];
   var LIMITS = { story: 15e3, history: 30, line: 4e3, body: 4e4 };
-  var str = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max) : "";
-  var fin = (v) => {
+  var str3 = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max) : "";
+  var fin2 = (v) => {
     if (typeof v === "number" && isFinite(v)) return v;
     if (typeof v === "string" && v.trim() !== "" && isFinite(+v)) return +v;
     return void 0;
   };
   var clamp = (v, lo, hi) => v == null ? void 0 : Math.min(hi, Math.max(lo, v));
-  var strList = (v, n, max) => Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : [];
+  var strList = (v, n, max) => Array.isArray(v) ? v.map((x) => str3(x, max)).filter(Boolean).slice(0, n) : [];
   function pickNums(src, keys, lo, hi) {
     if (!src || typeof src !== "object") return void 0;
     const o = {};
     let any = false;
     for (const k of keys) {
-      const v = clamp(fin(src[k]), lo, hi);
+      const v = clamp(fin2(src[k]), lo, hi);
       if (v != null) {
         o[k] = v;
         any = true;
@@ -32,14 +392,14 @@
     const out = [];
     for (const x of v.slice(0, 12)) {
       if (!x || typeof x !== "object") continue;
-      const r = x, name = str(r.name, 60);
+      const r = x, name = str3(r.name, 60);
       if (!name) continue;
       if (r.remove === true) {
         out.push({ name, kind: "unit", val: 0, side: "p", remove: true });
         continue;
       }
       const kind = r.kind === "mo" || r.kind === "inv" ? r.kind : "unit";
-      const val = clamp(fin(r.val), 0, 1e12);
+      const val = clamp(fin2(r.val), 0, 1e12);
       if (val == null) continue;
       const side = r.side === "a" || r.side === "both" ? r.side : "p";
       out.push({ name, kind, val, side });
@@ -51,19 +411,19 @@
     const r = v, out = {}, items = [];
     for (const x of Array.isArray(r.items) ? r.items.slice(0, 12) : []) {
       if (!x || typeof x !== "object") continue;
-      const xr = x, name = str(xr.name, 60);
+      const xr = x, name = str3(xr.name, 60);
       if (!name) continue;
       const phase = xr.phase === "test" ? "test" : "dev";
       if (xr.remove === true) {
         items.push({ name, phase, remove: true });
         continue;
       }
-      const h = clamp(fin(xr.hours), 0, 1e6), rate = clamp(fin(xr.costPerHour), 0, 1e9), val = clamp(fin(xr.val), 0, 1e12);
+      const h = clamp(fin2(xr.hours), 0, 1e6), rate = clamp(fin2(xr.costPerHour), 0, 1e9), val = clamp(fin2(xr.val), 0, 1e12);
       if (h != null && rate != null) items.push({ name, phase, hours: h, costPerHour: rate });
       else if (val != null) items.push({ name, phase, val });
     }
     if (items.length) out.items = items;
-    const m = clamp(fin(r.months), 1, 120);
+    const m = clamp(fin2(r.months), 1, 120);
     if (m != null) out.months = Math.round(m);
     return out.items || out.months != null ? out : void 0;
   }
@@ -72,14 +432,14 @@
     const out = [];
     for (const x of v.slice(0, 12)) {
       if (!x || typeof x !== "object") continue;
-      const r = x, name = str(r.name, 60);
+      const r = x, name = str3(r.name, 60);
       if (!name) continue;
       if (r.remove === true) {
         out.push({ name, kind: "pct", val: 0, side: "a", remove: true });
         continue;
       }
       const kind = r.kind === "unit" ? "unit" : "pct";
-      const val = clamp(fin(r.val), 0, kind === "pct" ? 300 : 1e9);
+      const val = clamp(fin2(r.val), 0, kind === "pct" ? 300 : 1e9);
       if (val == null) continue;
       const side = r.side === "p" || r.side === "both" ? r.side : "a";
       out.push({ name, kind, val, side });
@@ -87,7 +447,7 @@
     return out.length ? out : void 0;
   }
   function safeHttpsUrl(v) {
-    const u = str(v, 500);
+    const u = str3(v, 500);
     if (!/^https:\/\/[^\s/?#]+/i.test(u)) return "";
     try {
       const x = new URL(u);
@@ -103,7 +463,7 @@
       if (!x || typeof x !== "object") continue;
       const xr = x, url = safeHttpsUrl(xr.url);
       if (!url || out.some((o) => o.url === url)) continue;
-      let title = str(xr.title, 90);
+      let title = str3(xr.title, 90);
       if (!title) {
         try {
           title = new URL(url).hostname.replace(/^www\./, "");
@@ -121,21 +481,21 @@
     for (let i = 0; i < n; i++) out.push(Array.isArray(v) && Array.isArray(v[i]) ? strList(v[i], 4, 40) : []);
     return out;
   }
-  function sanitizePatch(raw) {
+  function sanitizePatch2(raw) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     const p = {};
     if (!raw || typeof raw !== "object") return p;
     const r = raw;
-    const name = str(r.name, 80);
+    const name = str3(r.name, 80);
     if (name) p.name = name;
-    const city = str(r.city, 60).replace(/[\s,;.]+$/, "");
+    const city = str3(r.city, 60).replace(/[\s,;.]+$/, "");
     if (city) p.city = city;
     if (r.cur === "USD" || r.cur === "EUR" || r.cur === "BRL") p.cur = r.cur;
-    const H = clamp(fin(r.H), 1, 10);
+    const H = clamp(fin2(r.H), 1, 10);
     if (H != null) p.H = Math.round(H);
-    const rr = clamp(fin(r.r), 0, 40);
+    const rr = clamp(fin2(r.r), 0, 40);
     if (rr != null) p.r = rr;
-    const sens = clamp(fin(r.sens), 0, 50);
+    const sens = clamp(fin2(r.sens), 0, 50);
     if (sens != null) p.sens = Math.round(sens);
     if (r.core && typeof r.core === "object") {
       const c = r.core;
@@ -154,16 +514,16 @@
       const c = r.capex, items = [];
       if (Array.isArray(c.items)) for (const x of c.items.slice(0, 15)) {
         if (!x || typeof x !== "object") continue;
-        const xr = x, nm = str(xr.name, 60);
+        const xr = x, nm = str3(xr.name, 60);
         if (!nm) continue;
         if (xr.remove === true) {
           items.push({ name: nm, val: 0, remove: true });
           continue;
         }
-        const val = clamp(fin((_c = (_b = (_a = xr.val) != null ? _a : xr.value) != null ? _b : xr.amount) != null ? _c : xr.a), 0, 1e12);
+        const val = clamp(fin2((_c = (_b = (_a = xr.val) != null ? _a : xr.value) != null ? _b : xr.amount) != null ? _c : xr.a), 0, 1e12);
         if (val != null) items.push({ name: nm, val });
       }
-      const Nd = clamp(fin(c.Nd), 1, 30);
+      const Nd = clamp(fin2(c.Nd), 1, 30);
       if (items.length || Nd != null) p.capex = Object.assign(items.length ? { items } : {}, Nd != null ? { Nd: Math.round(Nd) } : {});
     }
     const tax = costLines(r.tax);
@@ -174,13 +534,13 @@
       const out = [];
       for (const x of r.fixed.slice(0, 15)) {
         if (!x || typeof x !== "object") continue;
-        const xr = x, nm = str(xr.name, 60);
+        const xr = x, nm = str3(xr.name, 60);
         if (!nm) continue;
         if (xr.remove === true) {
           out.push({ name: nm, a: 0, p: 0, remove: true });
           continue;
         }
-        const a = clamp(fin(xr.a), 0, 1e12) || 0, pp = clamp(fin(xr.p), 0, 1e12) || 0;
+        const a = clamp(fin2(xr.a), 0, 1e12) || 0, pp = clamp(fin2(xr.p), 0, 1e12) || 0;
         if (a || pp) out.push({ name: nm, a, p: pp });
       }
       if (out.length) p.fixed = out;
@@ -189,7 +549,7 @@
       const out = [];
       for (const x of r.subs.slice(0, 10)) {
         if (!x || typeof x !== "object") continue;
-        const xr = x, nm = str(xr.name, 60);
+        const xr = x, nm = str3(xr.name, 60);
         if (!nm) continue;
         if (xr.remove === true) {
           out.push({ name: nm, q: 0, val: 0, tool: 0, mode: "pai", tax: 0, log: 0, remove: true });
@@ -198,12 +558,12 @@
         const own = xr.mode === "sub";
         out.push({
           name: nm,
-          q: (_d = clamp(fin(xr.q), 0, 1e6)) != null ? _d : 1,
-          val: (_e = clamp(fin(xr.val), 0, 1e9)) != null ? _e : 0,
-          tool: (_f = clamp(fin(xr.tool), 0, 1e12)) != null ? _f : 0,
+          q: (_d = clamp(fin2(xr.q), 0, 1e6)) != null ? _d : 1,
+          val: (_e = clamp(fin2(xr.val), 0, 1e9)) != null ? _e : 0,
+          tool: (_f = clamp(fin2(xr.tool), 0, 1e12)) != null ? _f : 0,
           mode: own ? "sub" : "pai",
-          tax: own ? (_g = clamp(fin(xr.tax), 0, 300)) != null ? _g : 0 : 0,
-          log: own ? (_h = clamp(fin(xr.log), 0, 1e9)) != null ? _h : 0 : 0
+          tax: own ? (_g = clamp(fin2(xr.tax), 0, 300)) != null ? _g : 0 : 0,
+          log: own ? (_h = clamp(fin2(xr.log), 0, 1e9)) != null ? _h : 0 : 0
         });
       }
       if (out.length) p.subs = out;
@@ -233,14 +593,14 @@
     const und = [];
     if (Array.isArray(r.understood)) for (const x of r.understood.slice(0, 14)) {
       if (!x || typeof x !== "object") continue;
-      const xr = x, label = str(xr.label, 60), value = str(xr.value, 120);
+      const xr = x, label = str3(xr.label, 60), value = str3(xr.value, 120);
       if (label && value) und.push({ label, value });
     }
     return {
-      reply: str(r.reply, 1400),
+      reply: str3(r.reply, 1400),
       tpl,
-      confidence: (_a = clamp(fin(r.confidence), 0, 1)) != null ? _a : 0,
-      patch: sanitizePatch(r.patch),
+      confidence: (_a = clamp(fin2(r.confidence), 0, 1)) != null ? _a : 0,
+      patch: sanitizePatch2(r.patch),
       understood: und,
       missing: strList(r.missing, 6, 140),
       questions: strList(r.questions, 2, 260),
@@ -252,9 +612,9 @@
       done: r.done === true,
       chairs: chairList(r.chairs),
       qby: Array.isArray(r.qby) ? r.qby.slice(0, 2).map((x) => ROLES.includes(x) ? x : "vp") : [],
-      handoff: str(r.handoff, 300),
+      handoff: str3(r.handoff, 300),
       blocks: strList(r.blocks, 6, 30),
-      lookup: str(r.lookup, 120),
+      lookup: str3(r.lookup, 120),
       chart: chartOf(r.chart)
     };
   }
@@ -262,11 +622,11 @@
     if (!v || typeof v !== "object") return null;
     const r = v, items = [];
     if (Array.isArray(r.items)) for (const x of r.items.slice(0, 6)) {
-      const o = x && typeof x === "object" ? x : {}, label = str(o.label, 28), value = fin(o.value);
+      const o = x && typeof x === "object" ? x : {}, label = str3(o.label, 28), value = fin2(o.value);
       if (label && value !== void 0) items.push({ label, value });
     }
     if (items.length < 2) return null;
-    return { title: str(r.title, 60), kind: r.kind === "parts" ? "parts" : "bars", unit: str(r.unit, 6), items };
+    return { title: str3(r.title, 60), kind: r.kind === "parts" ? "parts" : "bars", unit: str3(r.unit, 6), items };
   }
   function chairList(v) {
     if (!Array.isArray(v)) return [];
@@ -277,7 +637,7 @@
       if (!ROLES.includes(role) || seen.has(role)) continue;
       seen.add(role);
       const status = r.status === "green" || r.status === "amber" || r.status === "red" ? r.status : "wait";
-      out.push({ role, status, say: str(r.say, 420) });
+      out.push({ role, status, say: str3(r.say, 420) });
     }
     return out;
   }
@@ -287,7 +647,7 @@
     const slides = [];
     for (const id of SLIDE_IDS) {
       const s = list.find((x) => x && typeof x === "object" && x.id === id);
-      slides.push({ id, title: s ? str(s.title, 80) : "", narration: s ? str(s.narration, 420) : "" });
+      slides.push({ id, title: s ? str3(s.title, 80) : "", narration: s ? str3(s.narration, 420) : "" });
     }
     return { slides };
   }
@@ -437,13 +797,13 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function sanitizeAdvisor(raw, fieldKeys) {
     const v = raw && typeof raw === "object" ? raw : {};
     const nd = v.need && typeof v.need === "object" ? v.need : null;
-    const need = nd && str(nd.question, 260) ? { question: str(nd.question, 260), options: strList(nd.options, 4, 40) } : null;
+    const need = nd && str3(nd.question, 260) ? { question: str3(nd.question, 260), options: strList(nd.options, 4, 40) } : null;
     const suggestions = [];
     for (const s of (Array.isArray(v.suggestions) ? v.suggestions : []).slice(0, 5)) {
-      const o = s || {}, val = fin(o.value);
-      if (fieldKeys.includes(o.field) && val != null && val >= 0) suggestions.push({ field: o.field, value: val, label: str(o.label, 50) });
+      const o = s || {}, val = fin2(o.value);
+      if (fieldKeys.includes(o.field) && val != null && val >= 0) suggestions.push({ field: o.field, value: val, label: str3(o.label, 50) });
     }
-    return { answer: str(v.answer, 600), need, suggestions, sources: sourceList(v.sources).slice(0, 4) };
+    return { answer: str3(v.answer, 600), need, suggestions, sources: sourceList(v.sources).slice(0, 4) };
   }
   function buildBoxesPrompt(i) {
     const kind = { imp: "swapping an imported part for a locally made one", mob: "making a part in-house instead of buying it", roi: "an improvement project in an operation", biz: "opening a small business" }[i.tpl];
@@ -459,10 +819,10 @@ Return ONLY JSON: {"boxes": [{"label": string, "kind": "mo" | "inv", "hint": str
     const v = raw && typeof raw === "object" ? raw : {};
     const boxes = [];
     for (const b of (Array.isArray(v.boxes) ? v.boxes : []).slice(0, 5)) {
-      const o = b || {}, label = str(o.label, 40);
-      if (label) boxes.push({ label, kind: o.kind === "inv" ? "inv" : "mo", hint: str(o.hint, 60) });
+      const o = b || {}, label = str3(o.label, 40);
+      if (label) boxes.push({ label, kind: o.kind === "inv" ? "inv" : "mo", hint: str3(o.hint, 60) });
     }
-    return { boxes, note: str(v.note, 160) };
+    return { boxes, note: str3(v.note, 160) };
   }
   function buildFcrReviewPrompt(i) {
     const m = (v) => `${Math.round(v * 100) / 100} ${i.cur}`;
@@ -489,9 +849,48 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
     const seat = (x) => {
       const o = x && typeof x === "object" ? x : {};
       const st = o.status === "red" || o.status === "amber" || o.status === "green" ? o.status : "amber";
-      return { status: st, text: str(o.text, 320), question: str(o.question, 160) };
+      return { status: st, text: str3(o.text, 320), question: str3(o.question, 160) };
     };
     return { pm: seat(v.pm), rm: seat(v.rm) };
+  }
+  function engInput(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const r = raw;
+    const message = str3(r.message, 2e3);
+    if (!message) return null;
+    const cur = /^[A-Z]{3}$/.test(String(r.cur)) ? String(r.cur) : "BRL";
+    const history = Array.isArray(r.history) ? r.history.slice(-24).map((h) => {
+      const o = h || {};
+      return { role: o.role === "engineer" ? "engineer" : "user", text: str3(o.text, 1200) };
+    }).filter((h) => h.text) : [];
+    return { lang: r.lang === "en" ? "en" : "pt", cur, history, message, known: sanitizeAnswers(r.known, emptyAnswers(cur)) };
+  }
+  function buildEngineerPrompt(i) {
+    const pt = i.lang === "pt";
+    const k = i.known;
+    const known = JSON.stringify({ idea: k.idea, waste: k.waste, freqN: k.freqN, freqPer: k.freqPer, freqWhat: k.freqWhat, freqUnknown: k.freqUnknown, adapt: k.adapt, investment: k.investment, current: k.current, future: k.future, originChoice: k.originChoice, title: k.title });
+    return `You are "o Engenheiro", a friendly shop floor partner in a cost reduction app. A factory worker tells you an improvement idea, often on a phone during a break, by typing or by voice. Reply in ${pt ? "simple Brazilian Portuguese, the way people talk on the shop floor" : "simple English"}.
+Personality: patient, encouraging, practical. Never reject an idea, never say it is bad, never give a "no go". Use no finance or management jargon: never say WACC, VPL, NPV, OPEX, CAPEX, ROI, take rate, payback or business case. Say "investimento" or "custo para adaptar", "economia por ano".
+You collect four things, ONE question per reply, in this order, skipping what is already known:
+1. "idea": the idea or the waste seen today (time, part, material, rework, energy). Keep the person's own words in "idea".
+2. how often or how many: "freqN" (a number), "freqPer" ("day", "week", "month" or "year"), "freqWhat" ("times" or "parts"). If the person does not know, set "freqUnknown": true.
+3. adaptation: "adapt" is "none" (can be tried right on the line), "tool" (needs a tool or fixture), "design" (needs a drawing or part change) or "unknown". If they give a cost for it, "investment" (a number in ${i.cur}).
+4. cost reference: "current" and "future" are the cost per time or per part, today and after the idea, in ${i.cur}, only if the person gave them (or gave a saving per part: then current = that saving and future = 0). "originChoice" says where the numbers come from: "guess" when the person says it is a guess or their own estimate, "unknown" when they do not know, "system" when they saw it on a label, in a system or a report, "quote" when there is a supplier quote, "history" when it happened before and was measured.
+Never invent a number the person did not say. Do not convert units yourself beyond what they said. If something is unclear, ask about it in your one question.
+When all four are known, set "step" to "review", and in "reply" thank them in one short sentence and say you prepared a summary to check before sending. Also give "title": a short name for the idea, at most 8 words, from their words.
+Otherwise "step" is the item you are asking about now ("idea", "freq", "adapt" or "cost") and "reply" is at most 2 short sentences: one brief acknowledgement of what they said, then the one question.
+Known so far: ${known}
+Conversation so far:
+${i.history.map((h) => `${h.role === "engineer" ? "Engenheiro" : "Person"}: ${h.text}`).join("\n") || "(none)"}
+Person now: ${i.message}
+Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields you learned or corrected in this message}}`;
+  }
+  function sanitizeEngineerTurn(raw, known) {
+    const v = raw && typeof raw === "object" ? raw : {};
+    const answers = sanitizeAnswers(v.answers, known);
+    let step = ["idea", "freq", "adapt", "cost", "review"].includes(v.step) ? v.step : firstOpen(answers);
+    if (step === "review" && firstOpen(answers) !== "review") step = firstOpen(answers);
+    return { reply: str3(v.reply, 600), step, answers };
   }
 
   // src/services/aiAgent.ts
@@ -572,6 +971,7 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
     return {
       mode: o.mode,
       needsCode: o.mode === "netlify" && !!o.needsCode,
+      engOpen: o.mode === "artifact" || !o.needsCode || !!o.engOpen,
       async interview(input, signal) {
         const raw = o.mode === "artifact" ? await viaSample(buildInterviewPrompt(input), !!input.research) : await viaNetlify("interview", input, signal);
         const turn = sanitizeTurn(raw);
@@ -599,6 +999,14 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
         const r = sanitizeFcrReview(raw);
         if (!r.pm.text && !r.rm.text) throw new AgentError("bad_output");
         return r;
+      },
+      async engineer(raw, signal) {
+        const inp = engInput(raw);
+        if (!inp) throw new AgentError("bad_output");
+        const out = o.mode === "artifact" ? await viaSample(buildEngineerPrompt(inp)) : await viaNetlify("eng", inp, signal);
+        const turn = sanitizeEngineerTurn(out, inp.known);
+        if (!turn.reply) throw new AgentError("bad_output");
+        return turn;
       }
     };
   }
@@ -617,7 +1025,7 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
       const tm = setTimeout(() => ctl.abort(), 5e3);
       const r = await f(endpoint, { method: "GET", signal: ctl.signal }).finally(() => clearTimeout(tm));
       const b = await r.json().catch(() => null);
-      return r.ok && b && b.ready ? createAgent({ mode: "netlify", endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true }) : null;
+      return r.ok && b && b.ready ? createAgent({ mode: "netlify", endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
     } catch {
       return null;
     }
@@ -1246,6 +1654,9 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
       get googleReady() {
         return mode === "supabase";
       },
+      hasAccounts() {
+        return mode === "local" ? read().users.length > 0 : true;
+      },
       current() {
         const s = read().session;
         return s ? { email: s.email, name: s.name, provider: s.provider } : null;
@@ -1586,6 +1997,169 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
     };
   }
 
+  // src/services/ideasRepo.ts
+  var RepoError = class extends Error {
+    constructor(code) {
+      super(code);
+      this.code = code;
+      this.name = "RepoError";
+    }
+  };
+  var LKEY = "fastbc.ideas";
+  var SKEY = "fbc.resp";
+  var IDEAS_ENDPOINT = "/.netlify/functions/ideas";
+  var rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  function createLocalRepo(o = {}) {
+    const st = o.storage || (typeof localStorage !== "undefined" ? localStorage : void 0);
+    const read = () => {
+      try {
+        const v = JSON.parse(st && st.getItem(LKEY) || "null");
+        if (v && Array.isArray(v.items)) return v.items;
+      } catch {
+      }
+      return [];
+    };
+    const write = (items) => {
+      try {
+        if (st) st.setItem(LKEY, JSON.stringify({ v: 1, items }));
+      } catch {
+        throw new RepoError("too_large");
+      }
+    };
+    return {
+      mode: "local",
+      cfg: o.cfg || "none",
+      async submit(raw) {
+        const d = sanitizeDraft(raw);
+        if (!d) throw new RepoError("empty");
+        const items = read(), year = (/* @__PURE__ */ new Date()).getFullYear();
+        const idea = newIdea(d, nextProtocol(items.map((x) => x.protocol), year), rid());
+        items.unshift(idea);
+        write(items);
+        return publicView(idea);
+      },
+      async lookup(p) {
+        const k = parseProtocol(p);
+        if (!k) throw new RepoError("bad_protocol");
+        const x = read().find((i) => i.protocol === k);
+        return x ? publicView(x) : null;
+      },
+      async list() {
+        return read();
+      },
+      async update(p, patch, author) {
+        const k = parseProtocol(p), items = read(), i = items.findIndex((x) => x.protocol === k);
+        if (i < 0) throw new RepoError("not_found");
+        const before = items[i], next = applyPatch(before, sanitizePatch(patch), author);
+        items[i] = next;
+        write(items);
+        if (next.statusHistory.length > before.statusHistory.length) notifyStatusChange(next, next.statusHistory[next.statusHistory.length - 1]);
+        return next;
+      },
+      async remove(p) {
+        const k = parseProtocol(p);
+        write(read().filter((x) => x.protocol !== k));
+      },
+      async login() {
+        throw new RepoError("unavailable");
+      },
+      logout() {
+      },
+      session() {
+        return null;
+      }
+    };
+  }
+  function createNetlifyRepo(o = {}) {
+    const ep = o.endpoint || IDEAS_ENDPOINT;
+    const st = o.storage || (typeof localStorage !== "undefined" ? localStorage : void 0);
+    const f = o.fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : void 0);
+    const sess = () => {
+      try {
+        const s = JSON.parse(st && st.getItem(SKEY) || "null");
+        if (s && s.token && s.exp > Date.now()) return s;
+      } catch {
+      }
+      return null;
+    };
+    async function call(body, auth = false) {
+      if (!f) throw new RepoError("unavailable");
+      const headers = { "content-type": "application/json" };
+      if (auth) {
+        const s = sess();
+        if (!s) throw new RepoError("auth");
+        headers.authorization = "Bearer " + s.token;
+      }
+      let r;
+      try {
+        r = await f(ep, { method: "POST", headers, body: JSON.stringify(body) });
+      } catch {
+        throw new RepoError("network");
+      }
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok === true) return j;
+      const c = String(j.code || "");
+      if (r.status === 401 && auth && st) st.removeItem(SKEY);
+      throw new RepoError(c === "not_found" ? "not_found" : c === "wrong" ? "wrong" : c === "auth" ? "auth" : c === "role" ? "role" : c === "bad_protocol" ? "bad_protocol" : c === "empty" ? "empty" : c === "too_large" ? "too_large" : "unavailable");
+    }
+    return {
+      mode: "netlify",
+      cfg: "ok",
+      async submit(draft) {
+        return (await call({ op: "submit", draft })).idea;
+      },
+      async lookup(p) {
+        const k = parseProtocol(p);
+        if (!k) throw new RepoError("bad_protocol");
+        try {
+          return (await call({ op: "lookup", protocol: k })).idea;
+        } catch (e) {
+          if (e.code === "not_found") return null;
+          throw e;
+        }
+      },
+      async list() {
+        return (await call({ op: "list" }, true)).ideas;
+      },
+      async update(p, patch) {
+        return (await call({ op: "update", protocol: p, patch }, true)).idea;
+      },
+      async remove(p) {
+        await call({ op: "delete", protocol: p }, true);
+      },
+      async login(email, password) {
+        const j = await call({ op: "login", email, password });
+        const u = { name: String(j.name || ""), email: String(j.email || ""), role: j.role === "evaluator" ? "evaluator" : "admin" };
+        if (st) st.setItem(SKEY, JSON.stringify({ ...u, token: j.token, exp: j.exp }));
+        return u;
+      },
+      logout() {
+        if (st) st.removeItem(SKEY);
+      },
+      session() {
+        const s = sess();
+        return s ? { name: s.name, email: s.email, role: s.role } : null;
+      }
+    };
+  }
+  async function detectRepo(o = {}) {
+    var _a;
+    const doc = o.doc || (typeof document !== "undefined" ? document : void 0);
+    const forced = ((_a = doc == null ? void 0 : doc.querySelector('meta[name="fbc-ideas"]')) == null ? void 0 : _a.getAttribute("content")) || "";
+    if (o.inClaude || forced === "local") return createLocalRepo({ storage: o.storage });
+    const f = o.fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : void 0);
+    if (!f) return createLocalRepo({ storage: o.storage });
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5e3);
+      const r = await f(o.endpoint || IDEAS_ENDPOINT, { method: "GET", signal: ctl.signal }).finally(() => clearTimeout(tm));
+      const b = await r.json().catch(() => null);
+      if (r.ok && b && b.ready === true) return createNetlifyRepo({ endpoint: o.endpoint, fetchImpl: o.fetchImpl, storage: o.storage });
+      if (r.ok && b && b.ready === false) return createLocalRepo({ storage: o.storage, cfg: "missing" });
+    } catch {
+    }
+    return createLocalRepo({ storage: o.storage });
+  }
+
   // src/browser.ts
   var g = globalThis;
   g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
@@ -1594,4 +2168,5 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
   g.FBCAuth = { createAuth, AuthError };
   g.FBCRules = { evaluate, chairStatus, stepOf, worse };
   g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
+  g.FBCIdeas = { ...ideaModel_exports, ...engineerFlow_exports, createLocalRepo, createNetlifyRepo, detectRepo, RepoError };
 })();

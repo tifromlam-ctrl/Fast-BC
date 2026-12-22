@@ -6,6 +6,9 @@ import { createSTT, pickSTTMode } from './services/sttService';
 import { createAuth, AuthError } from './services/authService';
 import { evaluate, chairStatus, stepOf, worse } from './engine/crossRules';
 import { calculateCostReduction, fcrDefaults, parseSop } from './engine/costReduction';
+import * as IdeaModel from './ideas/ideaModel';
+import * as EngFlow from './ideas/engineerFlow';
+import { createLocalRepo, createNetlifyRepo, detectRepo, RepoError } from './services/ideasRepo';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
@@ -14,3 +17,4 @@ g.FBCSTT = { createSTT, pickSTTMode };
 g.FBCAuth = { createAuth, AuthError };
 g.FBCRules = { evaluate, chairStatus, stepOf, worse };
 g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
+g.FBCIdeas = { ...IdeaModel, ...EngFlow, createLocalRepo, createNetlifyRepo, detectRepo, RepoError };

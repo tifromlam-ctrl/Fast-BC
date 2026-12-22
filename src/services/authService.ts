@@ -18,6 +18,8 @@ export interface Auth {
   readonly mode: AuthMode;
   readonly googleReady: boolean;
   current(): User | null;
+  /** Local mode: whether an account was already created in this browser. */
+  hasAccounts(): boolean;
   signUp(email: string, password: string, name?: string): Promise<User>;
   signIn(email: string, password: string): Promise<User>;
   google(): Promise<void>;
@@ -84,6 +86,7 @@ export function createAuth(o: AuthOptions = {}): Auth {
   const api: Auth = {
     mode,
     get googleReady() { return mode === 'supabase'; },
+    hasAccounts() { return mode === 'local' ? read().users.length > 0 : true; },
     current() { const s = read().session; return s ? { email: s.email, name: s.name, provider: s.provider } : null; },
     async signUp(email, pw, name) {
       email = clean(email); check(email, pw);

@@ -7,6 +7,8 @@
  */
 
 export type Tpl = 'biz' | 'mob' | 'imp' | 'roi';
+import { emptyAnswers, firstOpen, sanitizeAnswers, type EngAnswers, type EngStep } from '../ideas/engineerFlow';
+
 export type Lang = 'pt' | 'en';
 export const TPLS: Tpl[] = ['biz', 'mob', 'imp', 'roi'];
 
@@ -677,4 +679,48 @@ export function sanitizeFcrReview(raw: unknown): FcrReviewAnswer {
     return { status: st, text: str(o.text, 320), question: str(o.question, 160) };
   };
   return { pm: seat(v.pm), rm: seat(v.rm) };
+}
+
+/* ---------- V7.2: "Fale com o Engenheiro", the shop floor partner (AI mode) ---------- */
+
+export interface EngInput { lang: Lang; cur: string; history: { role: 'user' | 'engineer'; text: string }[]; message: string; known: EngAnswers }
+export interface EngTurn { reply: string; step: EngStep; answers: EngAnswers }
+
+export function engInput(raw: unknown): EngInput | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const message = str(r.message, 2000);
+  if (!message) return null;
+  const cur = /^[A-Z]{3}$/.test(String(r.cur)) ? String(r.cur) : 'BRL';
+  const history = Array.isArray(r.history) ? r.history.slice(-24).map((h) => { const o = (h || {}) as Record<string, unknown>; return { role: o.role === 'engineer' ? 'engineer' : 'user', text: str(o.text, 1200) } as EngInput['history'][number]; }).filter((h) => h.text) : [];
+  return { lang: r.lang === 'en' ? 'en' : 'pt', cur, history, message, known: sanitizeAnswers(r.known, emptyAnswers(cur)) };
+}
+
+export function buildEngineerPrompt(i: EngInput): string {
+  const pt = i.lang === 'pt';
+  const k = i.known;
+  const known = JSON.stringify({ idea: k.idea, waste: k.waste, freqN: k.freqN, freqPer: k.freqPer, freqWhat: k.freqWhat, freqUnknown: k.freqUnknown, adapt: k.adapt, investment: k.investment, current: k.current, future: k.future, originChoice: k.originChoice, title: k.title });
+  return `You are "o Engenheiro", a friendly shop floor partner in a cost reduction app. A factory worker tells you an improvement idea, often on a phone during a break, by typing or by voice. Reply in ${pt ? 'simple Brazilian Portuguese, the way people talk on the shop floor' : 'simple English'}.
+Personality: patient, encouraging, practical. Never reject an idea, never say it is bad, never give a "no go". Use no finance or management jargon: never say WACC, VPL, NPV, OPEX, CAPEX, ROI, take rate, payback or business case. Say "investimento" or "custo para adaptar", "economia por ano".
+You collect four things, ONE question per reply, in this order, skipping what is already known:
+1. "idea": the idea or the waste seen today (time, part, material, rework, energy). Keep the person's own words in "idea".
+2. how often or how many: "freqN" (a number), "freqPer" ("day", "week", "month" or "year"), "freqWhat" ("times" or "parts"). If the person does not know, set "freqUnknown": true.
+3. adaptation: "adapt" is "none" (can be tried right on the line), "tool" (needs a tool or fixture), "design" (needs a drawing or part change) or "unknown". If they give a cost for it, "investment" (a number in ${i.cur}).
+4. cost reference: "current" and "future" are the cost per time or per part, today and after the idea, in ${i.cur}, only if the person gave them (or gave a saving per part: then current = that saving and future = 0). "originChoice" says where the numbers come from: "guess" when the person says it is a guess or their own estimate, "unknown" when they do not know, "system" when they saw it on a label, in a system or a report, "quote" when there is a supplier quote, "history" when it happened before and was measured.
+Never invent a number the person did not say. Do not convert units yourself beyond what they said. If something is unclear, ask about it in your one question.
+When all four are known, set "step" to "review", and in "reply" thank them in one short sentence and say you prepared a summary to check before sending. Also give "title": a short name for the idea, at most 8 words, from their words.
+Otherwise "step" is the item you are asking about now ("idea", "freq", "adapt" or "cost") and "reply" is at most 2 short sentences: one brief acknowledgement of what they said, then the one question.
+Known so far: ${known}
+Conversation so far:
+${i.history.map((h) => `${h.role === 'engineer' ? 'Engenheiro' : 'Person'}: ${h.text}`).join('\n') || '(none)'}
+Person now: ${i.message}
+Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields you learned or corrected in this message}}`;
+}
+
+export function sanitizeEngineerTurn(raw: unknown, known: EngAnswers): EngTurn {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const answers = sanitizeAnswers(v.answers, known);
+  let step: EngStep = (['idea', 'freq', 'adapt', 'cost', 'review'] as EngStep[]).includes(v.step as EngStep) ? (v.step as EngStep) : firstOpen(answers);
+  if (step === 'review' && firstOpen(answers) !== 'review') step = firstOpen(answers);
+  return { reply: str(v.reply, 600), step, answers };
 }
