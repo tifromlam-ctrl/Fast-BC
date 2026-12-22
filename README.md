@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.6
+# Fast BC (Fast Business Case) · V5.7
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -178,3 +178,13 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Na Sala da Diretoria, o VP senta na cabeceira da esquerda e o Diretor de Risco na cabeceira da direita.
 - Engenharia e Operações ficam de um lado da mesa, Finanças e Marketing do outro, com o veredito no centro.
 - A mesa continua recolhendo numa faixa com quem está falando, e o botão "Mostrar mesa de diretores" abre de novo.
+
+## V5.7: correções pontuais de tela e texto
+
+- Payback sempre em meses inteiros ("27 meses"), nunca "2 a 3 m".
+- Tela "O que você quer decidir?": selo "Novo negócio" no card de abrir um negócio, título e descrição em linhas separadas, cards em 1 coluna no celular e em 3 só a partir de 640 px.
+- Sala da Diretoria: os selos de status ficam sempre de pé (só o desenho da cadeira gira), o Diretor de Risco tem mais espaço na ponta da mesa, e o VP aparece como busto na mesa, na faixa, no balão do chat e no briefing.
+- Etapas do assistente: o fim da página acompanha a altura da barra Voltar/Avançar; os botões de adicionar (+ Embalagem, + Criar...) só aparecem quando o bloco está em "Sim".
+- "Quem senta com você": saiu a faixa fina sob as cadeiras, que parecia uma barra de rolagem. Passo 3 do trilho agora é "Frete/Imp.".
+- Chat: quando a fala termina numa pergunta e o cartão de pergunta repete a mesma ideia com outras palavras, a pergunta aparece uma vez só.
+- Texto livre no chat vai sempre para o adapter de IA real (`agent.interview`), sem fluxo fixo. O aviso de privacidade muda sozinho com o adapter: `ag.m.art` ("pelo app do Claude") no modo artifact e `ag.m.net` ("pelo servidor deste site") no modo netlify, ambos em `public/i18n.js`.

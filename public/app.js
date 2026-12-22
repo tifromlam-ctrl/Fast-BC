@@ -45,8 +45,7 @@
   }
   function pbF(pb) {
     if (pb == null) return t('pb.none');
-    const y = Math.floor(pb / 12), m = pb % 12;
-    return y ? t('yrmo', y, m) : t('mo', m);
+    return t(pb === 1 ? 'n.mo1' : 'n.mos', pb); // always whole months ("27 meses"), never "2 a 3 m".
   }
   const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   function set(o, p, v) { const ks = p.split('.'), l = ks.pop(); ks.reduce((x, k) => x[k], o)[l] = v; }
@@ -871,7 +870,7 @@
       update(!!keep);
       const ch = $('#chart');
       if (ch) ro.observe(ch);
-      if (S.view === 'setup') { renderAdv(); paintXR(); }
+      if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); }
     }
     if (S.view === 'agent') sizeComposer();
     if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
@@ -1400,7 +1399,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const bubbles = chat.map((m, i) => {
       if (m.role === 'user') return `<div class="bub me${m.failed ? ' failed' : ''}"><p>${esc(m.text)}</p></div>`;
       const isLast = i === last && !busy;
-      const q = m.q && m.q.length ? `<ol class="agq">${m.q.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+      const oq = oneQ(m.text, m.q), q = oq.list.length ? `<ol class="agq">${oq.list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
       const dev = isLast && m.devil && m.devil.length ? `<div class="wa-dev"><small>${t('ag.devil')}</small><ul>${m.devil.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
       const src = m.src && m.src.length ? `<div class="wa-src"><small>${t('ag.src')} · ${t('ag.src.note')}</small>${m.src.map((s) => safeLink(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>` : '').join('')}</div>` : '';
       // Ready answers for each question; a tap fills the reply, and the last one sends it.
@@ -1411,7 +1410,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         const lab = m.q.length > 1 ? `<small class="wa-ql">${qi + 1}.</small>` : '';
         return `<div class="wa-quick" role="group" aria-label="${esc(qq)}">${lab}${list.map((o, oi) => `<button class="chip${pk[qi] === o ? ' on' : ''}" data-a="ag-opt" data-v="${i}:${qi}:${oi}" aria-pressed="${pk[qi] === o}">${esc(o)}</button>`).join('')}</div>`;
       }).join('');
-      const bub = m.board ? boardBubbles(m, i, sayBtn('ag:' + i), src, dev, i === lastHand, opts ? `<div class="bopts">${opts}</div>` : '') : `<div class="bub ai"><p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${dev}<div class="bubact">${sayBtn('ag:' + i)}</div></div>`;
+      const bub = m.board ? boardBubbles(m, i, sayBtn('ag:' + i), src, dev, i === lastHand, opts ? `<div class="bopts">${opts}</div>` : '') : `<div class="bub ai"><p>${esc(oq.text)}</p>${miniChart(m.chart)}${q}${src}${dev}<div class="bubact">${sayBtn('ag:' + i)}</div></div>`;
       if (!isLast) return bub;
       const sug = m.sug && m.sug.length ? `<div class="wa-quick wa-sug" role="group" aria-label="${esc(t('ag.sug'))}"><small>${t('ag.sug')}</small>${m.sug.map((s, si) => `<button class="chip" data-a="ag-sug" data-v="${i}:${si}">${ICON.plus}${esc(s)}</button>`).join('')}</div>` : '';
       return bub + blkHTML(m, i) + (m.board ? '' : opts) + sug;
@@ -1506,6 +1505,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (hd) document.documentElement.style.setProperty('--hdr-h', hd.offsetHeight + 'px');
   }
   window.addEventListener('resize', () => { if (S && S.view === 'agent') sizeComposer(); });
+  /* The wizard's fixed Back/Next bar grows with its alert and preview lines; the page keeps that much room at the bottom so the last field and its button stay above it. */
+  const navRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => sizeNav()) : null;
+  function sizeNav() { const n = $('.wz-nav'); if (n) document.documentElement.style.setProperty('--wz-h', n.offsetHeight + 'px'); }
+  function watchNav() { const n = $('.wz-nav'); if (!n) return; sizeNav(); if (navRO) { navRO.disconnect(); navRO.observe(n); } }
   function agentPick(i, qi, oi) {
     const c = curCase(), m = c && c.chat && c.chat[i];
     if (!m || !m.opts || !m.opts[qi] || ui.ag && ui.ag.busy) return;
@@ -1924,7 +1927,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function briefChairs(c, i) {
     const sp = briefSpeakers(c), roles = sp.filter((r, k) => r !== 'narr' && sp.indexOf(r) === k);
     if (!roles.length) return '';
-    return `<div class="bfch" aria-hidden="true">${roles.map((r) => `<span class="chair${sp[i] === r ? ' spk' : ''}"><span class="cs">${CHAIR_SVG}</span><span class="plate">${esc(seatName(r))}</span></span>`).join('')}</div>`;
+    return `<div class="bfch" aria-hidden="true">${roles.map((r) => `<span class="chair${sp[i] === r ? ' spk' : ''}"><span class="cs">${seatSvg(r)}</span><span class="plate">${esc(seatName(r))}</span></span>`).join('')}</div>`;
   }
   function paintCtl() {
     const B = briefState, ov = $('#brief');
@@ -2152,6 +2155,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* Chairs. All chairs share the same drawing and color; only the nameplate and status square differ. */
   const CHAIR_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="3" width="20" height="18" rx="6"/><rect x="6" y="20" width="28" height="8" rx="3.5"/><path d="M11 28v9M29 28v9"/></svg>';
   const HEAD_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="14" r="8"/><path d="M6 37c1.5-8 7-12 14-12s12.5 4 14 12"/></svg>';
+  const seatSvg = (role) => (role === 'vp' ? HEAD_SVG : CHAIR_SVG); // the VP is a bust everywhere: table, bar, chat bubble and briefing
   const seatName = (r) => t('seat.' + r);
   const SEVR = { red: 3, amber: 2, green: 1, info: 1, wait: 0 };
   const worst = (a, b) => ((SEVR[a] || 0) >= (SEVR[b] || 0) ? a : b);
@@ -2166,7 +2170,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const ib = info ? `<button class="cinfo" data-a="${g.ia}"${d} aria-label="${esc(t(g.i))}" aria-expanded="${!!g.open()}">i<span class="tip" role="tooltip">${esc(t(g.tip))}</span></button>` : '';
     const tog = info ? `<button class="ctog" data-a="${g.tog}"${d}>${esc(t(off ? 'risk.on' : 'risk.off'))}</button>` : '';
     const head = role === 'vp';
-    return `<div class="chair r-${role}${head ? ' head' : ''}${spk ? ' spk' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${head ? HEAD_SVG : CHAIR_SVG}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
+    return `<div class="chair r-${role}${head ? ' head' : ''}${spk ? ' spk' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${seatSvg(role)}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
   }
   /* Meeting table seen from above: the VP and the Risk Director at the two heads, the other chairs on the long sides, and the case's verdict on the table. */
   function mesaHTML(roles, stat, extra, mini, infoRole, after, offRoles, center) {
@@ -2188,7 +2192,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     return `<div class="mesa${mini ? ' mini' : ''}${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">
       ${roles.includes('vp') ? `<div class="mhead">${ch('vp')}</div>` : ''}
       <div class="mrow top n${top.length}">${top.map(ch).join('')}</div>
-      <div class="mtable" aria-hidden="${center ? 'false' : 'true'}">${center ? `<span class="mtx">${center}</span>` : ''}</div>
+      ${mini ? '' : tbl}
       ${bot.length ? `<div class="mrow bot n${bot.length}">${bot.map(ch).join('')}</div>` : ''}
       ${extra ? `<div class="mtog">${extra}</div>` : ''}${after || ''}</div>`;
   }
@@ -2243,12 +2247,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function paintBar(m, role) {
     m.className = m.className.replace(/\br-[a-z]+\b/g, '').trim() + ' r-' + role;
     const av = $('.bav', m), nm = $('.mbw b', m);
-    if (av) av.innerHTML = role === 'vp' ? HEAD_SVG : CHAIR_SVG;
+    if (av) av.innerHTML = seatSvg(role);
     if (nm) nm.textContent = seatName(role);
   }
   function mesaBar(c, role) {
     const e = blank(E.evalCase(c)), st = e.v === 'none' ? '' : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b>`;
-    return `<div class="mesa mbar r-${role}" id="mesa" role="group" aria-label="${esc(t('mesa'))}"><span class="bav" aria-hidden="true">${role === 'vp' ? HEAD_SVG : CHAIR_SVG}</span><span class="mbw"><small>${esc(t('mesa.spk'))}</small><b>${esc(seatName(role))}</b></span>${st}<button class="chip mbtn" data-a="mesa-open" aria-expanded="false">${esc(t('mesa.open'))}</button></div>`;
+    return `<div class="mesa mbar r-${role}" id="mesa" role="group" aria-label="${esc(t('mesa'))}"><span class="bav" aria-hidden="true">${seatSvg(role)}</span><span class="mbw"><small>${esc(t('mesa.spk'))}</small><b>${esc(seatName(role))}</b></span>${st}<button class="chip mbtn" data-a="mesa-open" aria-expanded="false">${esc(t('mesa.open'))}</button></div>`;
   }
   function boardMesa(c) {
     const ls = lastSpk(c);
@@ -2274,27 +2278,37 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* The question is written once: when the chair's words already hold it, it is not shown again. */
   const normQ = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const saysQ = (text, q) => { const n = normQ(q); return !!n && normQ(text).includes(n); };
+  /* Same question in other words ("vender?" / "oferecer?"): when the words end on a question and one question card follows, the card is the question, so the words lose their last question. */
+  function oneQ(text, list) {
+    let l = (list || []).filter((x) => !saysQ(text, x)), tx = String(text || '');
+    const s = tx.trim();
+    if (l.length === 1 && s.endsWith('?')) {
+      const k = Math.max(...['. ', '! ', '? ', '\n'].map((d) => s.lastIndexOf(d, s.length - 2)));
+      if (k >= 0) tx = s.slice(0, k + 1).trim(); else l = [];
+    }
+    return { text: tx, list: l };
+  }
   const OPT_SLOT = '<!--opts-->'; // esc() turns any < in text into &lt;, so text cannot fake this slot
   function boardBubbles(m, i, sayB, src, dev, vpBtn, opts) {
     const lab = (r) => `<small class="who">${esc(seatName(r))}</small>`;
     const put = (h) => { const k = h.lastIndexOf(OPT_SLOT); return (k < 0 ? h : h.slice(0, k) + (opts || '') + h.slice(k + OPT_SLOT.length)).split(OPT_SLOT).join(''); };
     if (m.spk) {
-      const q = m.q && m.q[0] && !saysQ(m.text, m.q[0]) ? `<p class="brd-q">${esc(m.q[0])}</p>` : '';
+      const o1 = oneQ(m.text, m.q && m.q[0] ? [m.q[0]] : []), q = o1.list.length ? `<p class="brd-q">${esc(o1.list[0])}</p>` : '';
       const hand = m.hand && !S.vpOff ? contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.hand)}</p>${vpBtn ? `<div class="bubact"><button class="vpx" data-a="vp-off">${esc(t('vp.off'))}</button></div>` : ''}</div>`) : '';
-      return put(hand + contact(m.spk, `<div class="bub ai brd r-${m.spk}" data-role="${m.spk}">${lab(m.spk)}<p>${esc(m.text)}</p>${miniChart(m.chart)}${q}${src}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`));
+      return put(hand + contact(m.spk, `<div class="bub ai brd r-${m.spk}" data-role="${m.spk}">${lab(m.spk)}<p>${esc(o1.text)}</p>${miniChart(m.chart)}${q}${src}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`));
     }
     const qs = {};
     (m.q || []).forEach((q, k) => { const r = (m.qby && m.qby[k]) || 'vp'; const has = r === 'vp' || (m.chairs || []).some((x) => x.role === r && x.say); (qs[has ? r : 'vp'] = qs[has ? r : 'vp'] || []).push(q); });
-    const ql = (r, said) => {
-      const l = (qs[r] || []).filter((x) => !saysQ(said, x));
+    const ql = (l) => {
       return !l.length ? '' : l.length === 1 ? `<p class="brd-q">${esc(l[0])}</p>` : `<ol class="agq">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
     };
-    let h = contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(m.text)}</p>${miniChart(m.chart)}${ql('vp', m.text)}${src}${dev}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`);
-    for (const x of m.chairs || []) if (x.say) h += contact(x.role, `<div class="bub ai brd r-${x.role}" data-role="${x.role}">${lab(x.role)}<p>${esc(x.say)}</p>${ql(x.role, x.say)}${OPT_SLOT}</div>`);
+    const ov = oneQ(m.text, qs.vp);
+    let h = contact('vp', `<div class="bub ai brd r-vp" data-role="vp">${lab('vp')}<p>${esc(ov.text)}</p>${miniChart(m.chart)}${ql(ov.list)}${src}${dev}${OPT_SLOT}<div class="bubact">${sayB}</div></div>`);
+    for (const x of m.chairs || []) if (x.say) { const ox = oneQ(x.say, qs[x.role]); h += contact(x.role, `<div class="bub ai brd r-${x.role}" data-role="${x.role}">${lab(x.role)}<p>${esc(ox.text)}</p>${ql(ox.list)}${OPT_SLOT}</div>`); }
     return put(h);
   }
   /* A chat row like a contact in a group chat: round photo with the chair drawing, in the chair's color. */
-  const contact = (role, bub) => `<div class="brow r-${role}"><span class="bav" aria-hidden="true">${CHAIR_SVG}</span>${bub}</div>`;
+  const contact = (role, bub) => `<div class="brow r-${role}"><span class="bav" aria-hidden="true">${seatSvg(role)}</span>${bub}</div>`;
   function saySegs(key) {
     const c = curCase(), m = /^ag:/.test(key) && c && c.chat && c.chat[+key.split(':')[1]];
     if (!m || !m.board) return null;
