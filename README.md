@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.3
+# Fast BC (Fast Business Case) · V7.3.1
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -33,6 +33,14 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## Baixar o PDF (V7.3.1)
+
+- Dentro do Claude, o PDF só é entregue pela permissão de downloads da página. O app espera essa permissão ficar pronta, em vez de tentar um link de download que a página bloqueia sem aviso.
+- Cada passo aparece num aviso fixo embaixo da tela (gerando, confirme na janela do Claude, pronto, não salvo), mesmo com a página rolada.
+- Depois de gerar, o aviso oferece **Ver o PDF aqui** (as mesmas páginas do arquivo, dentro do app) e **Salvar PDF** de novo. Isso vale para o memorando executivo e para o one page do Fast Redução de Custo.
+- Se o app do celular não salvar arquivos, o aviso diz isso e sugere abrir o Fast BC no navegador ou no computador.
+- O botão Imprimir só aparece fora do Claude, porque lá a impressão é bloqueada.
 
 ## Ajustes do teste gravado (V7.3)
 

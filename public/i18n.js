@@ -1516,3 +1516,24 @@ Object.assign(self.FBC_T.pt, {
   'idea.n.local': 'Modo local de demonstração: as ideias ficam salvas só neste aparelho e navegador. Ainda não há servidor configurado.',
   'idea.n.srv': 'As ideias ficam salvas no servidor, e o Responsável vê de qualquer aparelho.',
 });
+/* V7.3.1: saving the PDF, with each step said on screen and a view of the pages when the app can't save files. */
+Object.assign(self.FBC_T.en, {
+  'pdf.busy': 'Making the PDF. This takes a few seconds…',
+  'fcr.pdf.busy': 'Making the one page. This takes a few seconds…',
+  'pdf.fail2': 'Couldn’t make the PDF here. Close this and try again; if it keeps failing, open Fast BC on a computer.',
+  'sv.ask': 'File ready. Confirm in the Claude window that opened to save it.',
+  'sv.ok': 'Done: {0} was handed to your device. Look in Downloads, or where you chose to save it.',
+  'sv.host': 'This app can’t save files. Tap See the PDF here to check it, or open Fast BC in your phone’s browser or on a computer to download it.',
+  'pdf.view': 'See the PDF here', 'pdf.again': 'Save PDF', 'pdf.x': 'Close',
+  'pdf.vt': 'PDF preview', 'pdf.vh': 'These are the pages of the PDF file. To keep the file, tap Save PDF.', 'pdf.pg': 'Page {0}',
+});
+Object.assign(self.FBC_T.pt, {
+  'pdf.busy': 'Gerando o PDF. Isso leva alguns segundos…',
+  'fcr.pdf.busy': 'Gerando o one page. Isso leva alguns segundos…',
+  'pdf.fail2': 'Não deu para gerar o PDF aqui. Feche e tente de novo; se continuar, abra o Fast BC no computador.',
+  'sv.ask': 'Arquivo pronto. Confirme na janela do Claude que abriu para salvar.',
+  'sv.ok': 'Pronto: {0} foi entregue ao seu aparelho. Procure em Downloads ou no lugar que você escolheu.',
+  'sv.host': 'Este app não deixa salvar arquivos. Toque em Ver o PDF aqui para conferir, ou abra o Fast BC no navegador do celular ou no computador para baixar.',
+  'pdf.view': 'Ver o PDF aqui', 'pdf.again': 'Salvar PDF', 'pdf.x': 'Fechar',
+  'pdf.vt': 'Prévia do PDF', 'pdf.vh': 'Estas são as páginas do arquivo PDF. Para guardar o arquivo, toque em Salvar PDF.', 'pdf.pg': 'Página {0}',
+});

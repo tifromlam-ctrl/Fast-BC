@@ -2573,8 +2573,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const PDF_LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
   const loadJs = (src) => new Promise((ok, no) => { if ([...document.scripts].some((x) => x.src === src)) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(Object.assign(new Error('load'), { code: 'load' })); document.head.appendChild(el); setTimeout(() => no(Object.assign(new Error('load'), { code: 'load' })), 20000); });
   async function memoPdf(c, btn) {
-    const note = document.getElementById('rnote'), say = (k) => { if (note) { note.hidden = false; note.textContent = t(k); } };
-    if (btn) btn.disabled = true; say('pdf.busy');
+    const note = document.getElementById('rnote'), say = (k, a) => { if (note) { note.hidden = false; note.textContent = t(k, a); } pdfNote(k, a); };
+    lastPdf = null; if (btn) btn.disabled = true; say('pdf.busy');
     const box = document.createElement('div');
     try {
       for (const src of PDF_LIBS) await loadJs(src);
@@ -2590,7 +2590,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         list.push({ brk: true });
       }
       let y = 0, brk = false;
-      const top = () => (y > 0 ? y + GAP : 0), next = () => { pdf.addPage(); y = 0; brk = false; };
+      const shots = [[]], put = (u, x0, y0, ww, hh) => { pdf.addImage(u, 'JPEG', x0, y0, ww, hh); shots[shots.length - 1].push({ u, x: x0, y: y0, w: ww, h: hh }); };
+      const top = () => (y > 0 ? y + GAP : 0), next = () => { pdf.addPage(); shots.push([]); y = 0; brk = false; };
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         if (b.brk) { brk = y > ch * 0.35; continue; } /* a page that only holds a small spill is shared with the next section */
@@ -2599,7 +2600,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         if (y > 0 && top() + need > ch) next();
         const cv = await window.html2canvas(b.el, { scale: 2, backgroundColor: '#ffffff', windowWidth: 794, logging: false });
         const w = b.el.offsetWidth * k, hh = w * (cv.height / cv.width);
-        if (hh <= ch - top()) { pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', M, M + top(), w, hh); y = top() + hh; continue; }
+        if (hh <= ch - top()) { put(cv.toDataURL('image/jpeg', 0.92), M, M + top(), w, hh); y = top() + hh; continue; }
         if (y > 0) next();
         const sliceH = Math.floor(cv.width * (ch / w));
         for (let s0 = 0; s0 < cv.height; s0 += sliceH) {
@@ -2607,28 +2608,70 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
           part.getContext('2d').drawImage(cv, 0, s0, cv.width, part.height, 0, 0, cv.width, part.height);
           if (s0 > 0) next();
           const ph = w * (part.height / part.width);
-          pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, w, ph); y = ph;
+          put(part.toDataURL('image/jpeg', 0.92), M, M, w, ph); y = ph;
         }
       }
       const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'memo') + '.pdf';
-      const blob = pdf.output('blob');
-      if (dl) { await dl.save({ filename: fname, data: blob }); say('pdf.ok'); }
-      else {
-        const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 8000); say('pdf.ok');
-      }
-    } catch (err) {
-      const code = err && err.code;
-      say(code === 'host_unavailable' || code === 'unavailable' || code === 'not_granted' ? 'pdf.host' : code === 'declined' ? 'pdf.decl' : code === 'rate_limited' ? 'pdf.wait' : 'pdf.fail');
-    }
+      lastPdf = { fname, data: pdf.output('blob'), pages: shots, W, H, pdf: true };
+      box.remove();
+      await fileSave(lastPdf, say);
+    } catch (err) { say('pdf.fail2'); }
     box.remove();
     if (btn) btn.disabled = false;
+  }
+  /* V7.3.1: one way to hand a file to the viewer. Inside Claude it waits for the save capability instead of falling back to a
+     link download, which the frame refuses without a word; it says each step in a note that stays on screen, and keeps the
+     last PDF so it can be seen here or saved again. */
+  let lastPdf = null;
+  const dlReady = () => (dl ? Promise.resolve(dl) : !inClaudeV ? Promise.resolve(null)
+    : Promise.race([window.claude.use('downloads').then((x) => (dl = x || null), () => null), new Promise((ok) => setTimeout(() => ok(null), 8000))]));
+  async function fileSave(P, say) {
+    say = say || ((k, a) => pdfNote(k, a, P));
+    const d = await dlReady();
+    if (d) {
+      say('sv.ask');
+      try { await d.save({ filename: P.fname, data: P.data }); say('sv.ok', P.fname); }
+      catch (err) {
+        const code = err && err.code;
+        say(code === 'declined' ? 'pdf.decl' : code === 'rate_limited' ? 'pdf.wait' : code === 'bad_request' || code === 'transform_error' || code === 'too_large' ? 'pdf.fail2' : 'sv.host');
+      }
+      return;
+    }
+    if (inClaudeV) { say('sv.host'); return; }
+    try {
+      const url = URL.createObjectURL(P.data instanceof Blob ? P.data : new Blob([P.data], { type: 'text/html' })), a = document.createElement('a');
+      a.href = url; a.download = P.fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); say('sv.ok', P.fname);
+    } catch (err) { say('pdf.fail2'); }
+  }
+  /* A note fixed at the bottom of the screen, so it shows wherever the person scrolled; with a PDF made, it offers to see it here or save again. */
+  function pdfNote(k, a, F) {
+    let n = document.getElementById('pdft');
+    if (!n) { n = document.createElement('div'); n.id = 'pdft'; n.className = 'pdft'; n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); document.body.appendChild(n); }
+    const busy = k === 'pdf.busy' || k === 'fcr.pdf.busy' || k === 'sv.ask', P0 = F || lastPdf, P = P0 && P0.pdf ? P0 : null;
+    n.hidden = false;
+    n.innerHTML = `<p>${esc(t(k, a))}</p><div class="pdfta">${!busy && P ? `<button type="button" class="p" data-a="pdf-view">${esc(t('pdf.view'))}</button><button type="button" data-a="pdf-again">${esc(t('pdf.again'))}</button>` : ''}${busy ? '' : `<button type="button" data-a="pdf-x">${esc(t('pdf.x'))}</button>`}</div>`;
+  }
+  /* The PDF's pages drawn from the same images the file holds, for a view where saving a file is not possible. */
+  function pdfView() {
+    const P = lastPdf;
+    if (!P || !P.pages) return;
+    let v = document.getElementById('pdfv');
+    if (!v) { v = document.createElement('div'); v.id = 'pdfv'; v.className = 'pdfv'; document.body.appendChild(v); }
+    v.hidden = false;
+    v.innerHTML = `<div class="pdfv-h"><b>${esc(t('pdf.vt'))}</b><span class="sm">${esc(P.fname)}</span><span class="grow"></span><button class="btn" data-a="pdf-vx">${esc(t('pdf.x'))}</button><button class="btn pri" data-a="pdf-again">${esc(t('pdf.again'))}</button></div>
+      <p class="pdfv-n">${esc(t('pdf.vh'))}</p>${P.pages.filter((pg) => pg.length).map((pg, i) => `<div class="pdfv-p" style="aspect-ratio:${P.W}/${P.H}" aria-label="${esc(t('pdf.pg', i + 1))}">${pg.map((_, j) => `<img alt="" data-i="${i}" data-j="${j}">`).join('')}</div>`).join('')}`;
+    const pages = P.pages.filter((pg) => pg.length);
+    v.querySelectorAll('img').forEach((im) => {
+      const r = pages[+im.dataset.i][+im.dataset.j];
+      im.src = r.u; im.style.left = (r.x / P.W * 100) + '%'; im.style.top = (r.y / P.H * 100) + '%'; im.style.width = (r.w / P.W * 100) + '%';
+    });
+    v.scrollTop = 0;
   }
   function openReport() {
     const c = curCase();
     if (!c) return;
     rep.innerHTML = `<div class="rtool"><button class="btn" data-a="rclose">${t('rp.close')}</button><span class="grow"></span><button class="btn" data-a="rcopy" id="rcopy">${t('mm.copy')}</button>
-      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn" data-a="rprint">${t('rp.print')}</button><button class="btn pri" data-a="rpdf" id="rpdf">${t('pdf.btn')}</button></div>
+      <button class="btn" data-a="rdl">${t('rp.dl')}</button>${inClaudeV ? '' : `<button class="btn" data-a="rprint">${t('rp.print')}</button>`}<button class="btn pri" data-a="rpdf" id="rpdf">${t('pdf.btn')}</button></div>
       <p class="rnote" id="rnote" hidden>${t('rp.pnote')}</p>${drawerHTML(c)}<article class="rp mm" id="rp">${reportHTML(c)}</article>`;
     rep.hidden = false;
     document.body.classList.add('rp-open');
@@ -3227,6 +3270,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'report': openReport(); break;
       case 'rclose': closeReport(); break;
       case 'rpdf': memoPdf(c, b); break;
+      case 'pdf-view': pdfView(); break;
+      case 'pdf-again': if (lastPdf) fileSave(lastPdf); break;
+      case 'pdf-vx': { const v = document.getElementById('pdfv'); if (v) v.hidden = true; break; }
+      case 'pdf-x': { const n = document.getElementById('pdft'); if (n) n.hidden = true; break; }
       case 'rprint': $('#rnote').hidden = false; try { window.print(); } catch (err) { /* blocked in this frame */ } break;
       case 'l2-add': { const L = l2Of(c), row = { stk: { n: '', p: 3, i: 3 }, cmp: { n: '', x: 3, y: 3 }, raci: { t: '', r: '', a: '', c: '', i: '' }, team: { n: '', f: '' }, acts: { t: '', n: '', dt: '' } }[v]; if (row) { L[v].push(row); ui.drawer = true; save(); repaintMemo(c, true); } break; }
       case 'l2-del': { const [k, i] = v.split(':'), L = l2Of(c); if (L[k]) { L[k].splice(+i, 1); ui.drawer = true; save(); repaintMemo(c, true); } break; }
@@ -3243,14 +3290,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         const html = `<!DOCTYPE html><html lang="${S.lang === 'pt' ? 'pt-BR' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(caseName(c))}</title>` +
           `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap"><style>${$('#rpcss').textContent}body{margin:0;background:#fff}</style></head><body><div id="report"><article class="rp mm">${reportHTML(c)}</article></div></body></html>`;
         const fname = 'fast-bc-' + (caseName(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report') + '.html';
-        if (dl) dl.save({ filename: fname, data: html }).catch(() => {});
-        else {
-          try {
-            const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-            const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
-          } catch (err) { /* download blocked */ }
-        }
+        fileSave({ fname, data: html });
         break;
       }
       case 'live': if (!S.live[c.id]) S.live[c.id] = E.newSession(c, now); else S.live[c.id].active = true; resetSim(); render(); break;
@@ -3759,8 +3799,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <footer class="op-f">${esc(t('fcr.op.foot', new Date().toLocaleDateString(fLoc())))}</footer></div>`;
   }
   async function fcrPdf(f, btn) {
-    const note = $('#fcr-actn'), say = (k, a) => { if (note) note.textContent = t(k, a); };
-    if (btn) btn.disabled = true; say('fcr.pdf.busy');
+    const note = $('#fcr-actn'), say = (k, a) => { if (note) note.textContent = t(k, a); pdfNote(k, a); };
+    lastPdf = null; if (btn) btn.disabled = true; say('fcr.pdf.busy');
     const box = document.createElement('div');
     try {
       for (const src of PDF_LIBS) await loadJs(src);
@@ -3773,16 +3813,13 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, M = 7;
       let w = W - 2 * M, h = w * (cv.height / cv.width);
       if (h > H - 2 * M) { h = H - 2 * M; w = h * (cv.width / cv.height); }
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (W - w) / 2, M, w, h);
+      const u = cv.toDataURL('image/jpeg', 0.92);
+      pdf.addImage(u, 'JPEG', (W - w) / 2, M, w, h);
       const fname = (S.lang === 'pt' ? 'fast-reducao-custo-' : 'fast-cost-reduction-') + (fcrName(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ideia') + '.pdf';
-      const blob = pdf.output('blob');
-      if (dl) await dl.save({ filename: fname, data: blob });
-      else { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); }
-      say('fcr.x.ok', fname);
-    } catch (err) {
-      const code = err && err.code;
-      say(code === 'host_unavailable' || code === 'unavailable' || code === 'not_granted' ? 'pdf.host' : code === 'declined' ? 'pdf.decl' : code === 'rate_limited' ? 'pdf.wait' : 'pdf.fail');
-    }
+      lastPdf = { fname, data: pdf.output('blob'), pages: [[{ u, x: (W - w) / 2, y: M, w, h }]], W, H, pdf: true };
+      box.remove();
+      await fileSave(lastPdf, say);
+    } catch (err) { say('pdf.fail2'); }
     box.remove();
     if (btn) btn.disabled = false;
   }
