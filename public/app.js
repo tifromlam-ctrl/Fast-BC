@@ -909,8 +909,7 @@
       ${it('new', '', 'flag', t('m.new'), t('m.new.d'))}
       ${it('fcr', '', 'margin', t('m.fcr'), t('m.fcr.d'))}
       ${S.fcr && S.fcr.list && S.fcr.list.length ? it('fcr-ideas', '', 'table', t('fcr.ideas'), t('fcr.ideas.n', S.fcr.list.length)) : ''}
-      ${IDX && resp() ? it('kanban', '', 'board', t('m.kanban'), t('m.kanban.d')) + it('stats', '', 'margin', t('m.stats'), t('m.stats.d')) : ''}
-      </nav><p class="mut sm foot">${t('saved')}${IDX && resp() ? ` · <button class="lnk" data-a="logout">${esc(t('kb.out'))}</button>` : ''}</p>`;
+      </nav><p class="mut sm foot">${t('saved')}</p>`;
   }
   function newHTML() {
     const card = (k, feat) => `<button class="mode${feat ? ' feat' : ''}" data-a="tpl" data-v="${k}"><span class="tag${k === 'biz' ? ' new' : ''}">${t('tag.' + k)}</span><span class="art">${ART[k]}</span><span class="tx"><b>${t('tpl.' + k)}</b><span>${t('tpl.' + k + '.d')}</span></span></button>`;
@@ -2778,7 +2777,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function paintUser() {
     const b = $('#userb');
     if (!b) return;
-    const u = user();
+    const r0 = IDX && !user() ? resp() : null, u = user() || (r0 ? { name: r0.name || t('kb.resp'), email: r0.email || '' } : null);
     b.innerHTML = u ? `<span class="av">${esc(initials(u))}</span>` : `<span class="av guest">${ICON.user}</span>`;
     b.setAttribute('aria-label', t('um.acct'));
     b.setAttribute('aria-expanded', String(!!ui.menu));
@@ -2788,12 +2787,13 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (lg) { lg.hidden = !ui.login; lg.innerHTML = ui.login ? loginHTML() : ''; }
   }
   function umenuHTML() {
-    const u = user(), it = (a, ic, b, s) => `<button class="umi" role="menuitem" data-a="${a}">${ICON[ic]}<span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
-    return `<div class="um-h">${u ? `<span class="av">${esc(initials(u))}</span><span><b>${esc(u.name || u.email)}</b>${u.name ? `<small>${esc(u.email)}</small>` : ''}</span>` : `<span class="av guest">${ICON.user}</span><span><small>${t('um.guest')}</small></span>`}</div>
+    const u = user(), r = IDX ? resp() : null, it = (a, ic, b, s) => `<button class="umi" role="menuitem" data-a="${a}">${ICON[ic]}<span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
+    return `<div class="um-h">${!u && r ? `<span class="av">${esc(initials({ name: r.name, email: r.email || '' }))}</span><span><b>${esc(r.name || t('kb.resp'))}</b>${r.email ? `<small>${esc(r.email)}</small>` : ''}</span>` : u ? `<span class="av">${esc(initials(u))}</span><span><b>${esc(u.name || u.email)}</b>${u.name ? `<small>${esc(u.email)}</small>` : ''}</span>` : `<span class="av guest">${ICON.user}</span><span><small>${t('um.guest')}</small></span>`}</div>
       ${u ? '' : it('login', 'user', t('um.login'))}
       ${it('cases', 'folder', t('um.cases', S.cases.length))}
       ${it('learn', 'learn', t('um.learn'), t('um.learn.d'))}
-      ${u ? it('logout', 'back', t('um.out'), auth && auth.mode === 'local' ? t('um.local') : '') : ''}`;
+      ${r ? it('kanban', 'board', t('m.kanban'), t('m.kanban.d')) + it('stats', 'margin', t('m.stats'), t('m.stats.d')) : ''}
+      ${u ? it('logout', 'back', t('um.out'), auth && auth.mode === 'local' ? t('um.local') : '') : r ? it('logout', 'back', t('kb.out')) : ''}`;
   }
   function loginHTML() {
     const L = ui.login, up = L.tab === 'up';
@@ -4371,7 +4371,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       }
       case 'track': ui.trk = { code: v || (ui.trk && ui.trk.code) || '', res: null, err: '', busy: false }; go('track'); if (v) trkGo(v); return true;
       case 'trk-pick': trkGo(v); return true;
-      case 'kanban': case 'stats': if (S.view !== a) { if (!RESP_VIEWS.includes(S.view)) kbS().list = null; go(a); } return true;
+      case 'kanban': case 'stats': ui.menu = false; if (S.view !== a) { if (!RESP_VIEWS.includes(S.view)) kbS().list = null; go(a); } return true;
       case 'kb-reload': kbS().list = null; kbS().msg = ''; kbLoad(); render(true); return true;
       case 'kb-open': kbOpen(v); return true;
       case 'kb-close': kbS().open = null; kbS().edit = null; render(true); return true;
