@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.7
+# Fast BC (Fast Business Case) · V5.8
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -188,3 +188,11 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - "Quem senta com você": saiu a faixa fina sob as cadeiras, que parecia uma barra de rolagem. Passo 3 do trilho agora é "Frete/Imp.".
 - Chat: quando a fala termina numa pergunta e o cartão de pergunta repete a mesma ideia com outras palavras, a pergunta aparece uma vez só.
 - Texto livre no chat vai sempre para o adapter de IA real (`agent.interview`), sem fluxo fixo. O aviso de privacidade muda sozinho com o adapter: `ag.m.art` ("pelo app do Claude") no modo artifact e `ag.m.net` ("pelo servidor deste site") no modo netlify, ambos em `public/i18n.js`.
+
+## V5.8: peça atual e peça nova lado a lado
+
+- Nos modos Importar vs local, Make or buy e ROI, as etapas de custo, frete/impostos e embalagem/logística/qualidade mostram duas colunas: a opção de hoje à esquerda e a nova à direita. Cada linha tem "Vale para" (uma das peças ou as duas), então dá para lançar o frete da peça importada e o da peça local separados.
+- As linhas que valem para as duas ficam numa seção própria abaixo das colunas. Investimento único fica numa seção à parte.
+- A linha entre as colunas pode ser arrastada (20% a 80%), mexida com as setas do teclado, ou voltar ao meio com dois toques. Tocar no nome de uma coluna abre ela em 70%.
+- Uma faixa "Peça a peça" aparece em todas as etapas a partir da 2ª, com o custo final por peça de cada lado e quanto a nova economiza ou custa a mais. Tocar num lado leva direto para o custo dele.
+- O modo Novo negócio continua igual. O motor financeiro não mudou.

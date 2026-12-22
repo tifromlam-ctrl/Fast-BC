@@ -67,7 +67,7 @@ self.FBC_T = {
     'f.fixed.a': 'Today', 'f.fixed.p': 'Proposed',
     'l.mob.Ca': 'Buy price', 'l.mob.Cp': 'Make cost', 'l.imp.Ca': 'Imported cost', 'l.imp.Cp': 'Local cost', 'l.roi.Ca': 'Cost today', 'l.roi.Cp': 'Cost after project',
     'per': 'Period', 'per.y': 'per year', 'per.m': 'per month', 'per.w': 'per week', years: 'years',
-    'u.pc': '/unit', 'u.mo': '/mo', 'u.yr': 'years', 'u.d': 'days', 'u.mos': 'months', 'u.ppl': 'people', 'u.xmo': '×/mo', 'u.pcs': 'units', 'u.pcsyr': 'units/yr',
+    'duo.t': 'Part by part', 'duo.d': 'Difference', 'duo.sv': '{0} saves', 'duo.ex': '{0} costs more', 'duo.pc': 'Full cost per unit, with freight, taxes and packaging.', 'duo.mo': 'Fixed per month: {0} today, {1} after.', 'duo.both': 'Apply to both parts', 'duo.inv': 'One-off investment', 'duo.sp': 'Drag to give one part more room', 'duo.mv': 'Goes on', 'duo.none': 'Nothing on this part yet', 'duo.wide': 'Give more room to: {0}', 'u.pc': '/unit', 'u.mo': '/mo', 'u.yr': 'years', 'u.d': 'days', 'u.mos': 'months', 'u.ppl': 'people', 'u.xmo': '×/mo', 'u.pcs': 'units', 'u.pcsyr': 'units/yr',
     'u.permo': 'per\u00a0month', 'u.peryr': 'per\u00a0year', 'u.peryr2': 'per year',
 
     /* line editor */
@@ -349,7 +349,7 @@ self.FBC_T = {
     'f.fixed.a': 'Hoje', 'f.fixed.p': 'Proposto',
     'l.mob.Ca': 'Preço de compra', 'l.mob.Cp': 'Custo de fabricar', 'l.imp.Ca': 'Custo importado', 'l.imp.Cp': 'Custo local', 'l.roi.Ca': 'Custo hoje', 'l.roi.Cp': 'Custo após o projeto',
     'per': 'Período', 'per.y': 'por ano', 'per.m': 'por mês', 'per.w': 'por semana', years: 'anos',
-    'u.pc': '/un.', 'u.mo': '/mês', 'u.yr': 'anos', 'u.d': 'dias', 'u.mos': 'meses', 'u.ppl': 'pessoas', 'u.xmo': '×/mês', 'u.pcs': 'un.', 'u.pcsyr': 'un./ano',
+    'duo.t': 'Peça a peça', 'duo.d': 'Diferença', 'duo.sv': '{0} economiza', 'duo.ex': '{0} custa mais', 'duo.pc': 'Custo final por peça, com frete, impostos e embalagem.', 'duo.mo': 'Fixos por mês: {0} hoje, {1} depois.', 'duo.both': 'Valem para as duas peças', 'duo.inv': 'Investimento único', 'duo.sp': 'Arraste para dar mais espaço a uma peça', 'duo.mv': 'Vale para', 'duo.none': 'Nada nesta peça ainda', 'duo.wide': 'Dar mais espaço para: {0}', 'u.pc': '/un.', 'u.mo': '/mês', 'u.yr': 'anos', 'u.d': 'dias', 'u.mos': 'meses', 'u.ppl': 'pessoas', 'u.xmo': '×/mês', 'u.pcs': 'un.', 'u.pcsyr': 'un./ano',
     'u.permo': 'por\u00a0mês', 'u.peryr': 'por\u00a0ano', 'u.peryr2': 'por ano',
 
     'ln.name': 'Nome', 'ln.kind': 'Tipo', 'ln.val': 'Valor', 'ln.side': 'Incide sobre', 'ln.a': 'Hoje', 'ln.p': 'Proposto', 'ln.mo': 'Por mês', 'ln.amo': 'Hoje, por mês', 'ln.pmo': 'Proposto, por mês',

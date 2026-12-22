@@ -485,6 +485,7 @@
   }
   function linesHTML(c, k) {
     const arr = arrOf(c, k), p0 = arrPath(k), B = biz(c);
+    if (!B && (k === 'tax' || k === 'freight' || isOpq(k))) return duoLines(c, k, arr, p0);
     const rows = arr.map((l, i) => {
       const p = p0 + '.' + i, nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div>`;
       let r = '';
@@ -558,7 +559,7 @@
           ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
       case 'core':
-        return `<div class="g2">${fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca')}${fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp')}
+        return `${duoWrap(c, fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca'), fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp'), 'core')}<div class="g2">
           ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT')}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${ctotHTML(c)}
           ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
       case 'market': {
@@ -607,6 +608,7 @@
     if (B) { const u = E.unit(c); txt('calc-mc', `${money(u.net, c, true)} − ${money(u.cost, c, true)} = ${money(u.mc, c, true)}`); }
     else {
       txt('calc-land', `${money(E.landed(c, 'a', c.core.Ca), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
+      paintDuo(c);
       txt('calc-sav', t('calc.savv', sgn(E.benefit(c), c)));
     }
     { const sc = E.subCost(c), own = num(B ? c.core.Cu : c.core.Cp);
@@ -674,7 +676,7 @@
       ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
-      ${stepBody(c, id)}<div id="advbox"></div></section>
+      ${!biz(c) && id !== 'proj' ? duoStrip(c) : ''}${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
       <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
       <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>`;
@@ -870,7 +872,7 @@
       update(!!keep);
       const ch = $('#chart');
       if (ch) ro.observe(ch);
-      if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); }
+      if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); paintSp(); }
     }
     if (S.view === 'agent') sizeComposer();
     if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
@@ -2061,28 +2063,92 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     S.step = Math.max(0, Math.min(n - 1, i)); ui.adv = null;
     render(); window.scrollTo(0, 0);
   }
-  function addLine(c, k, key) {
+  function addLine(c, k, key, side) {
     const B = biz(c), pre = PRE[k][B ? 'biz' : 'swap'].find((x) => x[0] === key), arr = arrOf(c, k);
     c.blocks[k].on = true; markAns(c, k);
     const name = key ? t('pl.' + key) : '';
     if (k === 'capex') { if (!arr.length && c.blocks.capex.I) arr.push(item(t('b.capex'), c.blocks.capex.I)); arr.push(item(name, 0)); }
     else if (k === 'subs') arr.push({ id: uid(), name: '', q: 1, val: 0, tool: 0, mode: 'pai', tax: 0, log: 0 });
     else if (k === 'freight' && !B && (key === 'sea' || key === 'air')) {
-      arr.push(cost(name, pre[1], pre[2], pre[3] || 'a'));
+      arr.push(cost(name, pre[1], pre[2], side || pre[3] || 'a'));
       const tb = c.blocks.tax;
-      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], pre[3] || 'a')); ui.taxHint = c.id; }
+      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], side || pre[3] || 'a')); ui.taxHint = c.id; }
       render(true); flash(document.getElementById('blk-tax'), 'snap');
       return;
     }
     else if (k === 'fixed') arr.push(fixl(name, 0, 0));
-    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, 'p'));
+    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, side || 'p'));
     else if (k === 'dev') arr.push({ id: uid(), name, kind: pre ? pre[1] : 'val', ph: pre ? pre[2] : 'dev', h: 0, val: 0 });
-    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, pre ? pre[3] || 'a' : 'a'));
+    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, side || (pre ? pre[3] || 'a' : 'a')));
     render(true);
     const ins = $$(`[data-k^="${arrPath(k)}.${arr.length - 1}."]`).filter((x) => x.type !== 'text' && x.tagName === 'INPUT');
     const target = key ? ins[ins.length - 1] : $(`[data-k="${arrPath(k)}.${arr.length - 1}.name"]`);
     if (target) target.focus();
   }
+  /* ---------- V5.8: today's part and the new part side by side ---------- */
+  /* Make or buy, imported or local and ROI compare two parts. Each cost line sits in the column of the part it costs;
+     the line between the columns can be dragged, so one side gets more room while the other stays in view. */
+  const SIDES = ['a', 'p', 'both'];
+  const spOf = () => { const v = num(S.sp); return v >= 20 && v <= 80 ? v : 50; };
+  function paintSp() { document.documentElement.style.setProperty('--sp', spOf() + '%'); $$('.dsp').forEach((d) => d.setAttribute('aria-valuenow', String(Math.round(spOf())))); }
+  const sideOf = (l) => (SIDES.includes(l.side) ? l.side : 'both');
+  function duoRow(c, k, l, i, p0) {
+    const p = p0 + '.' + i, opq = isOpq(k), kinds = opq ? ['unit', 'mo', 'inv'] : ['pct', 'unit'];
+    const kind = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${kinds.map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t((opq ? 'opk.' : 'kind.') + x))}</option>`).join('')}</select>`;
+    const u = opq ? (l.kind === 'unit' ? '$pc' : l.kind === 'mo' ? '$mo' : '$') : l.kind === 'unit' ? '$pc' : '%';
+    const mv = l.kind === 'inv' ? '' : `<select class="sel dmv" data-k="${p}.side" data-s="1" aria-label="${esc(t('duo.mv'))}">${SIDES.map((x) => `<option value="${x}"${sideOf(l) === x ? ' selected' : ''}>${esc(t('duo.mv') + ': ' + coreSide(c, x))}</option>`).join('')}</select>`;
+    return `<div class="ln dln"><div class="dlw"><div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div><div class="dlr">${kind}${numIn(c, p + '.val', l.val, u, t('ln.val'))}</div>${mv}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
+  }
+  function duoAdds(c, k, side) {
+    const pre = PRE[k].swap.filter((x) => (side === 'both' ? x[3] === 'both' : x[3] !== 'both')).map(([key]) => `<button class="chip" data-a="ladd" data-v="${k}:${key}:${side}">${ICON.plus}<span>${esc(t('pl.' + key))}</span></button>`).join('');
+    return `<div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}::${side}">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
+  }
+  function duoWrap(c, colA, colP, key) {
+    const head = (x) => `<button class="dh" data-a="duo-focus" data-v="${x}" aria-label="${esc(t('duo.wide', coreSide(c, x)))}">${esc(coreSide(c, x))}</button>`;
+    return `<div class="duo" data-duo="${key}"><div class="dcol a">${head('a')}${colA}</div><div class="dsp" role="separator" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="80" aria-valuenow="${Math.round(spOf())}" aria-label="${esc(t('duo.sp'))}" tabindex="0"><i></i></div><div class="dcol p">${head('p')}${colP}</div></div>`;
+  }
+  function duoLines(c, k, arr, p0) {
+    const g = { a: [], p: [], both: [], inv: [] };
+    arr.forEach((l, i) => g[l.kind === 'inv' ? 'inv' : sideOf(l)].push(duoRow(c, k, l, i, p0)));
+    const none = `<p class="mut sm">${esc(t('duo.none'))}</p>`;
+    const col = (x) => `<div class="lines">${g[x].join('') || none}</div>${duoAdds(c, k, x)}`;
+    const both = `<div class="dboth"><small class="kick">${esc(t('duo.both'))}</small><div class="lines">${g.both.join('')}</div>${duoAdds(c, k, 'both')}</div>`;
+    const inv = g.inv.length ? `<div class="dboth"><small class="kick">${esc(t('duo.inv'))}</small><div class="lines">${g.inv.join('')}</div></div>` : '';
+    return duoWrap(c, col('a'), col('p'), k) + both + inv;
+  }
+  /* The two parts' full cost per unit stays in view on every step, so a new fact about either part is one tap away. */
+  function duoStrip(c) {
+    return `<div class="dstrip" role="group" aria-label="${esc(t('duo.t'))}"><span class="kick">${esc(t('duo.t'))}</span>
+      <div class="dsg"><button class="dsc a" data-a="duo-go" data-v="a"><small>${esc(coreSide(c, 'a'))}</small><b class="n" id="duo-a"></b></button>
+      <span class="dsd"><small id="duo-dl">${esc(t('duo.d'))}</small><b class="n" id="duo-d"></b></span>
+      <button class="dsc p" data-a="duo-go" data-v="p"><small>${esc(coreSide(c, 'p'))}</small><b class="n" id="duo-p"></b></button></div>
+      <small class="mut dsn" id="duo-m"></small></div>`;
+  }
+  function paintDuo(c) {
+    if (!document.getElementById('duo-a')) return;
+    const a = E.landed(c, 'a', c.core.Ca), p = E.landedP(c, c.core.Cp), d = a - p, fa = E.fixedSum(c, 'a'), fp = E.fixedSum(c, 'p');
+    txt('duo-a', money(a, c, true) + t('u.pc')); txt('duo-p', money(p, c, true) + t('u.pc'));
+    const dd = document.getElementById('duo-d');
+    if (dd) { const z = Math.abs(d) < 0.005; dd.textContent = (z ? money(0, c, true) : money(Math.abs(d), c, true)) + t('u.pc'); dd.className = 'n ' + (z ? '' : d > 0 ? 'pos' : 'neg'); txt('duo-dl', z ? t('duo.d') : t(d > 0 ? 'duo.sv' : 'duo.ex', coreSide(c, 'p'))); }
+    txt('duo-m', fa || fp ? t('duo.mo', money(fa, c), money(fp, c)) : t('duo.pc'));
+  }
+  /* Dragging the line between the columns (or the arrow keys on it) moves the split; a double tap puts it back in the middle. */
+  function spFromX(el, x) { const r = el.getBoundingClientRect(); if (!r.width) return; S.sp = Math.max(20, Math.min(80, ((x - r.left) / r.width) * 100)); paintSp(); }
+  document.addEventListener('pointerdown', (ev) => {
+    const h = ev.target.closest && ev.target.closest('.dsp');
+    if (!h) return;
+    const box = h.closest('.duo'); ev.preventDefault();
+    try { h.setPointerCapture(ev.pointerId); } catch (err) { /* older browsers */ }
+    const mv = (e) => spFromX(box, e.clientX), up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); save(); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  document.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.dsp')) { S.sp = 50; paintSp(); save(); } });
+  document.addEventListener('keydown', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('dsp')) return;
+    const d = ev.key === 'ArrowLeft' ? -5 : ev.key === 'ArrowRight' ? 5 : 0;
+    if (!d && ev.key !== 'Home') return;
+    ev.preventDefault(); S.sp = ev.key === 'Home' ? 50 : Math.max(20, Math.min(80, spOf() + d)); paintSp(); save();
+  });
   /* ---------- V4: account, menu, learn, board chairs, personas and cross rules ---------- */
   const XR = self.FBCRules, VOX = (self.FBCTTS && self.FBCTTS.VOICES) || {};
   const metaC = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? m.content : ''; };
@@ -2469,7 +2535,9 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'finish': case 'tocase': c.done = true; go('case'); break;
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
-      case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
+      case 'ladd': { const [k, key, sd] = v.split(':'); addLine(c, k, key, ['a', 'p', 'both'].includes(sd) ? sd : undefined); break; }
+      case 'duo-focus': { S.sp = spOf() === (v === 'a' ? 70 : 30) ? 50 : v === 'a' ? 70 : 30; paintSp(); save(); break; }
+      case 'duo-go': { const st = stepsOf(c), k2 = st.indexOf('core'); if (k2 >= 0 && S.step !== k2) { S.step = k2; render(); } S.sp = v === 'a' ? 70 : 30; paintSp(); save(); const f = document.querySelector(`[data-k="core.${v === 'a' ? 'Ca' : 'Cp'}"]`); if (f) f.focus(); break; }
       case 'ldel': { const [k, i] = v.split(':'); arrOf(c, k).splice(+i, 1); render(true); break; }
       case 'tab': ui.tab = v; $$('[data-a="tab"]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === v))); $('#pane-chart').hidden = v !== 'chart'; $('#pane-table').hidden = v !== 'table'; update(false); break;
       case 'play': {
