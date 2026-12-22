@@ -548,6 +548,13 @@ main.v-agent{padding-bottom:calc(var(--wa-h,76px) + 18px)}
 .mesa.mbar{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:14px;justify-items:initial}
 .mbar .bav{width:32px;height:32px}.mbar .bav svg{width:19px;height:19px}.mbw{display:grid;min-width:0;flex:1;line-height:1.1}.mbw small{font-size:11px;color:var(--mut)}.mbw b{font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--rc,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mbtn{min-height:34px;font-size:13px;white-space:nowrap}.mfold{margin:6px 0 0}
+.mroom{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto auto;align-items:center;column-gap:2px;width:min(100%,460px)}
+.mroom .mend{grid-row:1/4;display:flex;justify-content:center}.mroom .mend.l{grid-column:1}.mroom .mend.r{grid-column:3}
+.mroom .mrow.top{grid-column:2;grid-row:1;width:100%;margin:0 auto}.mroom .mrow.bot{grid-column:2;grid-row:3;width:100%;margin:0 auto}.mroom .mrow.n2{grid-template-columns:repeat(2,1fr)}
+.mroom .mtable{grid-column:2;grid-row:2;width:auto;min-height:62px;margin:4px -6px;border-radius:26px;padding:6px 10px}
+.mroom .mend .chair{width:clamp(62px,18vw,84px)}.mroom .mend .chair .cs{width:38px;height:38px}.mroom .mend .chair .cs svg{width:26px;height:26px}.mroom .mend.r .chair .cs svg{transform:rotate(90deg)}
+.mroom .chair.head{flex-direction:column;gap:2px}.mroom .chair.head .cs{width:38px;height:38px}.mroom .chair.head .cs svg{width:25px;height:25px}
+.mroom .mend.r .cinfo .tip{right:0}.mroom .mtx{font-size:12.5px;gap:4px 8px}
 .mesa.mini .mtable{min-height:12px;margin:3px 0 0;width:min(76%,290px)}
 .mtog{display:flex;flex-wrap:wrap;gap:2px 12px}.mtog .sw{min-height:36px;font-size:13.5px}
 .chair{display:flex;flex-direction:column;align-items:center;gap:2px;width:clamp(58px,17vw,82px);transition:transform .25s ease,opacity .25s ease}

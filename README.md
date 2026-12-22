@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.5
+# Fast BC (Fast Business Case) · V5.6
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -172,3 +172,9 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Modo `local` (padrão): a conta fica neste navegador; a senha nunca é guardada, só um hash PBKDF2. **Serve para testar, não é segurança de verdade.**
 - Modo `supabase`: coloque no `<head>` `<meta name="fbc-auth" content="supabase">`, `<meta name="fbc-supabase-url" content="https://SEU-PROJETO.supabase.co">` e `<meta name="fbc-supabase-anon" content="SUA_ANON_KEY">` (a chave anon é pública por desenho; a segurança vem das regras RLS do Supabase). O botão do Google liga quando o provedor Google está ativo no Supabase.
 - A sincronização dos casos na nuvem ainda **não** foi feita: os casos continuam salvos só neste aparelho, e o app diz isso.
+
+## V5.6: mesa de reunião com cabeceiras
+
+- Na Sala da Diretoria, o VP senta na cabeceira da esquerda e o Diretor de Risco na cabeceira da direita.
+- Engenharia e Operações ficam de um lado da mesa, Finanças e Marketing do outro, com o veredito no centro.
+- A mesa continua recolhendo numa faixa com quem está falando, e o botão "Mostrar mesa de diretores" abre de novo.

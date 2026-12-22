@@ -2168,10 +2168,21 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const head = role === 'vp';
     return `<div class="chair r-${role}${head ? ' head' : ''}${spk ? ' spk' : ''}${off ? ' off' : ''}" data-role="${role}"><span class="cs">${head ? HEAD_SVG : CHAIR_SVG}${q}${ib}</span><span class="plate">${esc(seatName(role))}</span>${tog}</div>`;
   }
-  /* Meeting table seen from above: the VP at the head (top), the other chairs on the two long sides, and the case's verdict on the table. */
+  /* Meeting table seen from above: the VP and the Risk Director at the two heads, the other chairs on the long sides, and the case's verdict on the table. */
   function mesaHTML(roles, stat, extra, mini, infoRole, after, offRoles, center) {
     const spk = ui.spk || null, offs = offRoles || [];
     const ch = (r) => chairHTML(r, stat[r] || 'wait', spk === r, infoRole && typeof infoRole === 'object' ? infoRole[r] || false : r === infoRole, offs.includes(r));
+    const tbl = `<div class="mtable" aria-hidden="${center ? 'false' : 'true'}">${center ? `<span class="mtx">${center}</span>` : ''}</div>`;
+    if (!mini && roles.includes('vp') && roles.includes('risk')) {
+      // Full board: the VP at the left head of the table, the Risk Director at the right head, two directors on each long side.
+      const side = roles.filter((r) => r !== 'vp' && r !== 'risk'), nTop = Math.ceil(side.length / 2);
+      return `<div class="mesa room${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">
+      <div class="mroom"><div class="mend l">${ch('vp')}</div>
+      <div class="mrow top n${nTop}">${side.slice(0, nTop).map(ch).join('')}</div>${tbl}
+      <div class="mrow bot n${side.length - nTop}">${side.slice(nTop).map(ch).join('')}</div>
+      <div class="mend r">${ch('risk')}</div></div>
+      ${extra ? `<div class="mtog">${extra}</div>` : ''}${after || ''}</div>`;
+    }
     const side = roles.filter((r) => r !== 'vp'), nTop = side.length <= 3 ? side.length : Math.ceil(side.length / 2);
     const top = side.slice(0, nTop), bot = side.slice(nTop);
     return `<div class="mesa${mini ? ' mini' : ''}${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">
