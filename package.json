@@ -1,7 +1,7 @@
 {
   "name": "fast-business-case",
   "private": true,
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Fast Business Case: business case simulator with an AI interviewer and a narrated briefing",
   "type": "module",
   "scripts": {

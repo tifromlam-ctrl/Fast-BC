@@ -34,6 +34,19 @@ netlify/functions/
 netlify.toml
 ```
 
+## Fast Redução de Custo (V7.1)
+
+Revisão do módulo de ideias de redução de custo (em inglês, Fast Cost Reduction).
+
+- **Volume simples**: um volume anual e, se quiser, onde a peça se aplica. Saiu a tabela de produto, plataforma e mercado.
+- **Custos únicos com ano de pagamento**: Desenvolvimento e P&D (horas × custo por hora), desenvolvimento do fornecedor, ferramental do fornecedor, investimento de manufatura e o botão "Criar custo único" (teste e validação, qualidade, logística ou outro). Ano em branco é o ano do SoP. Custo em branco conta como zero.
+- **Metas de redução de custo**: payback alvo, anos de benefício considerados (1 a 10, padrão 3, contados a partir do SoP) e custo de oportunidade (padrão do app 14% ao ano, ou outra taxa). O plano de pagamento de capital se monta sozinho a partir do ano de cada custo.
+- **PDF de uma página** (A4 deitado) no lugar do CSV e do JSON: identificação, conceito e escopo com imagem opcional, resumo, indicadores, impacto no cliente e limites, evidências e riscos, business case com custos por ano, prazos, parecer do Gerente de Projetos e do Gerente de Risco quando estiver atualizado, triagem preliminar e caixas de decisão em branco. Sai no idioma e na moeda escolhidos.
+- **Ideias salvas**: botão no topo do app e na página inicial. Qualquer ideia pode ser salva, mesmo incompleta, e reaberta depois. Ficam no navegador, no próprio aparelho. "Nova ideia" guarda a atual antes de limpar.
+- **Levar para um business case**: cria um caso Make or Buy já preenchido (custo atual e futuro, volume anual, lead time até o SoP, ferramental e investimentos no CAPEX, P&D, desenvolvimento do fornecedor e testes no bloco de desenvolvimento, moeda, taxa e horizonte) ou abre o mesmo caso direto na Sala da Diretoria.
+- O motor `calculateCostReduction` não mudou; a tela só monta as entradas dele. Ideias salvas na V7.0 são convertidas para o novo formato ao abrir.
+- Moeda SEK foi adicionada à lista do módulo. Nada do modelo de imagem usado como referência (marcas, nomes de fábricas, códigos de veículos, números de peça) foi copiado.
+
 ## Fast Cost Reduction (V7.0)
 
 Nova opção na página inicial: um business case rápido para uma ideia de redução de custo.

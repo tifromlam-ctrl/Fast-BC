@@ -794,7 +794,7 @@
   /* ---------- step bodies ---------- */
   function stepBody(c, id) {
     const B = biz(c), H = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => [x, x + ' ' + t('years')]);
-    const curs = ['USD', 'EUR', 'BRL'].map((x) => [x, x]);
+    const curs = ['USD', 'EUR', 'BRL', 'SEK'].map((x) => [x, x]);
     switch (id) {
       case 'proj': case 'bproj':
         if (id === 'proj' && sidesOn(c)) return projSides(c, H, curs);
@@ -908,6 +908,7 @@
       ${it('board', '', 'board', t('m.board'), t('m.board.d'), 'feat')}
       ${it('new', '', 'flag', t('m.new'), t('m.new.d'))}
       ${it('fcr', '', 'margin', t('m.fcr'), t('m.fcr.d'))}
+      ${S.fcr && S.fcr.list && S.fcr.list.length ? it('fcr-ideas', '', 'table', t('fcr.ideas'), t('fcr.ideas.n', S.fcr.list.length)) : ''}
       </nav><p class="mut sm foot">${t('saved')}</p>`;
   }
   function newHTML() {
@@ -1123,6 +1124,7 @@
     paintUser();
     $('#skinb').setAttribute('aria-label', t('skin'));
     $('#langb').textContent = S.lang === 'pt' ? 'PT' : 'EN';
+    { const ib = $('#ideasb'), nI = S.fcr && Array.isArray(S.fcr.list) ? S.fcr.list.length : 0; if (ib) { ib.innerHTML = ICON.margin + `<span>${esc(t('fcr.ideas'))}</span>${nI ? `<b class="hbn">${nI}</b>` : ''}`; ib.setAttribute('aria-label', t('fcr.ideas.n', nI)); ib.hidden = !FC; } }
     ro.disconnect();
     const ae = document.activeElement, focusK = keep && ae && ae.dataset && ae.dataset.k, focusF = keep && ae && ae.dataset && ae.dataset.fk;
     let h;
@@ -1131,6 +1133,7 @@
     else if (S.view === 'cases') h = casesHTML();
     else if (S.view === 'learn' || S.view === 'train') { S.view = 'learn'; h = learnHTML(); }
     else if (S.view === 'fcr') h = fcrHTML();
+    else if (S.view === 'fcrl') h = fcrListHTML();
     else {
       const c = curCase();
       if (!c) { S.view = 'home'; return render(); }
@@ -3321,7 +3324,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   });
   app.addEventListener('toggle', (ev) => {
     const el = ev.target;
-    if (S && S.view === 'fcr' && el && el.classList) { if (el.classList.contains('fcr-pa')) fcrS().paOpen = el.open; if (el.classList.contains('fcr-more')) fcrS().moreOpen = el.open; }
+    if (S && S.view === 'fcr' && el && el.classList) { if (el.classList.contains('fcr-pa')) fcrS().paOpen = el.open; if (el.classList.contains('fcr-more')) fcrS().moreOpen = el.open; if (el.classList.contains('fcr-op')) fcrS().opOpen = el.open; }
   }, true);
   app.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.id === 'adv-q') { ev.preventDefault(); act('advask'); }
@@ -3398,11 +3401,13 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   app.addEventListener('change', (ev) => {
     const el = ev.target, c = curCase();
     if (el.dataset && el.dataset.fk) {
-      if (el.type !== 'checkbox' && el.tagName !== 'SELECT') return;
-      const p = el.dataset.fk; fcrSet(p, el); save();
-      if (p === 'market' || p === 'cur') render(true); else paintFcr();
+      const p = el.dataset.fk;
+      if (el.type !== 'checkbox' && el.tagName !== 'SELECT' && p !== 'sop') return;
+      fcrSet(p, el); save();
+      if (p === 'market' || p === 'cur' || p === 'sop') render(true); else paintFcr();
       return;
     }
+    if (el.id === 'fcr-img') { fcrImg(el.files && el.files[0]); el.value = ''; return; }
     if (el.id === 'readtog') { S.read = el.checked; save(); return; }
     if (!c) return;
     if (el.id === 'risktog') { agentOf(c).risk = el.checked; save(); render(true); return; }
@@ -3451,116 +3456,190 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const FC = self.FBCCost;
   const FCR_CURS = ['BRL', 'USD', 'EUR', 'SEK'];
   const FCR_CATS = ['Design', 'Supplier', 'Commercial', 'Manufacturing'];
+  const FCR_XK = ['test', 'quality', 'logistics', 'other'];
+  const FCR_G = ['safety', 'quality', 'user', 'reg', 'perf', 'mfg', 'env'];
   const FCR_APP_RATE = 14;
   function fcrNew() {
     const d = FC ? FC.fcrDefaults() : {};
-    const sv0 = (v) => (v == null ? '' : String(v));
     return {
-      id: '', title: '', owner: '', category: 'Design', confidence: '', note: '', cur: 'BRL', market: 'app',
-      current: '', future: '', rows: [{ label: '', qty: '0' }, { label: '', qty: '0' }], otherQty: '0', otherDesc: '',
-      rd: '0', tool: '0', mfg: '0', other: '0', sop: d.sop || '2027-01', investmentYear: sv0(d.investmentYear || 2027),
-      rate: String(FCR_APP_RATE), end: sv0(d.end || 2030), limit: sv0(d.limit || 12), fixedBase: true,
-      payments: [2027, 2028, 2029, 2030].map((y) => ({ year: String(y), amount: '' })), strategic: false,
+      v: 2, uid: uid(), id: '', title: '', owner: '', category: 'Design', confidence: '', note: '', why: '', part: '', where: '', img: '',
+      cur: S && S.lang === 'en' ? 'USD' : 'BRL', current: '', future: '', qty: '',
+      dev: { h: '', rate: '', year: '' }, sup: { val: '', year: '' }, tool: { val: '', year: '' }, mfg: { val: '', year: '' }, extra: [],
+      sop: d.sop || '2027-01', limit: String(d.limit || 12), hz: '3', fixedBase: true, market: 'app', rate: String(FCR_APP_RATE), strategic: false,
+      g: Object.fromEntries(FCR_G.map((k) => [k, ''])), tech: '', supr: '', val: '', risk: '', next: '', date: '', act: '', caseId: null,
     };
   }
-  const fcrS = () => { S.fcr = S.fcr || { cur: fcrNew(), list: [], rev: null }; return S.fcr; };
   const fNum = (v) => { const s = String(v == null ? '' : v).trim().replace(',', '.'); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+  /* Ideas saved by V7.0 (product rows, one investment year) move to the simpler form: one volume, one-time costs with their own year. */
+  function fcrMig(f) {
+    if (!f || f.v === 2) return f;
+    const n = fcrNew(), q = (Array.isArray(f.rows) ? f.rows : []).reduce((s, x) => s + (fNum(x.qty) || 0), 0) + (fNum(f.otherQty) || 0);
+    Object.assign(n, {
+      id: f.id || '', title: f.title || '', owner: f.owner || '', category: f.category || 'Design', confidence: f.confidence || '', note: f.note || '', cur: f.cur || n.cur,
+      current: f.current || '', future: f.future || '', qty: q ? String(q) : '', sop: f.sop || n.sop, limit: f.limit || n.limit, market: f.market || 'app', rate: f.rate || n.rate,
+      strategic: !!f.strategic, fixedBase: f.fixedBase !== false,
+    });
+    const iy = fNum(f.investmentYear) ? String(fNum(f.investmentYear)) : '';
+    if (fNum(f.tool) > 0) n.tool = { val: String(f.tool), year: iy };
+    if (fNum(f.mfg) > 0) n.mfg = { val: String(f.mfg), year: iy };
+    if (fNum(f.rd) > 0) n.extra.push({ kind: 'other', name: 'P&D', val: String(f.rd), year: iy });
+    if (fNum(f.other) > 0) n.extra.push({ kind: 'other', name: '', val: String(f.other), year: iy });
+    const sy = parseInt(String(n.sop), 10), e = fNum(f.end);
+    if (sy && e >= sy) n.hz = String(Math.min(10, e - sy + 1));
+    return n;
+  }
+  const fcrS = () => {
+    const st = (S.fcr = S.fcr || { cur: fcrNew(), list: [], rev: null });
+    if (!st.cur || st.cur.v !== 2) st.cur = fcrMig(st.cur) || fcrNew();
+    if (!Array.isArray(st.list)) st.list = [];
+    if (st.list.some((x) => !x || !x.f || x.f.v !== 2)) st.list = st.list.filter((x) => x && x.f).map((x) => ({ f: fcrMig(x.f), at: x.at || Date.now() }));
+    return st;
+  };
+  const fcrSopY = (f) => { const m = /^(\d{4})-(\d{2})$/.exec(String(f.sop || '')); return m ? +m[1] : null; };
+  const c0 = (x) => { const n = fNum(x); return n == null ? 0 : n; };
+  /* The one-time costs, each with the year it is paid in (blank = the SoP year). */
+  function fcrCosts(f) {
+    const sy = fcrSopY(f), yr = (y) => { const n = fNum(y); return n == null ? sy : n; };
+    const h = fNum(f.dev.h), rt = fNum(f.dev.rate), dev = h != null && rt != null ? h * rt : 0;
+    const L = [{ k: 'dev', v: dev, y: yr(f.dev.year) }, { k: 'sup', v: c0(f.sup.val), y: yr(f.sup.year) }, { k: 'tool', v: c0(f.tool.val), y: yr(f.tool.year) }, { k: 'mfg', v: c0(f.mfg.val), y: yr(f.mfg.year) }]
+      .concat(f.extra.map((x, i) => ({ k: 'x', i, kind: x.kind, name: x.name, v: c0(x.val), y: yr(x.year) })));
+    const sum = (ls) => ls.reduce((s, x) => s + x.v, 0);
+    return { L, dev, sup: L[1].v, tool: L[2].v, mfg: L[3].v, ext: sum(L.slice(4)), total: sum(L) };
+  }
   function fcrInputs(f) {
+    const c = fcrCosts(f), sy = fcrSopY(f), hz = fNum(f.hz), by = {};
+    for (const x of c.L) if (x.v) by[x.y] = (by[x.y] || 0) + x.v;
     return {
-      current: fNum(f.current), future: fNum(f.future), volumes: f.rows.map((r) => ({ label: r.label, qty: fNum(r.qty) })), otherQty: fNum(f.otherQty), otherDesc: f.otherDesc,
-      rd: fNum(f.rd), tool: fNum(f.tool), mfg: fNum(f.mfg), other: fNum(f.other), sop: f.sop, investmentYear: fNum(f.investmentYear), rate: fNum(f.rate), end: fNum(f.end), limit: fNum(f.limit),
-      payments: f.payments.map((p) => ({ year: fNum(p.year), amount: fNum(p.amount) })), confidence: f.confidence, strategic: !!f.strategic, fixedBaseYear: f.fixedBase ? 2027 : null,
+      current: fNum(f.current), future: fNum(f.future), volumes: [{ label: f.where || '', qty: fNum(f.qty) }], otherQty: 0, otherDesc: '',
+      rd: c.dev + c.sup, tool: c.tool, mfg: c.mfg, other: c.ext, sop: f.sop, investmentYear: sy, rate: fNum(f.rate),
+      end: sy != null && Number.isInteger(hz) && hz >= 1 && hz <= 10 ? sy + hz - 1 : null, limit: fNum(f.limit),
+      payments: Object.keys(by).map((y) => ({ year: Number(y), amount: by[y] })), confidence: f.confidence, strategic: !!f.strategic, fixedBaseYear: f.fixedBase ? 2027 : null,
     };
   }
   const fcrCalc = (f) => FC.calculateCostReduction(fcrInputs(f));
   const fLoc = () => (S.lang === 'pt' ? 'pt-BR' : 'en-GB');
   const fx = (v, d) => (Number.isFinite(v) ? v.toLocaleString(fLoc(), { minimumFractionDigits: d, maximumFractionDigits: d }) : 'N/A');
-  const fM = (v, f) => fx(v / 1e6, 3) + ' M ' + f.cur;
+  const fMo = (v, f) => (Number.isFinite(v) ? money(v, { cur: f.cur }) : '—');
   const FCR_REC_COL = { go: '#226343', review: '#8a5c13', nogo: '#a52d32', pending: '#475569' };
-  const fcrKey = (f) => JSON.stringify(fcrInputs(f)) + '|' + f.note + '|' + f.title + '|' + f.owner + '|' + f.category + '|' + f.cur;
+  const fcrKey = (f) => f.uid + '|' + JSON.stringify(fcrInputs(f)) + '|' + [f.note, f.title, f.owner, f.category, f.cur, f.why, f.where, f.risk, f.val, f.tech, f.supr].join('|');
   const fcrPb = (r) => (!r.valid ? '—' : Number.isFinite(r.payback) ? fx(r.payback, 1) : 'N/A');
+  const fcrName = (f) => (f.title || f.id || t('fcr.untitled'));
+  /* Horizon totals for the one page and the list. */
+  function fcrTot(r) {
+    const sav = r.flows.reduce((s, x) => s + x.saving, 0), net = sav - r.totalCost;
+    return { sav, net, roi: r.totalCost > 0 ? net / r.totalCost : null, years: r.valid ? r.end - r.sopYear + 1 : 0 };
+  }
 
   function fcrField(k, label, val, o) {
     o = o || {};
     const inp = o.sel
       ? `<select class="sel" data-fk="${k}" aria-label="${esc(label)}">${o.sel.map(([v, tx]) => `<option value="${esc(v)}"${String(val) === String(v) ? ' selected' : ''}>${esc(tx)}</option>`).join('')}</select>`
+      : o.area ? `<textarea class="fcr-ta" data-fk="${k}" rows="${o.rows || 2}" aria-label="${esc(label)}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}>${esc(val)}</textarea>`
       : `<div class="in"><input type="${o.type || 'number'}" data-fk="${k}" value="${esc(val)}"${o.type && o.type !== 'number' ? '' : ` inputmode="decimal" step="${o.step || 'any'}" min="${o.min == null ? 0 : o.min}"${o.max != null ? ` max="${o.max}"` : ''}`}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.ro ? ' readonly' : ''} aria-label="${esc(label)}">${o.unit ? `<span class="u">${esc(o.unit)}</span>` : ''}</div>`;
     return `<label class="fld${o.cls ? ' ' + o.cls : ''}"><span class="sm mut">${esc(label)}${o.req ? ' *' : ''}</span>${inp}${o.hint ? `<small class="mut">${esc(o.hint)}</small>` : ''}</label>`;
   }
+  const fcrBack = () => `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button><span class="grow"></span><button class="chip" data-a="fcr-ideas">${ICON.table}<span>${esc(t('fcr.ideas.n', fcrS().list.length))}</span></button></div>`;
   function fcrHTML() {
     if (!FC) return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div><p class="mut">${t('fcr.noeng')}</p>`;
-    const st = fcrS(), f = st.cur, cu = f.cur;
-    const rows = f.rows.map((r, i) => `<div class="fcr-vr"><div class="in"><input type="text" data-fk="rows.${i}.label" value="${esc(r.label)}" placeholder="${esc(t('fcr.vol.ph', i + 1))}" aria-label="${esc(t('fcr.vol.name', i + 1))}"></div>
-      <div class="in"><input type="number" data-fk="rows.${i}.qty" value="${esc(r.qty)}" min="0" step="any" inputmode="decimal" aria-label="${esc(t('fcr.vol.qty', r.label || t('fcr.vol.ph', i + 1)))}"></div>
-      <button class="ib" data-a="fcr-rowdel" data-v="${i}" aria-label="${esc(t('fcr.vol.del', r.label || t('fcr.vol.ph', i + 1)))}"${f.rows.length < 2 ? ' disabled' : ''}>${ICON.trash}</button></div>`).join('');
-    const pays = f.payments.map((p, i) => `<div class="fcr-pr">${fcrField('payments.' + i + '.year', t('fcr.pay.y'), p.year, { min: 2026, max: 2100, step: 1 })}${fcrField('payments.' + i + '.amount', t('fcr.pay.a', cu), p.amount, { ph: cu })}
-      <button class="ib" data-a="fcr-paydel" data-v="${i}" aria-label="${esc(t('fcr.pay.del', p.year))}">${ICON.trash}</button></div>`).join('');
+    const st = fcrS(), f = st.cur, cu = f.cur, sy = fcrSopY(f), yph = sy ? String(sy) : '';
+    const yrF = (k, v, lab) => fcrField(k, t('fcr.pay.y'), v, { min: 2026, max: 2100, step: 1, ph: yph, cls: 'fcr-yr', hint: lab });
+    const costRow = (k, label, extra) => `<div class="fcr-cr"><span class="fcr-cn">${esc(label)}</span>${fcrField(k + '.val', t('fcr.c.val', cu), f[k].val, { unit: cu })}${yrF(k + '.year', f[k].year)}${extra || ''}</div>`;
+    const c = fcrCosts(f);
+    const xs = f.extra.map((x, i) => `<div class="fcr-cr x">
+      ${fcrField('extra.' + i + '.kind', t('fcr.x.kind'), x.kind, { sel: FCR_XK.map((k) => [k, t('fcr.xk.' + k)]) })}
+      ${fcrField('extra.' + i + '.name', t('fcr.x.name'), x.name, { type: 'text', ph: t('fcr.x.nph') })}
+      ${fcrField('extra.' + i + '.val', t('fcr.c.val', cu), x.val, { unit: cu })}${yrF('extra.' + i + '.year', x.year)}
+      <button class="ib" data-a="fcr-xdel" data-v="${i}" aria-label="${esc(t('fcr.x.del', x.name || t('fcr.xk.' + x.kind)))}">${ICON.trash}</button></div>`).join('');
+    const g = (k) => fcrField('g.' + k, t('fcr.g.' + k), f.g[k], { sel: [['', '—'], ['no', t('fcr.no')], ['yes', t('fcr.yes')]] });
+    const lmh = (k, lab) => fcrField(k, lab, f[k], { sel: [['', t('fcr.conf.ph')], ['Low', t('fcr.conf.Low')], ['Med', t('fcr.conf.Med')], ['High', t('fcr.conf.High')]] });
     const left = `<div class="fcr-col">
       <section class="card fcr-b"><h2 class="fcr-h"><span>01</span>${t('fcr.s1')}</h2><div class="fcr-g2">
         ${fcrField('id', t('fcr.id'), f.id, { type: 'text' })}${fcrField('title', t('fcr.title'), f.title, { type: 'text' })}
         ${fcrField('owner', t('fcr.owner'), f.owner, { type: 'text' })}
         ${fcrField('category', t('fcr.cat'), f.category, { sel: FCR_CATS.map((k) => [k, t('fcr.cat.' + k)]) })}
         ${fcrField('confidence', t('fcr.conf'), f.confidence, { sel: [['', t('fcr.conf.ph')], ['Low', t('fcr.conf.Low')], ['Med', t('fcr.conf.Med')], ['High', t('fcr.conf.High')]] })}
-        ${fcrField('note', t('fcr.note'), f.note, { type: 'text', ph: t('fcr.note.ph') })}</div></section>
+        ${fcrField('part', t('fcr.part'), f.part, { type: 'text', ph: t('fcr.part.ph') })}</div>
+        ${fcrField('note', t('fcr.note'), f.note, { area: 1, ph: t('fcr.note.ph') })}
+        ${fcrField('why', t('fcr.why'), f.why, { area: 1, ph: t('fcr.why.ph') })}
+        <div class="fcr-img">${f.img ? `<img src="${esc(f.img)}" alt="${esc(t('fcr.img.alt'))}"><button class="btn sm ghost" data-a="fcr-imgdel">${ICON.trash}<span>${t('fcr.img.del')}</span></button>` : ''}
+          <label class="btn sm"><input type="file" id="fcr-img" accept="image/*" hidden>${ICON.plus}<span>${t(f.img ? 'fcr.img.chg' : 'fcr.img.add')}</span></label><small class="mut">${t('fcr.img.h')}</small></div></section>
       <section class="card fcr-b"><h2 class="fcr-h"><span>02</span>${t('fcr.s2')}</h2><div class="fcr-g2">
         ${fcrField('current', t('fcr.cur', cu), f.current, { req: 1, unit: cu })}${fcrField('future', t('fcr.fut', cu), f.future, { req: 1, unit: cu })}
-        ${fcrField('cur', t('fcr.ccy'), cu, { sel: FCR_CURS.map((k) => [k, k]) })}</div>
-        <p class="sm mut">${t('fcr.s2.h')}</p>
-        <h3 class="fcr-h3">${t('fcr.vol.t')}</h3><p class="sm mut">${t('fcr.vol.h')}</p>
-        <div class="fcr-vt"><div class="fcr-vr hd" aria-hidden="true"><span>${t('fcr.vol.c1')}</span><span>${t('fcr.vol.c2')}</span><span></span></div>${rows}
-        <div class="fcr-vr oth"><span class="fcr-ol">${t('fcr.vol.oth')}</span><div class="in"><input type="number" data-fk="otherQty" value="${esc(f.otherQty)}" min="0" step="any" inputmode="decimal" aria-label="${esc(t('fcr.vol.qty', t('fcr.vol.oth')))}"></div><span></span></div></div>
-        <button class="btn sm" data-a="fcr-rowadd">${ICON.plus}<span>${t('fcr.vol.add')}</span></button>
-        ${fcrField('otherDesc', t('fcr.vol.od'), f.otherDesc, { type: 'text', hint: t('fcr.vol.odh') })}</section>
-      <section class="card fcr-b"><h2 class="fcr-h"><span>03</span>${t('fcr.s3')}</h2><div class="fcr-g2">
-        ${['rd', 'tool', 'mfg', 'other'].map((k) => fcrField(k, t('fcr.c.' + k, cu), f[k], { req: 1, unit: cu })).join('')}
-        ${fcrField('sop', t('fcr.sop'), f.sop, { type: 'month', req: 1 })}${fcrField('investmentYear', t('fcr.iy'), f.investmentYear, { req: 1, min: 2026, max: 2100, step: 1 })}</div>
+        ${fcrField('qty', t('fcr.qty'), f.qty, { req: 1, unit: t('fcr.qty.u') })}${fcrField('cur', t('fcr.ccy'), cu, { sel: FCR_CURS.map((k) => [k, k]) })}</div>
+        ${fcrField('where', t('fcr.where'), f.where, { type: 'text', ph: t('fcr.where.ph') })}
+        <p class="sm mut">${t('fcr.s2.h')}</p></section>
+      <section class="card fcr-b"><h2 class="fcr-h"><span>03</span>${t('fcr.s3')}</h2>
+        <div class="fcr-cr"><span class="fcr-cn">${t('fcr.c.dev')}</span>${fcrField('dev.h', t('fcr.c.h'), f.dev.h, { unit: 'h' })}${fcrField('dev.rate', t('fcr.c.rate', cu), f.dev.rate, { unit: cu + '/h' })}
+          <div class="fld"><span class="sm mut">${t('fcr.c.tot')}</span><b class="fcr-dt" id="fcr-dt">${esc(fMo(c.dev, f))}</b></div>${yrF('dev.year', f.dev.year)}</div>
+        ${costRow('sup', t('fcr.c.sup'))}${costRow('tool', t('fcr.c.tool'))}${costRow('mfg', t('fcr.c.mfg'))}${xs}
+        <button class="btn sm" data-a="fcr-xadd">${ICON.plus}<span>${t('fcr.x.add')}</span></button>
+        <p class="fcr-tot" id="fcr-tot"></p>
+        <div class="fcr-g2">${fcrField('sop', t('fcr.sop'), f.sop, { type: 'month', req: 1 })}</div>
         <p class="sm mut">${t('fcr.s3.h')}</p></section>
-      <details class="card fcr-b fcr-pa"${st.paOpen ? ' open' : ''}><summary>${t('fcr.pa')}</summary><div class="fcr-g2">
-        ${fcrField('limit', t('fcr.limit'), f.limit, { req: 1, min: 1, step: 1, unit: t('fcr.mo') })}${fcrField('end', t('fcr.end'), f.end, { req: 1, min: 2026, max: 2100, step: 1 })}</div>
-        <label class="fcr-ck"><input type="checkbox" data-fk="fixedBase"${f.fixedBase ? ' checked' : ''}><span>${t('fcr.fixb')}</span></label>
-        <h3 class="fcr-h3">${t('fcr.pay.t', cu)}</h3><p class="sm mut">${t('fcr.pay.h')}</p><div class="fcr-pays">${pays}</div>
-        <button class="btn sm" data-a="fcr-payadd">${ICON.plus}<span>${t('fcr.pay.add')}</span></button>
-        <p class="sm fcr-bal" id="fcr-bal" aria-live="polite"></p>
-        <p class="sm mut fcr-as">${t('fcr.as')}</p></details></div>`;
-    const right = `<div class="fcr-col">
-      <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.rate.t')}</h2><div class="fcr-g2">
+      <details class="card fcr-b fcr-pa"${st.paOpen === false ? '' : ' open'}><summary>${t('fcr.pa')}</summary><div class="fcr-g2">
+        ${fcrField('limit', t('fcr.limit'), f.limit, { req: 1, min: 1, step: 1, unit: t('fcr.mo') })}${fcrField('hz', t('fcr.hz'), f.hz, { sel: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [String(n), t(n === 1 ? 'fcr.hz.1' : 'fcr.hz.n', n)]) })}
         ${fcrField('market', t('fcr.mkt'), f.market, { sel: [['app', t('fcr.mkt.app', FCR_APP_RATE)], ['custom', t('fcr.mkt.cus')]] })}
-        ${fcrField('rate', t('fcr.rate'), f.rate, { req: 1, min: 0, max: 100, step: 0.1, unit: '%', ro: f.market === 'app' })}</div>
-        <p class="sm mut">${t('fcr.rate.h')}</p></section>
+        ${fcrField('rate', t('fcr.rate'), f.rate, { req: 1, min: 0, max: 100, step: 0.1, unit: t('fcr.pa.yr'), ro: f.market === 'app' })}</div>
+        <p class="sm mut">${t('fcr.rate.h')}</p>
+        <label class="fcr-ck"><input type="checkbox" data-fk="fixedBase"${f.fixedBase ? ' checked' : ''}><span>${t('fcr.fixb')}</span></label>
+        <h3 class="fcr-h3">${t('fcr.pay.t', cu)}</h3><div id="fcr-plan"></div><p class="sm mut">${t('fcr.pay.h')}</p>
+        <p class="sm mut fcr-as">${t('fcr.as')}</p></details>
+      <details class="card fcr-b fcr-op"${st.opOpen ? ' open' : ''}><summary>${t('fcr.s4')}</summary><p class="sm mut">${t('fcr.s4.h')}</p>
+        <h3 class="fcr-h3">${t('fcr.g.t')}</h3><div class="fcr-g2">${FCR_G.map(g).join('')}</div>
+        <h3 class="fcr-h3">${t('fcr.ev.t')}</h3><div class="fcr-g2">${lmh('tech', t('fcr.tech'))}${lmh('supr', t('fcr.supr'))}</div>
+        ${fcrField('val', t('fcr.val'), f.val, { type: 'text', ph: t('fcr.val.ph') })}${fcrField('risk', t('fcr.risk'), f.risk, { area: 1, ph: t('fcr.risk.ph') })}
+        <h3 class="fcr-h3">${t('fcr.tm.t')}</h3><div class="fcr-g2">${fcrField('next', t('fcr.next'), f.next, { type: 'text' })}${fcrField('date', t('fcr.date'), f.date, { type: 'text', ph: t('fcr.date.ph') })}${fcrField('act', t('fcr.act'), f.act, { type: 'text' })}</div></details></div>`;
+    const right = `<div class="fcr-col">
       <div id="fcr-out"></div>
       <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.rv.t')}</h2><p class="sm mut">${t('fcr.rv.d')}</p><div id="fcr-rv"></div></section>
       <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.act.t')}</h2><div class="fcr-acts">
         <button class="btn pri" data-a="fcr-save">${ICON.check}<span>${t('fcr.save')}</span></button>
-        <button class="btn" data-a="fcr-csv">${ICON.table}<span>${t('fcr.csv')}</span></button>
-        <button class="btn" data-a="fcr-json">${ICON.report}<span>${t('fcr.json')}</span></button>
+        <button class="btn" data-a="fcr-pdf" id="fcr-pdfb">${ICON.report}<span>${t('fcr.pdf')}</span></button>
+        <button class="btn" data-a="fcr-case" data-v="mob">${ICON.flow || ICON.table}<span>${t('fcr.tocase')}</span></button>
+        <button class="btn" data-a="fcr-case" data-v="board">${ICON.board}<span>${t('fcr.toboard')}</span></button>
         <button class="btn ghost" data-a="fcr-new">${ICON.plus}<span>${t('fcr.new')}</span></button></div>
-        <p class="sm mut" id="fcr-actn" role="status"></p>${fcrListHTML()}</section></div>`;
-    return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div>
-      <section class="fcr-top"><span class="kick">${t('fcr.kick')}</span><h1 class="ttl1">Fast <em>Cost</em> Reduction</h1><p class="lead">${t('fcr.lead')}</p></section>
+        <p class="sm mut" id="fcr-actn" role="status"></p><p class="sm mut">${t('fcr.act.h')}</p></section></div>`;
+    return `${fcrBack()}
+      <section class="fcr-top"><span class="kick">${t('fcr.kick')}</span><h1 class="ttl1">${t('fcr.h1')}</h1><p class="lead">${t('fcr.lead')}</p></section>
       <div class="fcr">${left}${right}</div>`;
   }
+  /* Saved ideas: every idea stays here, finished or not, and opens again in the form. */
   function fcrListHTML() {
-    const L = fcrS().list;
-    if (!L.length) return '';
-    return `<h3 class="fcr-h3">${t('fcr.list')}</h3><div class="fcr-list">${L.map((x, i) => `<div class="fcr-li"><button class="lnk" data-a="fcr-load" data-v="${i}"><b>${esc(x.f.title || x.f.id || t('fcr.untitled'))}</b><small>${esc(t('fcr.rec.' + x.r.recommendation))} · ${esc(fM(x.r.annualSaving, x.f))}/${t('fcr.yr')} · ${esc(fcrPb(x.r))} ${t('fcr.mo')}</small></button><button class="ib" data-a="fcr-del" data-v="${i}" aria-label="${esc(t('fcr.del', x.f.title || x.f.id || t('fcr.untitled')))}">${ICON.trash}</button></div>`).join('')}</div>`;
+    if (!FC) return fcrHTML();
+    const st = fcrS(), L = st.list;
+    const rows = L.map((x, i) => {
+      const r = fcrCalc(x.f), d = new Date(x.at || Date.now());
+      return `<article class="card fcr-li"><div class="fcr-lt"><b>${esc(fcrName(x.f))}</b><small class="mut">${esc([x.f.id, x.f.owner, d.toLocaleDateString(fLoc())].filter(Boolean).join(' · '))}</small>
+        <span class="fcr-badge sm" style="background:${FCR_REC_COL[r.recommendation]}">${esc(t('fcr.rec.' + r.recommendation))}</span>
+        <small>${r.valid ? esc(t('fcr.li.k', fMo(r.annualSaving, x.f), fcrPb(r))) : esc(t('fcr.li.inc'))}</small></div>
+        <div class="fcr-la"><button class="btn sm" data-a="fcr-load" data-v="${i}">${t('fcr.open')}</button><button class="btn sm" data-a="fcr-lpdf" data-v="${i}">${ICON.report}<span>PDF</span></button>
+        <button class="ib" data-a="fcr-del" data-v="${i}" aria-label="${esc(t('fcr.del', fcrName(x.f)))}">${ICON.trash}</button></div></article>`;
+    }).join('');
+    return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button></div>
+      <section class="fcr-top"><span class="kick">${t('fcr.h1')}</span><h1 class="ttl1">${t('fcr.ideas')}</h1><p class="lead">${t('fcr.ideas.lead')}</p></section>
+      <div class="fcr-acts"><button class="btn pri" data-a="fcr-new">${ICON.plus}<span>${t('fcr.new')}</span></button></div>
+      <p class="sm mut" id="fcr-actn" role="status"></p>
+      <div class="fcr-list">${rows || `<p class="mut">${t('fcr.ideas.none')}</p>`}</div>`;
   }
   /* Repaints the results only, so typing never loses focus. */
   function paintFcr() {
     const out = $('#fcr-out');
     if (!out || !FC) return;
-    const st = fcrS(), f = st.cur, r = fcrCalc(f), cu = f.cur, v = r.valid;
-    const bal = $('#fcr-bal');
-    if (bal) bal.textContent = t('fcr.bal', fx(r.allocated, 2) + ' ' + cu, fx(r.remaining, 2) + ' ' + cu) + (r.customPlan ? '' : ' · ' + t('fcr.bal0', f.investmentYear || '—'));
+    const st = fcrS(), f = st.cur, r = fcrCalc(f), cu = f.cur, v = r.valid, c = fcrCosts(f), tt = fcrTot(r);
+    const dt = $('#fcr-dt'); if (dt) dt.textContent = fMo(c.dev, f);
+    const tot = $('#fcr-tot'); if (tot) tot.textContent = t('fcr.c.all', fMo(c.total, f));
+    const plan = $('#fcr-plan');
+    if (plan) { const ys = Object.keys(r.payments).filter((y) => r.payments[y]).sort(); plan.innerHTML = ys.length ? `<table class="tb fcr-ft"><tbody>${ys.map((y) => `<tr><th>${esc(y)}</th><td>${esc(fMo(r.payments[y], f))}</td></tr>`).join('')}</tbody></table>` : `<p class="sm">${t('fcr.pay.none')}</p>`; }
     const kp = (lab, val, big) => `<div class="fcr-k${big ? ' big' : ''}"><span class="sm mut">${esc(lab)}</span><b>${esc(val)}</b></div>`;
     const errs = r.errors.map((e) => `<li>${esc(t('fcr.e.' + e))}</li>`).join('');
     const reason = t('fcr.why.' + r.reason, fcrPb(r), fx(r.limit, 0));
-    const flows = v ? `<table class="tb fcr-ft"><thead><tr><th>${t('fcr.ft.y')}</th><th>${t('fcr.ft.s', cu)}</th><th>${t('fcr.ft.p', cu)}</th><th>${t('fcr.ft.n', cu)}</th></tr></thead><tbody>${r.flows.map((x) => `<tr><th>${x.year}</th><td>${fx(x.saving, 0)}</td><td>${x.payment ? fx(-x.payment, 0) : '—'}</td><td class="${x.net < 0 ? 'neg' : ''}">${fx(x.net, 0)}</td></tr>`).join('')}</tbody></table><p class="sm mut">${t('fcr.ft.h', r.baseYear - 1)}</p>` : '';
+    const flows = v ? `<table class="tb fcr-ft"><thead><tr><th>${t('fcr.ft.y')}</th><th>${t('fcr.ft.s')}</th><th>${t('fcr.ft.p')}</th><th>${t('fcr.ft.n')}</th></tr></thead><tbody>${r.flows.map((x) => `<tr><th>${x.year}</th><td>${esc(fMo(x.saving, f))}</td><td>${x.payment ? esc(fMo(-x.payment, f)) : '—'}</td><td class="${x.net < 0 ? 'neg' : ''}">${esc(fMo(x.net, f))}</td></tr>`).join('')}</tbody></table><p class="sm mut">${t('fcr.ft.h', r.baseYear - 1)}</p>` : '';
     out.innerHTML = `<section class="card fcr-b"><h2 class="fcr-h">${t('fcr.pv.t')}</h2>
       ${kp(t('fcr.k.unit', cu), v ? fx(r.unitSaving, 2) + ' ' + cu : '—', 1)}
-      <div class="fcr-ks">${kp(t('fcr.k.ann', cu), v ? fM(r.annualSaving, f) : '—')}${kp(t('fcr.k.cost', cu), v ? fM(r.totalCost, f) : '—')}${kp(t('fcr.k.pb'), v ? fcrPb(r) + (Number.isFinite(r.payback) ? ' ' + t('fcr.mo') : '') : '—')}</div>
+      <div class="fcr-ks">${kp(t('fcr.k.ann'), v ? fMo(r.annualSaving, f) : '—')}${kp(t('fcr.k.cost'), v ? fMo(r.totalCost, f) : '—')}${kp(t('fcr.k.pb'), v ? fcrPb(r) + (Number.isFinite(r.payback) ? ' ' + t('fcr.mo') : '') : '—')}</div>
       <p class="sm mut">${r.immediate ? t('fcr.k.pb0') : t('fcr.k.pbh')}</p>
       <details class="fcr-more"${st.moreOpen ? ' open' : ''}><summary>${t('fcr.more')}</summary>
-        <div class="fcr-ks">${kp(t('fcr.k.npv', fx(num(f.rate), 1)), v ? fM(r.npv, f) : '—')}${kp(t('fcr.k.irr'), v ? (Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : 'N/A') : '—')}</div>
+        <div class="fcr-ks">${kp(t('fcr.k.hz', tt.years), v ? fMo(tt.sav, f) : '—')}${kp(t('fcr.k.net'), v ? fMo(tt.net, f) : '—')}${kp(t('fcr.k.npv', fx(num(f.rate), 1)), v ? fMo(r.npv, f) : '—')}${kp(t('fcr.k.irr'), v ? (Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : 'N/A') : '—')}</div>
         ${v && !Number.isFinite(r.irr) ? `<p class="sm mut">${t(r.signChanges === 1 ? 'fcr.irr.nb' : r.signChanges === 0 ? 'fcr.irr.n0' : 'fcr.irr.na', r.signChanges)}</p>` : ''}${flows}</details></section>
       <section class="card fcr-b fcr-tr"><h2 class="fcr-h">${t('fcr.tr.t')}</h2>
         <span class="fcr-badge" style="background:${FCR_REC_COL[r.recommendation]}">${esc(t('fcr.rec.' + r.recommendation))}</span>
@@ -3569,10 +3648,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         <p class="sm mut">${t('fcr.tr.h')}</p></section>`;
     paintFcrRev();
   }
+  const fcrRev = (f) => { const rv = fcrS().rev; return rv && rv.key === fcrKey(f) ? rv.a : null; };
   function paintFcrRev() {
     const box = $('#fcr-rv');
     if (!box) return;
-    const st = fcrS(), rv = st.rev, stale = rv && rv.key !== fcrKey(st.cur), r = fcrCalc(st.cur);
+    const st = fcrS(), rv = st.rev && st.rev.uid === st.cur.uid ? st.rev : null, stale = rv && rv.key !== fcrKey(st.cur), r = fcrCalc(st.cur);
     const seat = (role) => {
       const a = rv && rv.a && rv.a[role];
       return `<div class="fcr-seat">${chairHTML(role, a ? a.status : 'wait', ui.fcrBusy, false, false)}<div class="fcr-say">${a ? `<p>${esc(a.text)}</p>${a.question ? `<p class="fcr-q">${esc(a.question)}</p>` : ''}` : `<p class="mut sm">${esc(t(ui.fcrBusy ? 'fcr.rv.busy' : 'fcr.rv.wait'))}</p>`}</div></div>`;
@@ -3584,19 +3664,20 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <button class="btn" data-a="fcr-ask"${canAsk ? '' : ' disabled'}>${ICON.board}<span>${t(rv ? 'fcr.rv.again' : 'fcr.rv.ask')}</span></button>${why ? `<p class="sm mut">${why}</p>` : ''}`;
   }
   async function fcrAsk() {
-    const st = fcrS(), f = st.cur, r = fcrCalc(f);
+    const st = fcrS(), f = st.cur, r = fcrCalc(f), c = fcrCosts(f);
     if (!agent || !r.valid || ui.fcrBusy || !ensureCode()) return;
     ui.fcrBusy = true; ui.fcrErr = false; paintFcrRev();
-    const key = fcrKey(f);
+    const key = fcrKey(f), id = f.uid;
     try {
       const a = await agent.fcrReview({
-        lang: S.lang, cur: f.cur, title: f.title, owner: f.owner, category: f.category, confidence: f.confidence, strategic: !!f.strategic, note: f.note,
-        current: fNum(f.current), future: fNum(f.future), rows: f.rows.map((x, i) => ({ label: x.label || t('fcr.vol.ph', i + 1), qty: fNum(x.qty) || 0 })).concat(fNum(f.otherQty) > 0 ? [{ label: f.otherDesc || t('fcr.vol.oth'), qty: fNum(f.otherQty) }] : []), otherDesc: f.otherDesc,
-        costs: { rd: fNum(f.rd), tool: fNum(f.tool), mfg: fNum(f.mfg), other: fNum(f.other) }, sop: f.sop, investmentYear: fNum(f.investmentYear), end: r.end, rate: fNum(f.rate), limit: r.limit,
+        lang: S.lang, cur: f.cur, title: f.title, owner: f.owner, category: f.category, confidence: f.confidence, strategic: !!f.strategic,
+        note: [f.note, f.why && t('fcr.why') + ': ' + f.why, f.part && t('fcr.part') + ': ' + f.part, f.val && t('fcr.val') + ': ' + f.val, f.risk && t('fcr.risk') + ': ' + f.risk].filter(Boolean).join('\n'),
+        current: fNum(f.current), future: fNum(f.future), rows: [{ label: f.where || t('fcr.qty'), qty: fNum(f.qty) || 0 }], otherDesc: '',
+        costs: { rd: c.dev + c.sup, tool: c.tool, mfg: c.mfg, other: c.ext }, sop: f.sop, investmentYear: fcrSopY(f), end: r.end, rate: fNum(f.rate), limit: r.limit,
         unitSaving: r.unitSaving, annualSaving: r.annualSaving, totalCost: r.totalCost, payback: Number.isFinite(r.payback) ? r.payback : null, npv: r.npv, irr: Number.isFinite(r.irr) ? r.irr : null,
         recommendation: t('fcr.rec.' + r.recommendation), flows: r.flows.map((x) => ({ year: x.year, net: x.net })), payments: Object.entries(r.payments).map(([y, v]) => ({ year: +y, amount: v })),
       });
-      st.rev = { key, a, at: Date.now() };
+      st.rev = { uid: id, key, a, at: Date.now() };
     } catch (err) {
       ui.fcrErr = true;
       if (err && err.code === 'not_granted' && agent && agent.mode === 'artifact') agent = null;
@@ -3604,34 +3685,115 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     ui.fcrBusy = false; save();
     if (S.view === 'fcr') paintFcrRev();
   }
-  function fcrExport(kind) {
-    const st = fcrS(), f = st.cur, r = fcrCalc(f), note = $('#fcr-actn');
-    if (!r.valid) { if (note) note.textContent = t('fcr.x.inv'); return; }
-    const base = 'fast-cost-reduction-' + ((f.id || f.title || 'idea').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'idea');
-    const rev = st.rev && st.rev.key === fcrKey(f) ? st.rev.a : null;
-    let data, type, fname;
-    if (kind === 'json') {
-      data = JSON.stringify({ app: 'Fast Business Case', module: 'Fast Cost Reduction', version: 1, exportedAt: new Date().toISOString(), idea: { id: f.id, title: f.title, owner: f.owner, category: f.category, confidence: f.confidence, note: f.note, currency: f.cur, strategic: !!f.strategic }, inputs: fcrInputs(f), result: Object.assign({}, r, { payback: Number.isFinite(r.payback) ? r.payback : null, irr: Number.isFinite(r.irr) ? r.irr : null }), review: rev }, null, 2);
-      type = 'application/json'; fname = base + '.json';
-    } else {
-      const q = (x) => { const s = String(x == null ? '' : x); return /[";\n,]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-      const lines = [['field', 'value'], ['idea_id', f.id], ['title', f.title], ['owner', f.owner], ['category', f.category], ['confidence', f.confidence], ['currency', f.cur],
-        ['current_cost_per_unit', fNum(f.current)], ['future_cost_per_unit', fNum(f.future)], ...f.rows.map((x, i) => ['volume_' + (x.label || 'row' + (i + 1)), fNum(x.qty) || 0]), ['volume_other', fNum(f.otherQty) || 0], ['other_description', f.otherDesc],
-        ['rd', fNum(f.rd)], ['vendor_tooling', fNum(f.tool)], ['manufacturing_investments', fNum(f.mfg)], ['other_one_time', fNum(f.other)], ['target_sop', f.sop], ['investment_year', fNum(f.investmentYear)],
-        ['discount_rate_pct', fNum(f.rate)], ['last_benefit_year', r.end], ['payback_limit_months', r.limit], ['base_year', r.baseYear],
-        ['affected_volume', r.volume], ['saving_per_unit', r.unitSaving], ['annual_saving_full_year', r.annualSaving], ['total_idea_cost', r.totalCost], ['simple_payback_months', Number.isFinite(r.payback) ? r.payback : 'N/A'],
-        ['npv', r.npv], ['irr_pct', Number.isFinite(r.irr) ? r.irr * 100 : 'N/A'], ['screening', r.recommendation], ['strategic_rationale', f.strategic ? 'yes' : 'no'],
-        ...Object.entries(r.payments).map(([y, v]) => ['payment_' + y, v]), ...r.flows.map((x) => ['net_flow_' + x.year, x.net]),
-        ...(rev ? [['project_manager', rev.pm.text + (rev.pm.question ? ' ' + rev.pm.question : '')], ['risk_manager', rev.rm.text + (rev.rm.question ? ' ' + rev.rm.question : '')]] : [])];
-      data = '\ufeff' + lines.map((l) => l.map(q).join(',')).join('\r\n'); type = 'text/csv'; fname = base + '.csv';
-    }
-    const done = () => { if (note) note.textContent = t('fcr.x.ok', fname); };
-    if (dl) { dl.save({ filename: fname, data }).then(done, () => { if (note) note.textContent = t('fcr.x.no'); }); return; }
+  /* One page report of the idea, in the language and currency in use: the protocol of the idea. */
+  function fcrOne(f, r, rev) {
+    const tt = fcrTot(r), c = fcrCosts(f), v = r.valid, D = (x) => (x == null || String(x).trim() === '' ? '—' : String(x));
+    const lv = (x) => (x ? t('fcr.conf.' + x) : '—');
+    const box3 = (val) => ['Low', 'Med', 'High'].map((k) => `<span class="op-cb${val === k ? ' on' : ''}">${val === k ? '✕' : ''}</span>${esc(t('fcr.conf.' + k))}`).join(' ');
+    const yn = (val) => `<span class="op-cb${val === 'no' ? ' on' : ''}">${val === 'no' ? '✕' : ''}</span>${esc(t('fcr.no'))} <span class="op-cb${val === 'yes' ? ' on' : ''}">${val === 'yes' ? '✕' : ''}</span>${esc(t('fcr.yes'))}`;
+    const sopTx = (() => { const m = /^(\d{4})-(\d{2})$/.exec(f.sop || ''); return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleDateString(fLoc(), { month: 'short', year: 'numeric' }) : '—'; })();
+    const cname = (x) => (x.k === 'x' ? x.name || t('fcr.xk.' + x.kind) : x.k === 'dev' ? t('fcr.c.dev') + (fNum(f.dev.h) ? ` (${fx(fNum(f.dev.h), 0)} h × ${fMo(fNum(f.dev.rate), f)})` : '') : t('fcr.c.' + x.k));
+    const cl = c.L.filter((x) => x.v);
+    const col = FCR_REC_COL[r.recommendation];
+    const tile = (lab, val, cls) => `<div class="op-tile ${cls}"><small>${esc(lab)}</small><b>${esc(val)}</b></div>`;
+    const res = [[t('fcr.k.unit', f.cur), v ? fx(r.unitSaving, 2) + ' ' + f.cur : '—'], [t('fcr.qty'), fNum(f.qty) != null ? fx(fNum(f.qty), 0) + ' ' + t('fcr.qty.u') : '—'], [t('fcr.k.ann'), v ? fMo(r.annualSaving, f) : '—'],
+      [t('fcr.k.hz', tt.years), v ? fMo(tt.sav, f) : '—'], [t('fcr.k.cost'), v ? fMo(r.totalCost, f) : fMo(c.total, f)], [t('fcr.k.net'), v ? fMo(tt.net, f) : '—'],
+      [t('fcr.k.roi'), v && tt.roi != null ? fx(tt.roi * 100, 0) + '%' : '—'], [t('fcr.k.npv', fx(num(f.rate), 1)), v ? fMo(r.npv, f) : '—'], [t('fcr.k.irr'), v && Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : 'N/A']];
+    const half = Math.ceil(res.length / 2);
+    const resT = (ls) => `<table class="op-t"><tbody>${ls.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`;
+    const seat = (k) => (rev && rev[k] && rev[k].text ? `<p><b>${esc(t('seat.' + k))}:</b> ${esc(rev[k].text)}${rev[k].question ? ` <i>${esc(rev[k].question)}</i>` : ''}</p>` : '');
+    return `<div class="op">
+      <header class="op-h"><h1>${f.id ? `<span>${esc(f.id)}</span><i>|</i>` : ''}${esc(fcrName(f))}</h1><small>${esc(t('m.fcr'))}</small></header>
+      <div class="op-meta"><div><small>${t('fcr.owner')}</small><b>${esc(D(f.owner))}</b></div><div><small>${t('fcr.cat')}</small><b>${esc(t('fcr.cat.' + f.category))}</b></div>
+        <div><small>${t('fcr.op.sop')}</small><b>${esc(sopTx)}</b></div><div><small>${t('fcr.conf')}</small><b>${esc(lv(f.confidence))}</b></div>
+        <div class="op-sav"><small>${t('fcr.op.est')}</small><b>${esc(v ? fMo(r.annualSaving, f) + ' / ' + t('fcr.yr') : '—')}</b></div></div>
+      <div class="op-row">
+        <section class="op-c op-l"><h2>${t('fcr.op.scope')}</h2>${f.img ? `<div class="op-img"><img src="${esc(f.img)}" alt=""></div>` : `<div class="op-img op-noimg">${esc(t('fcr.op.noimg'))}</div>`}
+          <table class="op-kv"><tr><th>${t('fcr.op.why')}</th><td>${esc(D(f.why))}</td></tr><tr><th>${t('fcr.op.part')}</th><td>${esc(D(f.part))}</td></tr><tr><th>${t('fcr.op.where')}</th><td>${esc(D(f.where))}</td></tr><tr><th>${t('fcr.qty')}</th><td>${esc(fNum(f.qty) != null ? fx(fNum(f.qty), 0) + ' ' + t('fcr.qty.u') : '—')}</td></tr></table>
+          <h2>${t('fcr.tm.t')}</h2><table class="op-kv"><tr><th>${t('fcr.next')}</th><td>${esc(D(f.next))}</td></tr><tr><th>${t('fcr.date')}</th><td>${esc(D(f.date))}</td></tr><tr><th>${t('fcr.act')}</th><td>${esc(D(f.act || f.owner))}</td></tr></table></section>
+        <div class="op-mid">
+          <section class="op-c"><h2>${t('fcr.op.sum')}</h2><p class="op-sum">${esc(D(f.note))}</p></section>
+          <div class="op-tiles">${tile(t('fcr.op.ann'), v ? fMo(r.annualSaving, f) : '—', 'g')}${tile(t('fcr.op.cost'), fMo(c.total, f), 'b')}${tile(t('fcr.k.pb'), v ? fcrPb(r) + (Number.isFinite(r.payback) ? ' ' + t('fcr.mo') : '') : '—', 'y')}${tile(t('fcr.op.conf'), lv(f.confidence), 'c')}</div>
+          <div class="op-two"><section class="op-c"><h2>${t('fcr.g.t')}</h2><table class="op-g">${FCR_G.map((k) => `<tr><th>${esc(t('fcr.g.' + k))}</th><td>${yn(f.g[k])}</td></tr>`).join('')}</table></section>
+            <section class="op-c"><h2>${t('fcr.ev.t')}</h2><table class="op-g op-ev"><tr><th>${t('fcr.tech')}</th><td>${box3(f.tech)}</td></tr><tr><th>${t('fcr.supr')}</th><td>${box3(f.supr)}</td></tr></table>
+              <table class="op-kv"><tr><th>${t('fcr.val')}</th><td>${esc(D(f.val))}</td></tr><tr><th>${t('fcr.risk')}</th><td>${esc(D(f.risk))}</td></tr></table></section></div></div></div>
+      <div class="op-row r2">
+        <section class="op-c op-bc"><h2>${t('fcr.op.bc')}</h2><table class="op-bct"><tr><td>
+          <table class="op-t"><thead><tr><th>${t('fcr.op.cost')}</th><th>${t('fcr.pay.y')}</th><th>${esc(f.cur)}</th></tr></thead><tbody>${cl.length ? cl.map((x) => `<tr><th>${esc(cname(x))}</th><td>${esc(D(x.y))}</td><td>${esc(fMo(x.v, f))}</td></tr>`).join('') : `<tr><td colspan="3">${t('fcr.op.nocost')}</td></tr>`}<tr class="tot"><th>${t('fcr.k.cost')}</th><td></td><td>${esc(fMo(c.total, f))}</td></tr></tbody></table>
+          </td><td>${resT(res.slice(0, half))}</td><td>${resT(res.slice(half))}</td></tr></table>
+          <p class="op-fn">${esc(t('fcr.op.fn', fx(num(f.rate), 1), r.valid ? r.baseYear - 1 : '—', fx(fNum(f.limit), 0)))}</p></section>
+        ${rev ? `<section class="op-c op-tm"><h2>${t('fcr.rv.t')}</h2><div class="op-rv">${seat('pm')}${seat('rm')}</div></section>` : ''}</div>
+      <table class="op-dec"><tr><td class="op-tri"><small>${t('fcr.tr.t')}</small><b style="background:${col}">${esc(t('fcr.rec.' + r.recommendation))}</b><p>${esc(t('fcr.why.' + r.reason, fcrPb(r), fx(r.limit, 0)))}</p></td>
+        <td class="op-dl"><small>${t('fcr.op.dec')}</small><table class="op-ds"><tr>${['go', 'mature', 'hold', 'reject'].map((k) => `<td class="op-d ${k}"><b><span class="op-cb"></span>${esc(t('fcr.d.' + k))}</b><small>${esc(t('fcr.d.' + k + '.h'))}</small></td>`).join('')}</tr></table>
+        <p>${t('fcr.op.cond')} ______________________________________________</p></td></tr></table>
+      <footer class="op-f">${esc(t('fcr.op.foot', new Date().toLocaleDateString(fLoc())))}</footer></div>`;
+  }
+  async function fcrPdf(f, btn) {
+    const note = $('#fcr-actn'), say = (k, a) => { if (note) note.textContent = t(k, a); };
+    if (btn) btn.disabled = true; say('fcr.pdf.busy');
+    const box = document.createElement('div');
     try {
-      const url = URL.createObjectURL(new Blob([data], { type }));
-      const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000); done();
-    } catch (err) { if (note) note.textContent = t('fcr.x.no'); }
+      for (const src of PDF_LIBS) await loadJs(src);
+      box.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px;background:#fff';
+      box.innerHTML = fcrOne(f, fcrCalc(f), fcrRev(f));
+      document.body.appendChild(box);
+      const imgs = [...box.querySelectorAll('img')];
+      await Promise.all(imgs.map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; }))));
+      const cv = await window.html2canvas(box.firstElementChild, { scale: 2, backgroundColor: '#ffffff', windowWidth: 1123, logging: false });
+      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, M = 7;
+      let w = W - 2 * M, h = w * (cv.height / cv.width);
+      if (h > H - 2 * M) { h = H - 2 * M; w = h * (cv.width / cv.height); }
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (W - w) / 2, M, w, h);
+      const fname = (S.lang === 'pt' ? 'fast-reducao-custo-' : 'fast-cost-reduction-') + (fcrName(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ideia') + '.pdf';
+      const blob = pdf.output('blob');
+      if (dl) await dl.save({ filename: fname, data: blob });
+      else { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); }
+      say('fcr.x.ok', fname);
+    } catch (err) {
+      const code = err && err.code;
+      say(code === 'host_unavailable' || code === 'unavailable' || code === 'not_granted' ? 'pdf.host' : code === 'declined' ? 'pdf.decl' : code === 'rate_limited' ? 'pdf.wait' : 'pdf.fail');
+    }
+    box.remove();
+    if (btn) btn.disabled = false;
+  }
+  /* Opens the idea as a business case (Make or Buy) or in the board room, with its numbers already filled in. */
+  function fcrToCase(mode) {
+    const st = fcrS(), f = st.cur, c = fcrCosts(f), sy = fcrSopY(f), m = /^(\d{4})-(\d{2})$/.exec(f.sop || ''), now = new Date();
+    const lt = m ? Math.max(0, (+m[1] - now.getFullYear()) * 12 + (+m[2] - 1 - now.getMonth())) : 0;
+    const items = [['tool', t('fcr.c.tool')], ['mfg', t('fcr.c.mfg')]].filter(([k]) => c[k] > 0).map(([k, n]) => item(n, c[k]))
+      .concat(c.L.filter((x) => x.k === 'x' && x.v > 0 && x.kind !== 'test').map((x) => item(x.name || t('fcr.xk.' + x.kind), x.v)));
+    const dev = [];
+    if (c.dev > 0) dev.push({ id: uid(), name: t('fcr.c.dev'), kind: 'hrs', ph: 'dev', h: fNum(f.dev.h), val: fNum(f.dev.rate) });
+    if (c.sup > 0) dev.push({ id: uid(), name: t('fcr.c.sup'), kind: 'val', ph: 'dev', h: 0, val: c.sup });
+    for (const x of c.L) if (x.k === 'x' && x.v > 0 && x.kind === 'test') dev.push({ id: uid(), name: x.name || t('fcr.xk.test'), kind: 'val', ph: 'test', h: 0, val: x.v });
+    const n = addCase(mk('mob', { Ca: c0(f.current), Cp: c0(f.future), V: c0(f.qty), per: 'y', LT: lt }, { capex: { on: items.length > 0, items }, dev: { on: dev.length > 0, Dm: '', lines: dev } },
+      { example: false, name: fcrName(f), cur: f.cur, r: c0(f.rate) || FCR_APP_RATE, H: Math.min(10, Math.max(1, Math.round(c0(f.hz)) || 3)) }));
+    f.caseId = n.id;
+    const i = st.list.findIndex((x) => x.f.uid === f.uid);
+    if (i >= 0) st.list[i] = { f: clone(f), at: Date.now() }; else st.list.unshift({ f: clone(f), at: Date.now() });
+    S.cid = n.id;
+    if (mode === 'board') { const r = fcrCalc(f); n.room = 'board'; n.chat = [{ role: 'assistant', text: t('fcr.brd.hi', fcrName(f), r.valid ? fMo(r.annualSaving, f) : '—', fMo(c.total, f)), q: [], opts: [], sug: [], spk: 'vp', src: [], devil: [], board: true }]; n.agent = { tplLock: true, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} }; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent'); }
+    else { S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); }
+    return sy;
+  }
+  /* A picture of the part or the concept, shrunk so the saved idea stays small. */
+  function fcrImg(file) {
+    if (!file || !/^image\//.test(file.type)) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const k = Math.min(1, 900 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+          cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+          fcrS().cur.img = cv.toDataURL('image/jpeg', 0.8);
+        } catch (e) { fcrS().cur.img = String(rd.result).length < 400000 ? String(rd.result) : ''; }
+        save(); render(true);
+      };
+      im.src = String(rd.result);
+    };
+    rd.readAsDataURL(file);
   }
   /* Typing: store the raw text (blank stays blank) and repaint the results. */
   function fcrSet(path, el) {
@@ -3643,29 +3805,28 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (path === 'market') { f.rate = f.market === 'app' ? String(FCR_APP_RATE) : ''; }
     return k;
   }
+  const fcrHas = (f) => !!(f.title || f.id || f.current || f.future || f.qty || f.note);
+  function fcrKeep(st) {
+    const f = st.cur, i = st.list.findIndex((x) => x.f.uid === f.uid), item = { f: clone(f), at: Date.now() };
+    if (i >= 0) st.list[i] = item; else st.list.unshift(item);
+    return i >= 0;
+  }
   function fcrAct(a, v) {
     const st = fcrS(), f = st.cur;
     const refocus = (sel) => { const el = $(sel); if (el) el.focus(); };
     switch (a) {
-      case 'fcr-rowadd': f.rows.push({ label: '', qty: '0' }); render(true); refocus(`[data-fk="rows.${f.rows.length - 1}.label"]`); break;
-      case 'fcr-rowdel': if (f.rows.length > 1) { f.rows.splice(+v, 1); render(true); refocus('[data-a="fcr-rowadd"]'); } break;
-      case 'fcr-payadd': { const ys = f.payments.map((p) => fNum(p.year)).filter(Number.isFinite); f.payments.push({ year: String(Math.min(2100, Math.max(2026, ...(ys.length ? ys : [2026])) + 1)), amount: '' }); st.paOpen = true; render(true); refocus(`[data-fk="payments.${f.payments.length - 1}.amount"]`); break; }
-      case 'fcr-paydel': f.payments.splice(+v, 1); st.paOpen = true; render(true); refocus('[data-a="fcr-payadd"]'); break;
+      case 'fcr-xadd': f.extra.push({ kind: 'test', name: '', val: '', year: '' }); render(true); refocus(`[data-fk="extra.${f.extra.length - 1}.val"]`); break;
+      case 'fcr-xdel': f.extra.splice(+v, 1); render(true); refocus('[data-a="fcr-xadd"]'); break;
+      case 'fcr-imgdel': f.img = ''; render(true); break;
       case 'fcr-ask': fcrAsk(); break;
-      case 'fcr-csv': fcrExport('csv'); break;
-      case 'fcr-json': fcrExport('json'); break;
-      case 'fcr-save': {
-        const r = fcrCalc(f), note = $('#fcr-actn');
-        if (!r.valid) { if (note) note.textContent = t('fcr.x.inv'); break; }
-        const i = st.list.findIndex((x) => (f.id && x.f.id === f.id) || (!f.id && f.title && x.f.title === f.title));
-        const item = { f: clone(f), r: Object.assign({}, r), at: Date.now() };
-        if (i >= 0) st.list[i] = item; else st.list.unshift(item);
-        render(true); { const n = $('#fcr-actn'); if (n) n.textContent = t(i >= 0 ? 'fcr.saved2' : 'fcr.saved'); }
-        break;
-      }
-      case 'fcr-load': { const x = st.list[+v]; if (x) { st.cur = clone(x.f); st.rev = null; render(); window.scrollTo(0, 0); } break; }
+      case 'fcr-pdf': fcrPdf(f, $('#fcr-pdfb')); break;
+      case 'fcr-lpdf': { const x = st.list[+v]; if (x) fcrPdf(x.f, null); break; }
+      case 'fcr-case': fcrToCase(v === 'board' ? 'board' : 'mob'); break;
+      case 'fcr-ideas': go('fcrl'); break;
+      case 'fcr-save': { const upd = fcrKeep(st); render(true); { const n = $('#fcr-actn'); if (n) n.textContent = t(upd ? 'fcr.saved2' : 'fcr.saved'); } break; }
+      case 'fcr-load': { const x = st.list[+v]; if (x) { st.cur = fcrMig(clone(x.f)); go('fcr'); window.scrollTo(0, 0); } break; }
       case 'fcr-del': st.list.splice(+v, 1); render(true); break;
-      case 'fcr-new': st.cur = fcrNew(); st.rev = null; render(); window.scrollTo(0, 0); break;
+      case 'fcr-new': if (S.view === 'fcr' && fcrHas(f)) fcrKeep(st); st.cur = fcrNew(); if (S.view === 'fcr') render(); else go('fcr'); window.scrollTo(0, 0); break;
       default: return false;
     }
     save();
