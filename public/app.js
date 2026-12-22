@@ -122,7 +122,6 @@
     const b0 = blocks0();
     for (const k in b0) if (!c.blocks[k] || typeof c.blocks[k] !== 'object') c.blocks[k] = b0[k];
     for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
-    if (!c.pn || typeof c.pn !== 'object') c.pn = { a: '', p: '' };
     return c;
   }
   const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
@@ -486,7 +485,6 @@
   }
   function linesHTML(c, k) {
     const arr = arrOf(c, k), p0 = arrPath(k), B = biz(c);
-    if (!B && (k === 'tax' || k === 'freight' || isOpq(k))) return duoLines(c, k, arr, p0);
     const rows = arr.map((l, i) => {
       const p = p0 + '.' + i, nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div>`;
       let r = '';
@@ -543,13 +541,11 @@
     for (const l of E.opqLines(c)) { const on = biz(c) || l.side !== 'a'; if (!on) continue; if (l.kind === 'unit') u += num(l.val); else if (l.kind === 'mo') m += num(l.val); }
     return { u, m, i: E.opqInv(c) };
   }
-  function coreSideDef(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
-  function coreSide(c, x) { const nm = x !== 'both' && c.pn && typeof c.pn[x] === 'string' ? c.pn[x].trim() : ''; return nm || coreSideDef(c, x); }
-  const tplKey = (c, k) => (has(k + '.' + c.tpl) ? k + '.' + c.tpl : k);
+  function coreSide(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
   function sub(c, k, title, q, body, hk) {
     const on = c.blocks[k].on, dis = isCh();
-    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="shd"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
-      <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div></div>${body}</section>`;
+    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
+      <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div>${body}</section>`;
   }
 
   /* ---------- step bodies ---------- */
@@ -560,13 +556,11 @@
       case 'proj': case 'bproj':
         return `<div class="g2">${fld(c, 'name', 'txt', B ? t('f.bname') : t('f.name'), B ? 'h.bname' : 'h.name', { wide: 1, ph: caseName(c) })}
           ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
-          ${B ? '' : fld(c, 'pn.a', 'txt', t(tplKey(c, 'f.pn.a')), 'h.pn', { ph: t(tplKey(c, 'pn.ph.a')) }) + fld(c, 'pn.p', 'txt', t(tplKey(c, 'f.pn.p')), 'h.pn', { ph: t(tplKey(c, 'pn.ph.p')) })}
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
       case 'core':
-        return `${duoWrap(c, fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca') + `<p class="sm mut dtot">${esc(t('duo.tot'))}</p>`,
-          fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp') + fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT') + fld(c, 'core.R', 'mos', t('f.R'), 'h.R') + ctotHTML(c) +
-          sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs'), 'core')}
-          <div class="dshare"><small class="kick">${esc(t('duo.both'))}</small><div class="g2">${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}</div></div>${calc('calc-sav', t('calc.sav'), '')}`;
+        return `<div class="g2">${fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca')}${fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp')}
+          ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT')}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${ctotHTML(c)}
+          ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
       case 'market': {
         const m = c.blocks.market;
         return sub(c, 'market', t('b.market'), t('q.market'),
@@ -613,7 +607,6 @@
     if (B) { const u = E.unit(c); txt('calc-mc', `${money(u.net, c, true)} − ${money(u.cost, c, true)} = ${money(u.mc, c, true)}`); }
     else {
       txt('calc-land', `${money(E.landed(c, 'a', c.core.Ca), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
-      paintDuo(c);
       txt('calc-sav', t('calc.savv', sgn(E.benefit(c), c)));
     }
     { const sc = E.subCost(c), own = num(B ? c.core.Cu : c.core.Cp);
@@ -681,7 +674,7 @@
       ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
-      ${!biz(c) && id !== 'proj' ? (SPLIT.includes(id) ? duoTop(c) : duoStrip(c)) : ''}${stepBody(c, id)}<div id="advbox"></div></section>
+      ${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
       <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
       <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>`;
@@ -846,7 +839,7 @@
       ${ch ? '' : `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
       ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}
-      <div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}</div>
+      <div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
       <div class="c2">${ch ? '' : opinionsHTML(c)}${quickHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
       <nav class="bbar">${bar}</nav>`;
   }
@@ -870,16 +863,15 @@
       if (!c) { S.view = 'home'; return render(); }
       h = S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
     }
-    app.className = 'v-' + S.view + (S.view === 'setup' && isSplit(curCase()) ? ' split' : '');
+    app.className = 'v-' + S.view;
     app.innerHTML = h;
     if (S.view === 'case' || S.view === 'chal' || S.view === 'setup') {
       if (!keep) { prev = {}; lastEval = null; }
       update(!!keep);
       const ch = $('#chart');
       if (ch) ro.observe(ch);
-      if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); paintSp(); }
+      if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); }
     }
-    if (S.view !== 'setup') paintLine();
     if (S.view === 'agent') sizeComposer();
     if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
     save();
@@ -1847,7 +1839,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (err) { /* priming only */ }
     }
     const cached = briefCache[key];
-    briefState = { cid: c.id, f, key, slides: cached || briefTemplates(f, blank(E.evalCase(c))), i: 0, playing: false, speaking: false, word: -1, loading: !cached && !!agent, fallback: false, open: true };
+    briefState = { cid: c.id, f, key, slides: withFinds(c, cached || briefTemplates(f, blank(E.evalCase(c)))), i: 0, playing: false, speaking: false, word: -1, loading: !cached && !!agent, fallback: false, open: true };
     paintBrief(true);
     if (!cached && agent) {
       const st = briefState;
@@ -1859,7 +1851,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         });
         briefCache[key] = slides;
         if (briefState !== st) return;
-        st.slides = slides; st.loading = false;
+        st.slides = withFinds(c, slides); st.loading = false;
         paintBrief();
         if (autoplay) briefPlay();
       }).catch(() => { if (briefState !== st) return; st.loading = false; paintBrief(); if (autoplay) briefPlay(); });
@@ -1902,7 +1894,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         return `<text x="8" y="${y + 18}" class="bfs">${esc(r[0])}</text><rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="26" rx="5" class="${r[1] >= 0 ? 'bfpos' : 'bfneg'}" style="animation-delay:${i * 0.25}s"/><text x="${(r[1] >= 0 ? mid + w + 6 : mid - w - 6).toFixed(1)}" y="${y + 18}" class="bft ${r[1] >= 0 ? 'pos' : 'neg'}" text-anchor="${r[1] >= 0 ? 'start' : 'end'}">${esc(money(r[1], c))}</text>`;
       }).join('')}</svg>`;
     }
-    return `<div class="bflever">${ICON.spark}<p>${esc(f.lever || t('bf.lv.none'))}</p></div><div class="bfx"><button class="btn" data-a="bf-x" data-v="chart">${ICON.chart}<span>${t('bf.x.explore')}</span></button><button class="btn" data-a="bf-x" data-v="live">${ICON.live}<span>${t('bf.x.live')}</span></button><button class="btn" data-a="bf-x" data-v="adjust">${ICON.edit}<span>${t('bf.x.adjust')}</span></button><button class="btn pri" data-a="bf-x" data-v="report">${ICON.report}<span>${t('bf.x.report')}</span></button></div>`;
+    return `<div class="bflever">${ICON.spark}<p>${esc(f.lever || t('bf.lv.none'))}</p></div>${findsVisual(c)}<div class="bfx"><button class="btn" data-a="bf-x" data-v="chart">${ICON.chart}<span>${t('bf.x.explore')}</span></button><button class="btn" data-a="bf-x" data-v="live">${ICON.live}<span>${t('bf.x.live')}</span></button><button class="btn" data-a="bf-x" data-v="adjust">${ICON.edit}<span>${t('bf.x.adjust')}</span></button><button class="btn pri" data-a="bf-x" data-v="report">${ICON.report}<span>${t('bf.x.report')}</span></button></div>`;
   }
 
   function paintBrief(focus) {
@@ -2069,145 +2061,107 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     S.step = Math.max(0, Math.min(n - 1, i)); ui.adv = null;
     render(); window.scrollTo(0, 0);
   }
-  function addLine(c, k, key, side) {
+  function addLine(c, k, key) {
     const B = biz(c), pre = PRE[k][B ? 'biz' : 'swap'].find((x) => x[0] === key), arr = arrOf(c, k);
     c.blocks[k].on = true; markAns(c, k);
     const name = key ? t('pl.' + key) : '';
     if (k === 'capex') { if (!arr.length && c.blocks.capex.I) arr.push(item(t('b.capex'), c.blocks.capex.I)); arr.push(item(name, 0)); }
     else if (k === 'subs') arr.push({ id: uid(), name: '', q: 1, val: 0, tool: 0, mode: 'pai', tax: 0, log: 0 });
     else if (k === 'freight' && !B && (key === 'sea' || key === 'air')) {
-      arr.push(cost(name, pre[1], pre[2], side || pre[3] || 'a'));
+      arr.push(cost(name, pre[1], pre[2], pre[3] || 'a'));
       const tb = c.blocks.tax;
-      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], side || pre[3] || 'a')); ui.taxHint = c.id; }
+      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], pre[3] || 'a')); ui.taxHint = c.id; }
       render(true); flash(document.getElementById('blk-tax'), 'snap');
       return;
     }
     else if (k === 'fixed') arr.push(fixl(name, 0, 0));
-    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, side || 'p'));
+    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, 'p'));
     else if (k === 'dev') arr.push({ id: uid(), name, kind: pre ? pre[1] : 'val', ph: pre ? pre[2] : 'dev', h: 0, val: 0 });
-    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, side || (pre ? pre[3] || 'a' : 'a')));
+    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, pre ? pre[3] || 'a' : 'a'));
     render(true);
     const ins = $$(`[data-k^="${arrPath(k)}.${arr.length - 1}."]`).filter((x) => x.type !== 'text' && x.tagName === 'INPUT');
     const target = key ? ins[ins.length - 1] : $(`[data-k="${arrPath(k)}.${arr.length - 1}.name"]`);
     if (target) target.focus();
   }
-  /* ---------- V5.8: today's part and the new part side by side ---------- */
-  /* Make or buy, imported or local and ROI compare two parts. Each cost line sits in the column of the part it costs;
-     the line between the columns can be dragged, so one side gets more room while the other stays in view. */
-  const SIDES = ['a', 'p', 'both'];
-  const SP_MIN = 10, SP_MAX = 90, SPLIT = ['core', 'tax', 'opq'];
-  const spOf = () => { const v = num(S.sp); return v >= SP_MIN && v <= SP_MAX ? v : 50; };
-  const clampSp = (v) => Math.max(SP_MIN, Math.min(SP_MAX, v));
-  function isSplit(c) { if (!c || biz(c)) return false; const st = stepsOf(c); return SPLIT.includes(st[Math.min(S.step || 0, st.length - 1)]); }
-  function paintSp() {
-    document.documentElement.style.setProperty('--sp', spOf() + '%');
-    document.documentElement.style.setProperty('--spf', String(spOf() / 100));
-    const g = document.getElementById('dgrip');
-    if (g) g.setAttribute('aria-valuenow', String(Math.round(spOf())));
-    paintLine();
-  }
-  /* One line runs down the whole screen. Every pair of columns is sized so its gap sits on that line. */
-  function lineEls() {
-    let l = document.getElementById('dline'), g = document.getElementById('dgrip');
-    if (!l) { l = document.createElement('div'); l.id = 'dline'; l.className = 'dline'; l.hidden = true; document.body.appendChild(l); }
-    if (!g) {
-      g = document.createElement('div'); g.id = 'dgrip'; g.className = 'dgrip'; g.hidden = true; g.tabIndex = 0;
-      g.setAttribute('role', 'separator'); g.setAttribute('aria-orientation', 'vertical'); g.setAttribute('aria-valuemin', String(SP_MIN)); g.setAttribute('aria-valuemax', String(SP_MAX));
-      g.innerHTML = '<i></i>'; document.body.appendChild(g);
-    }
-    g.setAttribute('aria-label', t('duo.sp'));
-    return [l, g];
-  }
-  function splitRef() { return document.querySelector('.split .dtop .dgrid'); }
-  function paintLine() {
-    const [l, g] = lineEls(), ref = app.classList.contains('split') ? splitRef() : null;
-    if (!ref) { l.hidden = true; g.hidden = true; return; }
-    const r = ref.getBoundingClientRect(), f = spOf() / 100, x = r.left + (r.width - 18) * f + 9;
-    $$('.split .duo, .split .dgrid').forEach((d) => {
-      const b = d.getBoundingClientRect();
-      if (!b.width) return;
-      const a = Math.max(48, Math.min(b.width - 18 - 48, x - b.left - 9));
-      d.style.gridTemplateColumns = `${Math.round(a)}px 18px minmax(0,1fr)`;
+
+  /* ---------- V5.10: item by item comparison and findings, on the result ---------- */
+  /* The setup stays one field per item. After filling, the result lists each cost of today's part and the new one,
+     marks in red where the new one costs more, and a tap on a value goes straight back to that field.
+     Findings are notes the person keeps while gathering data; they never enter the calculation. */
+  const onSd = (l, s) => !l.side || l.side === 'both' || l.side === s;
+  const blkLines = (c, k) => { const b = c.blocks && c.blocks[k]; return b && b.on && Array.isArray(b.lines) ? b.lines : []; };
+  function cmpRows(c) {
+    const a0 = num(c.core.Ca), p0 = num(c.core.Cp), sc = E.subCost(c), pb = p0 + sc.pai;
+    const pc = [{ n: t('cmp.base'), a: a0, p: p0, ga: 'core:core.Ca', gp: 'core:core.Cp' }];
+    if (sc.total > 0) pc.push({ n: t('b.subs'), a: null, p: sc.total, gp: 'core:' });
+    const add = (k, step, l, i) => {
+      const amt = (s2, base) => (onSd(l, s2) ? (l.kind === 'unit' ? num(l.val) : (base * num(l.val)) / 100) : null);
+      const g = `${step}:blocks.${k}.lines.${i}.val`;
+      pc.push({ n: l.name || t('b.' + k), a: amt('a', a0), p: amt('p', pb), ga: g, gp: g });
+    };
+    for (const k of ['freight', 'tax']) blkLines(c, k).forEach((l, i) => add(k, 'tax', l, i));
+    for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => { if (l.kind === 'unit') add(k, 'opq', l, i); });
+    pc.push({ n: t('cmp.tot'), a: E.landed(c, 'a', a0), p: E.landedP(c, p0), tot: 1 });
+    const mo = [];
+    blkLines(c, 'fixed').forEach((l, i) => mo.push({ n: l.name || t('b.fixed'), a: num(l.a), p: num(l.p), ga: `fixed:blocks.fixed.lines.${i}.a`, gp: `fixed:blocks.fixed.lines.${i}.p` }));
+    for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => {
+      if (l.kind !== 'mo') return;
+      const g = `opq:blocks.${k}.lines.${i}.val`;
+      mo.push({ n: l.name || t('b.' + k), a: onSd(l, 'a') ? num(l.val) : null, p: onSd(l, 'p') ? num(l.val) : null, ga: g, gp: g });
     });
-    const st = ref.closest('.stage'), sb = st ? st.getBoundingClientRect() : r;
-    const hd = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr-h')) || 0;
-    const nv = document.querySelector('.wz-nav'), nb = nv ? nv.getBoundingClientRect().top : window.innerHeight;
-    const top = Math.max(hd, r.top), bot = Math.min(nb, sb.bottom - 10, window.innerHeight);
-    if (!(r.width > 0) || bot - top < 40) { l.hidden = true; g.hidden = true; return; }
-    l.hidden = false; g.hidden = false;
-    l.style.left = x + 'px'; l.style.top = top + 'px'; l.style.height = (bot - top) + 'px';
-    g.style.left = x + 'px'; g.style.top = Math.round((top + bot) / 2) + 'px';
+    if (mo.length) mo.push({ n: t('cmp.tmo'), a: E.fixedSum(c, 'a'), p: E.fixedSum(c, 'p'), tot: 1 });
+    return { pc, mo };
   }
-  let lineRaf = 0;
-  const lineSoon = () => { if (!lineRaf) lineRaf = requestAnimationFrame(() => { lineRaf = 0; paintLine(); }); };
-  window.addEventListener('scroll', lineSoon, { passive: true });
-  window.addEventListener('resize', lineSoon);
-  function duoTop(c) {
-    const cell = (x) => `<div class="dtc ${x}"><button class="dts" data-a="duo-focus" data-v="${x}" aria-label="${esc(t('duo.wide', coreSide(c, x)))}">${esc(coreSideDef(c, x))}</button>
-      <input class="dtn" type="text" data-k="pn.${x}" value="${esc((c.pn && c.pn[x]) || '')}" placeholder="${esc(t(tplKey(c, 'pn.ph.' + x)))}" aria-label="${esc(t(tplKey(c, 'f.pn.' + x)))}">
-      <b class="n" id="duo-${x}"></b></div>`;
-    return `<div class="dtop" role="group" aria-label="${esc(t('duo.t'))}"><div class="dgrid">${cell('a')}<div class="dsp" aria-hidden="true"></div>${cell('p')}</div></div>
-      <p class="dtd"><small id="duo-dl">${esc(t('duo.d'))}</small> <b class="n" id="duo-d"></b><small class="mut" id="duo-m"></small></p>`;
+  function cmpHTML(c) {
+    if (biz(c)) return '';
+    const { pc, mo } = cmpRows(c);
+    const cell = (v, g) => (v == null ? `<span class="mut">—</span>` : g ? `<button class="cmpv" data-a="cmp-go" data-v="${esc(g)}" aria-label="${esc(t('cmp.edit'))}">${esc(money(v, c, true))}</button>` : `<b>${esc(money(v, c, true))}</b>`);
+    const diff = (r) => {
+      const d = num(r.p) - num(r.a);
+      if (Math.abs(d) < 0.005) return `<td class="cd">${esc(money(0, c, true))}</td>`;
+      return `<td class="cd ${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '+' : '−'}${esc(money(Math.abs(d), c, true))}</td>`;
+    };
+    const row = (r) => `<tr class="${r.tot ? 'tot' : ''}"><th scope="row">${esc(r.n)}</th><td>${cell(r.a, r.ga)}</td><td>${cell(r.p, r.gp)}</td>${diff(r)}</tr>`;
+    const sec = (x) => `<tr class="sec"><th colspan="4" scope="colgroup">${esc(x)}</th></tr>`;
+    return `<section class="card cmp" id="cmp"><div class="ch-head"><h2>${esc(t('cmp.t'))}</h2></div><p class="mut sm">${esc(t('cmp.d'))}</p>
+      <div class="cmpw"><table class="cmpt"><thead><tr><th scope="col">${esc(t('cmp.item'))}</th><th scope="col">${esc(coreSide(c, 'a'))}</th><th scope="col">${esc(coreSide(c, 'p'))}</th><th scope="col">${esc(t('cmp.diff'))}</th></tr></thead>
+      <tbody>${sec(t('cmp.pc'))}${pc.map(row).join('')}${mo.length ? sec(t('cmp.mo')) + mo.map(row).join('') : ''}</tbody></table></div></section>`;
   }
-  const sideOf = (l) => (SIDES.includes(l.side) ? l.side : 'both');
-  function duoRow(c, k, l, i, p0) {
-    const p = p0 + '.' + i, opq = isOpq(k), kinds = opq ? ['unit', 'mo', 'inv'] : ['pct', 'unit'];
-    const kind = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${kinds.map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t((opq ? 'opk.' : 'kind.') + x))}</option>`).join('')}</select>`;
-    const u = opq ? (l.kind === 'unit' ? '$pc' : l.kind === 'mo' ? '$mo' : '$') : l.kind === 'unit' ? '$pc' : '%';
-    const mv = l.kind === 'inv' ? '' : `<select class="sel dmv" data-k="${p}.side" data-s="1" aria-label="${esc(t('duo.mv'))}">${SIDES.map((x) => `<option value="${x}"${sideOf(l) === x ? ' selected' : ''}>${esc(t('duo.mv') + ': ' + coreSide(c, x))}</option>`).join('')}</select>`;
-    return `<div class="ln dln"><div class="dlw"><div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div><div class="dlr">${kind}${numIn(c, p + '.val', l.val, u, t('ln.val'))}</div>${mv}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
+  const FKINDS = ['save', 'warn', 'good'];
+  const findsOf = (c) => (Array.isArray(c.finds) ? c.finds : (c.finds = []));
+  function findsHTML(c) {
+    const F = findsOf(c);
+    const rows = F.map((f, i) => `<div class="fnd k-${FKINDS.includes(f.k) ? f.k : 'save'}">
+      <select class="sel" data-k="finds.${i}.k" aria-label="${esc(t('fd.kind'))}">${FKINDS.map((x) => `<option value="${x}"${f.k === x ? ' selected' : ''}>${esc(t('fd.k.' + x))}</option>`).join('')}</select>
+      <div class="in nm"><input type="text" data-k="finds.${i}.n" value="${esc(f.n || '')}" placeholder="${esc(t('fd.ph'))}" aria-label="${esc(t('fd.ph'))}"></div>
+      <label class="fld fv"><span class="sm mut">${esc(t('fd.v'))}</span>${numIn(c, 'finds.' + i + '.v', f.v, '$', t('fd.v'))}</label>
+      <button class="x" data-a="find-del" data-v="${i}" aria-label="${esc(t('fd.del'))}">${ICON.x}</button></div>`).join('');
+    const sv = F.reduce((x, f) => x + (f.k === 'save' || !f.k ? num(f.v) : 0), 0);
+    return `<section class="card finds" id="finds"><div class="ch-head"><h2>${esc(t('fd.t'))}</h2></div><p class="mut sm">${esc(t('fd.d'))}</p>
+      <div class="lines">${rows || `<p class="mut sm">${esc(t('fd.none'))}</p>`}</div>
+      <div class="adds">${FKINDS.map((x) => `<button class="chip" data-a="find-add" data-v="${x}">${ICON.plus}<span>${esc(t('fd.k.' + x))}</span></button>`).join('')}</div>
+      <p class="sm fdt" id="fd-tot"${sv > 0 ? '' : ' hidden'}>${esc(t('fd.tot', money(sv, c)))}</p></section>`;
   }
-  function duoAdds(c, k, side) {
-    const pre = PRE[k].swap.filter((x) => (side === 'both' ? x[3] === 'both' : x[3] !== 'both')).map(([key]) => `<button class="chip" data-a="ladd" data-v="${k}:${key}:${side}">${ICON.plus}<span>${esc(t('pl.' + key))}</span></button>`).join('');
-    return `<div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}::${side}">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
+  function paintFinds(c) {
+    const el = document.getElementById('fd-tot');
+    if (!el || !c) return;
+    const sv = findsOf(c).reduce((x, f) => x + (f.k === 'save' || !f.k ? num(f.v) : 0), 0);
+    el.hidden = !(sv > 0); el.textContent = t('fd.tot', money(sv, c));
   }
-  function duoWrap(c, colA, colP, key) {
-    return `<div class="duo" data-duo="${key}"><div class="dcol a">${colA}</div><div class="dsp" aria-hidden="true"></div><div class="dcol p">${colP}</div></div>`;
+  function findsLine(c) {
+    const F = findsOf(c).filter((f) => String(f.n || '').trim());
+    if (!F.length) return '';
+    const sv = F.reduce((x, f) => x + (f.k === 'save' || !f.k ? num(f.v) : 0), 0);
+    return sv > 0 ? t('bf.fd.v', F.length, money(sv, c)) : t('bf.fd', F.length);
   }
-  function duoLines(c, k, arr, p0) {
-    const g = { a: [], p: [], both: [], inv: [] };
-    arr.forEach((l, i) => g[l.kind === 'inv' ? 'inv' : sideOf(l)].push(duoRow(c, k, l, i, p0)));
-    const none = `<p class="mut sm">${esc(t('duo.none'))}</p>`;
-    const col = (x) => `<div class="lines">${g[x].join('') || none}</div>${duoAdds(c, k, x)}`;
-    const both = `<div class="dboth"><small class="kick">${esc(t('duo.both'))}</small><div class="lines">${g.both.join('')}</div>${duoAdds(c, k, 'both')}</div>`;
-    const inv = g.inv.length ? `<div class="dboth"><small class="kick">${esc(t('duo.inv'))}</small><div class="lines">${g.inv.join('')}</div></div>` : '';
-    return duoWrap(c, col('a'), col('p'), k) + both + inv;
+  function withFinds(c, slides) {
+    const fl = findsLine(c);
+    return fl ? slides.map((x) => (x.id === 'action' ? Object.assign({}, x, { narration: x.narration + ' ' + fl }) : x)) : slides;
   }
-  /* The two parts' full cost per unit stays in view on every step, so a new fact about either part is one tap away. */
-  function duoStrip(c) {
-    return `<div class="dstrip" role="group" aria-label="${esc(t('duo.t'))}"><span class="kick">${esc(t('duo.t'))}</span>
-      <div class="dsg"><button class="dsc a" data-a="duo-go" data-v="a"><small>${esc(coreSide(c, 'a'))}</small><b class="n" id="duo-a"></b></button>
-      <span class="dsd"><small id="duo-dl">${esc(t('duo.d'))}</small><b class="n" id="duo-d"></b></span>
-      <button class="dsc p" data-a="duo-go" data-v="p"><small>${esc(coreSide(c, 'p'))}</small><b class="n" id="duo-p"></b></button></div>
-      <small class="mut dsn" id="duo-m"></small></div>`;
+  function findsVisual(c) {
+    const F = findsOf(c).filter((f) => String(f.n || '').trim()).slice(0, 3);
+    return F.length ? `<ul class="bffd">${F.map((f) => `<li class="k-${FKINDS.includes(f.k) ? f.k : 'save'}"><small>${esc(t('fd.k.' + (FKINDS.includes(f.k) ? f.k : 'save')))}</small><span>${esc(f.n)}</span>${num(f.v) > 0 ? `<b>${esc(money(num(f.v), c))}${esc(' ' + t('u.peryr'))}</b>` : ''}</li>`).join('')}</ul>` : '';
   }
-  function paintDuo(c) {
-    if (!document.getElementById('duo-a')) return;
-    const a = E.landed(c, 'a', c.core.Ca), p = E.landedP(c, c.core.Cp), d = a - p, fa = E.fixedSum(c, 'a'), fp = E.fixedSum(c, 'p');
-    txt('duo-a', money(a, c, true) + t('u.pc')); txt('duo-p', money(p, c, true) + t('u.pc'));
-    const dd = document.getElementById('duo-d');
-    if (dd) { const z = Math.abs(d) < 0.005; dd.textContent = (z ? money(0, c, true) : money(Math.abs(d), c, true)) + t('u.pc'); dd.className = 'n ' + (z ? '' : d > 0 ? 'pos' : 'neg'); txt('duo-dl', z ? t('duo.d') : t(d > 0 ? 'duo.sv' : 'duo.ex', coreSide(c, 'p'))); }
-    txt('duo-m', fa || fp ? t('duo.mo', money(fa, c), money(fp, c)) : t('duo.pc'));
-  }
-  /* Dragging the line between the columns (or the arrow keys on it) moves the split; a double tap puts it back in the middle. */
-  function spFromX(el, x) { const r = el.getBoundingClientRect(); if (!(r.width > 18)) return; S.sp = clampSp(((x - r.left - 9) / (r.width - 18)) * 100); paintSp(); }
-  document.addEventListener('pointerdown', (ev) => {
-    const h = ev.target.closest && ev.target.closest('.dsp, #dgrip');
-    if (!h) return;
-    const box = splitRef() || h.closest('.duo, .dgrid');
-    if (!box) return;
-    ev.preventDefault();
-    try { h.setPointerCapture(ev.pointerId); } catch (err) { /* older browsers */ }
-    const mv = (e) => spFromX(box, e.clientX), up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); save(); };
-    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
-  });
-  document.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.dsp, #dgrip')) { S.sp = 50; paintSp(); save(); } });
-  document.addEventListener('keydown', (ev) => {
-    if (!ev.target || ev.target.id !== 'dgrip') return;
-    const d = ev.key === 'ArrowLeft' ? -5 : ev.key === 'ArrowRight' ? 5 : 0;
-    if (!d && ev.key !== 'Home') return;
-    ev.preventDefault(); S.sp = ev.key === 'Home' ? 50 : clampSp(spOf() + d); paintSp(); save();
-  });
   /* ---------- V4: account, menu, learn, board chairs, personas and cross rules ---------- */
   const XR = self.FBCRules, VOX = (self.FBCTTS && self.FBCTTS.VOICES) || {};
   const metaC = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? m.content : ''; };
@@ -2594,9 +2548,16 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'finish': case 'tocase': c.done = true; go('case'); break;
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
-      case 'ladd': { const [k, key, sd] = v.split(':'); addLine(c, k, key, ['a', 'p', 'both'].includes(sd) ? sd : undefined); break; }
-      case 'duo-focus': { S.sp = spOf() === (v === 'a' ? 70 : 30) ? 50 : v === 'a' ? 70 : 30; paintSp(); save(); break; }
-      case 'duo-go': { const st = stepsOf(c), k2 = st.indexOf('core'); if (k2 >= 0 && S.step !== k2) { S.step = k2; render(); } S.sp = v === 'a' ? 70 : 30; paintSp(); save(); const f = document.querySelector(`[data-k="core.${v === 'a' ? 'Ca' : 'Cp'}"]`); if (f) f.focus(); break; }
+      case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
+      case 'cmp-go': {
+        const j = v.indexOf(':'), stp = v.slice(0, j), key = v.slice(j + 1), k2 = stepsOf(c).indexOf(stp);
+        S.step = k2 >= 0 ? k2 : 0; ui.adv = null; go('setup');
+        const f = key && document.querySelector(`[data-k="${key}"]`);
+        if (f) { try { f.scrollIntoView({ block: 'center' }); } catch (err) { /* old browsers */ } f.focus(); if (f.select) f.select(); }
+        break;
+      }
+      case 'find-add': { findsOf(c).push({ k: FKINDS.includes(v) ? v : 'save', n: '', v: 0 }); render(true); const ins = $$('.finds [data-k$=".n"]'); if (ins.length) ins[ins.length - 1].focus(); break; }
+      case 'find-del': { findsOf(c).splice(+v, 1); render(true); break; }
       case 'ldel': { const [k, i] = v.split(':'); arrOf(c, k).splice(+i, 1); render(true); break; }
       case 'tab': ui.tab = v; $$('[data-a="tab"]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === v))); $('#pane-chart').hidden = v !== 'chart'; $('#pane-table').hidden = v !== 'table'; update(false); break;
       case 'play': {
@@ -2774,7 +2735,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
     if (lev) v = Math.min(lev[1], Math.max(lev[0], v));
     pset(c, k, v);
-    if (k === 'pn.a' || k === 'pn.p') { const x = k.slice(3); $$(`.dmv option[value="${x}"]`).forEach((o) => { o.textContent = t('duo.mv') + ': ' + coreSide(c, x); }); }
+    if (k.startsWith('finds.')) paintFinds(c);
     if (c.example && el.type !== 'text') c.example = c.example;
     $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
     const mo = el.parentElement && el.parentElement.querySelector('[data-mos]');

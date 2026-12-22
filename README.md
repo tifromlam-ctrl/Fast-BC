@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.9
+# Fast BC (Fast Business Case) · V5.10
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -203,3 +203,9 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - Nas etapas de custo, frete/impostos e embalagem/logística/qualidade, a tela inteira fica dividida em dois: tudo da peça atual à esquerda, tudo da proposta à direita. Prazo e rampa ficam do lado da proposta. O volume, que vale para as duas, fica numa faixa própria.
 - Uma única linha vai de cima a baixo da tela. Ela se arrasta pela alça do meio ou por qualquer vão entre as colunas, de 10% a 90%. Todas as colunas da tela acompanham a mesma linha.
 - Se só souber o custo total da peça atual, basta colocar no primeiro campo e deixar o resto da coluna em branco.
+
+## V5.10: preenchimento simples de novo, comparação no resultado
+
+- O preenchimento voltou a ser como na V5.7: um campo por item, com Comprar e Fabricar (ou Importado e Local, Hoje e Após o projeto) lado a lado só no Custo e volume. As colunas da V5.8 e a tela dividida da V5.9 saíram.
+- No resultado, o quadro "Item a item" mostra cada custo das duas opções, por peça e por mês, com a diferença. Em vermelho fica onde a nova opção sai mais cara. Tocar num valor leva direto ao campo dele para corrigir, e depois "Ver resultado" volta com tudo recalculado.
+- O quadro "Achados" guarda o que você descobre no caminho (potencial de redução, ponto de atenção, boa performance), com um valor estimado por ano. Os achados não entram no cálculo e aparecem no fim do briefing.
