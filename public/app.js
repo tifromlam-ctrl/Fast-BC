@@ -122,6 +122,7 @@
     const b0 = blocks0();
     for (const k in b0) if (!c.blocks[k] || typeof c.blocks[k] !== 'object') c.blocks[k] = b0[k];
     for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
+    if (!c.pn || typeof c.pn !== 'object') c.pn = { a: '', p: '' };
     return c;
   }
   const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
@@ -542,11 +543,13 @@
     for (const l of E.opqLines(c)) { const on = biz(c) || l.side !== 'a'; if (!on) continue; if (l.kind === 'unit') u += num(l.val); else if (l.kind === 'mo') m += num(l.val); }
     return { u, m, i: E.opqInv(c) };
   }
-  function coreSide(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
+  function coreSideDef(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
+  function coreSide(c, x) { const nm = x !== 'both' && c.pn && typeof c.pn[x] === 'string' ? c.pn[x].trim() : ''; return nm || coreSideDef(c, x); }
+  const tplKey = (c, k) => (has(k + '.' + c.tpl) ? k + '.' + c.tpl : k);
   function sub(c, k, title, q, body, hk) {
     const on = c.blocks[k].on, dis = isCh();
-    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
-      <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div>${body}</section>`;
+    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="shd"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
+      <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div></div>${body}</section>`;
   }
 
   /* ---------- step bodies ---------- */
@@ -557,11 +560,13 @@
       case 'proj': case 'bproj':
         return `<div class="g2">${fld(c, 'name', 'txt', B ? t('f.bname') : t('f.name'), B ? 'h.bname' : 'h.name', { wide: 1, ph: caseName(c) })}
           ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
+          ${B ? '' : fld(c, 'pn.a', 'txt', t(tplKey(c, 'f.pn.a')), 'h.pn', { ph: t(tplKey(c, 'pn.ph.a')) }) + fld(c, 'pn.p', 'txt', t(tplKey(c, 'f.pn.p')), 'h.pn', { ph: t(tplKey(c, 'pn.ph.p')) })}
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
       case 'core':
-        return `${duoWrap(c, fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca'), fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp'), 'core')}<div class="g2">
-          ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT')}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${ctotHTML(c)}
-          ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
+        return `${duoWrap(c, fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca') + `<p class="sm mut dtot">${esc(t('duo.tot'))}</p>`,
+          fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp') + fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT') + fld(c, 'core.R', 'mos', t('f.R'), 'h.R') + ctotHTML(c) +
+          sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs'), 'core')}
+          <div class="dshare"><small class="kick">${esc(t('duo.both'))}</small><div class="g2">${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}</div></div>${calc('calc-sav', t('calc.sav'), '')}`;
       case 'market': {
         const m = c.blocks.market;
         return sub(c, 'market', t('b.market'), t('q.market'),
@@ -676,7 +681,7 @@
       ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
-      ${!biz(c) && id !== 'proj' ? duoStrip(c) : ''}${stepBody(c, id)}<div id="advbox"></div></section>
+      ${!biz(c) && id !== 'proj' ? (SPLIT.includes(id) ? duoTop(c) : duoStrip(c)) : ''}${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
       <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
       <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>`;
@@ -865,7 +870,7 @@
       if (!c) { S.view = 'home'; return render(); }
       h = S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
     }
-    app.className = 'v-' + S.view;
+    app.className = 'v-' + S.view + (S.view === 'setup' && isSplit(curCase()) ? ' split' : '');
     app.innerHTML = h;
     if (S.view === 'case' || S.view === 'chal' || S.view === 'setup') {
       if (!keep) { prev = {}; lastEval = null; }
@@ -874,6 +879,7 @@
       if (ch) ro.observe(ch);
       if (S.view === 'setup') { renderAdv(); paintXR(); watchNav(); paintSp(); }
     }
+    if (S.view !== 'setup') paintLine();
     if (S.view === 'agent') sizeComposer();
     if (focusK) { const el = $(`[data-k="${focusK}"]`); if (el && el.focus) el.focus(); }
     save();
@@ -2089,8 +2095,60 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* Make or buy, imported or local and ROI compare two parts. Each cost line sits in the column of the part it costs;
      the line between the columns can be dragged, so one side gets more room while the other stays in view. */
   const SIDES = ['a', 'p', 'both'];
-  const spOf = () => { const v = num(S.sp); return v >= 20 && v <= 80 ? v : 50; };
-  function paintSp() { document.documentElement.style.setProperty('--sp', spOf() + '%'); $$('.dsp').forEach((d) => d.setAttribute('aria-valuenow', String(Math.round(spOf())))); }
+  const SP_MIN = 10, SP_MAX = 90, SPLIT = ['core', 'tax', 'opq'];
+  const spOf = () => { const v = num(S.sp); return v >= SP_MIN && v <= SP_MAX ? v : 50; };
+  const clampSp = (v) => Math.max(SP_MIN, Math.min(SP_MAX, v));
+  function isSplit(c) { if (!c || biz(c)) return false; const st = stepsOf(c); return SPLIT.includes(st[Math.min(S.step || 0, st.length - 1)]); }
+  function paintSp() {
+    document.documentElement.style.setProperty('--sp', spOf() + '%');
+    document.documentElement.style.setProperty('--spf', String(spOf() / 100));
+    const g = document.getElementById('dgrip');
+    if (g) g.setAttribute('aria-valuenow', String(Math.round(spOf())));
+    paintLine();
+  }
+  /* One line runs down the whole screen. Every pair of columns is sized so its gap sits on that line. */
+  function lineEls() {
+    let l = document.getElementById('dline'), g = document.getElementById('dgrip');
+    if (!l) { l = document.createElement('div'); l.id = 'dline'; l.className = 'dline'; l.hidden = true; document.body.appendChild(l); }
+    if (!g) {
+      g = document.createElement('div'); g.id = 'dgrip'; g.className = 'dgrip'; g.hidden = true; g.tabIndex = 0;
+      g.setAttribute('role', 'separator'); g.setAttribute('aria-orientation', 'vertical'); g.setAttribute('aria-valuemin', String(SP_MIN)); g.setAttribute('aria-valuemax', String(SP_MAX));
+      g.innerHTML = '<i></i>'; document.body.appendChild(g);
+    }
+    g.setAttribute('aria-label', t('duo.sp'));
+    return [l, g];
+  }
+  function splitRef() { return document.querySelector('.split .dtop .dgrid'); }
+  function paintLine() {
+    const [l, g] = lineEls(), ref = app.classList.contains('split') ? splitRef() : null;
+    if (!ref) { l.hidden = true; g.hidden = true; return; }
+    const r = ref.getBoundingClientRect(), f = spOf() / 100, x = r.left + (r.width - 18) * f + 9;
+    $$('.split .duo, .split .dgrid').forEach((d) => {
+      const b = d.getBoundingClientRect();
+      if (!b.width) return;
+      const a = Math.max(48, Math.min(b.width - 18 - 48, x - b.left - 9));
+      d.style.gridTemplateColumns = `${Math.round(a)}px 18px minmax(0,1fr)`;
+    });
+    const st = ref.closest('.stage'), sb = st ? st.getBoundingClientRect() : r;
+    const hd = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr-h')) || 0;
+    const nv = document.querySelector('.wz-nav'), nb = nv ? nv.getBoundingClientRect().top : window.innerHeight;
+    const top = Math.max(hd, r.top), bot = Math.min(nb, sb.bottom - 10, window.innerHeight);
+    if (!(r.width > 0) || bot - top < 40) { l.hidden = true; g.hidden = true; return; }
+    l.hidden = false; g.hidden = false;
+    l.style.left = x + 'px'; l.style.top = top + 'px'; l.style.height = (bot - top) + 'px';
+    g.style.left = x + 'px'; g.style.top = Math.round((top + bot) / 2) + 'px';
+  }
+  let lineRaf = 0;
+  const lineSoon = () => { if (!lineRaf) lineRaf = requestAnimationFrame(() => { lineRaf = 0; paintLine(); }); };
+  window.addEventListener('scroll', lineSoon, { passive: true });
+  window.addEventListener('resize', lineSoon);
+  function duoTop(c) {
+    const cell = (x) => `<div class="dtc ${x}"><button class="dts" data-a="duo-focus" data-v="${x}" aria-label="${esc(t('duo.wide', coreSide(c, x)))}">${esc(coreSideDef(c, x))}</button>
+      <input class="dtn" type="text" data-k="pn.${x}" value="${esc((c.pn && c.pn[x]) || '')}" placeholder="${esc(t(tplKey(c, 'pn.ph.' + x)))}" aria-label="${esc(t(tplKey(c, 'f.pn.' + x)))}">
+      <b class="n" id="duo-${x}"></b></div>`;
+    return `<div class="dtop" role="group" aria-label="${esc(t('duo.t'))}"><div class="dgrid">${cell('a')}<div class="dsp" aria-hidden="true"></div>${cell('p')}</div></div>
+      <p class="dtd"><small id="duo-dl">${esc(t('duo.d'))}</small> <b class="n" id="duo-d"></b><small class="mut" id="duo-m"></small></p>`;
+  }
   const sideOf = (l) => (SIDES.includes(l.side) ? l.side : 'both');
   function duoRow(c, k, l, i, p0) {
     const p = p0 + '.' + i, opq = isOpq(k), kinds = opq ? ['unit', 'mo', 'inv'] : ['pct', 'unit'];
@@ -2104,8 +2162,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     return `<div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}::${side}">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
   }
   function duoWrap(c, colA, colP, key) {
-    const head = (x) => `<button class="dh" data-a="duo-focus" data-v="${x}" aria-label="${esc(t('duo.wide', coreSide(c, x)))}">${esc(coreSide(c, x))}</button>`;
-    return `<div class="duo" data-duo="${key}"><div class="dcol a">${head('a')}${colA}</div><div class="dsp" role="separator" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="80" aria-valuenow="${Math.round(spOf())}" aria-label="${esc(t('duo.sp'))}" tabindex="0"><i></i></div><div class="dcol p">${head('p')}${colP}</div></div>`;
+    return `<div class="duo" data-duo="${key}"><div class="dcol a">${colA}</div><div class="dsp" aria-hidden="true"></div><div class="dcol p">${colP}</div></div>`;
   }
   function duoLines(c, k, arr, p0) {
     const g = { a: [], p: [], both: [], inv: [] };
@@ -2133,21 +2190,23 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     txt('duo-m', fa || fp ? t('duo.mo', money(fa, c), money(fp, c)) : t('duo.pc'));
   }
   /* Dragging the line between the columns (or the arrow keys on it) moves the split; a double tap puts it back in the middle. */
-  function spFromX(el, x) { const r = el.getBoundingClientRect(); if (!r.width) return; S.sp = Math.max(20, Math.min(80, ((x - r.left) / r.width) * 100)); paintSp(); }
+  function spFromX(el, x) { const r = el.getBoundingClientRect(); if (!(r.width > 18)) return; S.sp = clampSp(((x - r.left - 9) / (r.width - 18)) * 100); paintSp(); }
   document.addEventListener('pointerdown', (ev) => {
-    const h = ev.target.closest && ev.target.closest('.dsp');
+    const h = ev.target.closest && ev.target.closest('.dsp, #dgrip');
     if (!h) return;
-    const box = h.closest('.duo'); ev.preventDefault();
+    const box = splitRef() || h.closest('.duo, .dgrid');
+    if (!box) return;
+    ev.preventDefault();
     try { h.setPointerCapture(ev.pointerId); } catch (err) { /* older browsers */ }
     const mv = (e) => spFromX(box, e.clientX), up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); save(); };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
-  document.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.dsp')) { S.sp = 50; paintSp(); save(); } });
+  document.addEventListener('dblclick', (ev) => { if (ev.target.closest && ev.target.closest('.dsp, #dgrip')) { S.sp = 50; paintSp(); save(); } });
   document.addEventListener('keydown', (ev) => {
-    if (!ev.target.classList || !ev.target.classList.contains('dsp')) return;
+    if (!ev.target || ev.target.id !== 'dgrip') return;
     const d = ev.key === 'ArrowLeft' ? -5 : ev.key === 'ArrowRight' ? 5 : 0;
     if (!d && ev.key !== 'Home') return;
-    ev.preventDefault(); S.sp = ev.key === 'Home' ? 50 : Math.max(20, Math.min(80, spOf() + d)); paintSp(); save();
+    ev.preventDefault(); S.sp = ev.key === 'Home' ? 50 : clampSp(spOf() + d); paintSp(); save();
   });
   /* ---------- V4: account, menu, learn, board chairs, personas and cross rules ---------- */
   const XR = self.FBCRules, VOX = (self.FBCTTS && self.FBCTTS.VOICES) || {};
@@ -2715,6 +2774,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
     if (lev) v = Math.min(lev[1], Math.max(lev[0], v));
     pset(c, k, v);
+    if (k === 'pn.a' || k === 'pn.p') { const x = k.slice(3); $$(`.dmv option[value="${x}"]`).forEach((o) => { o.textContent = t('duo.mv') + ': ' + coreSide(c, x); }); }
     if (c.example && el.type !== 'text') c.example = c.example;
     $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
     const mo = el.parentElement && el.parentElement.querySelector('[data-mos]');

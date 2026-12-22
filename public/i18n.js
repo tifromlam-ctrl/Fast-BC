@@ -67,6 +67,11 @@ self.FBC_T = {
     'f.fixed.a': 'Today', 'f.fixed.p': 'Proposed',
     'l.mob.Ca': 'Buy price', 'l.mob.Cp': 'Make cost', 'l.imp.Ca': 'Imported cost', 'l.imp.Cp': 'Local cost', 'l.roi.Ca': 'Cost today', 'l.roi.Cp': 'Cost after project',
     'per': 'Period', 'per.y': 'per year', 'per.m': 'per month', 'per.w': 'per week', years: 'years',
+    'f.pn.a': 'Name of the current part', 'f.pn.p': 'Name of the proposed part', 'f.pn.a.roi': 'Name of the current setup', 'f.pn.p.roi': 'Name of the proposal',
+    'pn.ph.a': 'E.g. current bracket', 'pn.ph.p': 'E.g. new bracket', 'pn.ph.a.imp': 'E.g. bracket imported from Germany', 'pn.ph.p.imp': 'E.g. bracket from a local supplier',
+    'pn.ph.a.mob': 'E.g. bracket bought from the supplier', 'pn.ph.p.mob': 'E.g. bracket made in our plant', 'pn.ph.a.roi': 'E.g. manual line today', 'pn.ph.p.roi': 'E.g. line with the robot',
+    'h.pn': 'Give each side a short name. It shows at the top of each column and across the case.',
+    'duo.tot': 'Only know the total cost of the current part? Put it here and leave the rest of this column blank.',
     'duo.t': 'Part by part', 'duo.d': 'Difference', 'duo.sv': '{0} saves', 'duo.ex': '{0} costs more', 'duo.pc': 'Full cost per unit, with freight, taxes and packaging.', 'duo.mo': 'Fixed per month: {0} today, {1} after.', 'duo.both': 'Apply to both parts', 'duo.inv': 'One-off investment', 'duo.sp': 'Drag to give one part more room', 'duo.mv': 'Goes on', 'duo.none': 'Nothing on this part yet', 'duo.wide': 'Give more room to: {0}', 'u.pc': '/unit', 'u.mo': '/mo', 'u.yr': 'years', 'u.d': 'days', 'u.mos': 'months', 'u.ppl': 'people', 'u.xmo': '×/mo', 'u.pcs': 'units', 'u.pcsyr': 'units/yr',
     'u.permo': 'per\u00a0month', 'u.peryr': 'per\u00a0year', 'u.peryr2': 'per year',
 
@@ -349,6 +354,11 @@ self.FBC_T = {
     'f.fixed.a': 'Hoje', 'f.fixed.p': 'Proposto',
     'l.mob.Ca': 'Preço de compra', 'l.mob.Cp': 'Custo de fabricar', 'l.imp.Ca': 'Custo importado', 'l.imp.Cp': 'Custo local', 'l.roi.Ca': 'Custo hoje', 'l.roi.Cp': 'Custo após o projeto',
     'per': 'Período', 'per.y': 'por ano', 'per.m': 'por mês', 'per.w': 'por semana', years: 'anos',
+    'f.pn.a': 'Nome da peça atual', 'f.pn.p': 'Nome da peça proposta', 'f.pn.a.roi': 'Nome da situação atual', 'f.pn.p.roi': 'Nome da proposta',
+    'pn.ph.a': 'Ex.: suporte atual', 'pn.ph.p': 'Ex.: suporte novo', 'pn.ph.a.imp': 'Ex.: suporte importado da Alemanha', 'pn.ph.p.imp': 'Ex.: suporte de fornecedor local',
+    'pn.ph.a.mob': 'Ex.: suporte comprado do fornecedor', 'pn.ph.p.mob': 'Ex.: suporte feito na nossa fábrica', 'pn.ph.a.roi': 'Ex.: linha manual de hoje', 'pn.ph.p.roi': 'Ex.: linha com o robô',
+    'h.pn': 'Dê um nome curto para cada lado. Ele aparece no topo de cada coluna e no caso todo.',
+    'duo.tot': 'Só sabe o custo total da peça atual? Coloque aqui e deixe o resto desta coluna em branco.',
     'duo.t': 'Peça a peça', 'duo.d': 'Diferença', 'duo.sv': '{0} economiza', 'duo.ex': '{0} custa mais', 'duo.pc': 'Custo final por peça, com frete, impostos e embalagem.', 'duo.mo': 'Fixos por mês: {0} hoje, {1} depois.', 'duo.both': 'Valem para as duas peças', 'duo.inv': 'Investimento único', 'duo.sp': 'Arraste para dar mais espaço a uma peça', 'duo.mv': 'Vale para', 'duo.none': 'Nada nesta peça ainda', 'duo.wide': 'Dar mais espaço para: {0}', 'u.pc': '/un.', 'u.mo': '/mês', 'u.yr': 'anos', 'u.d': 'dias', 'u.mos': 'meses', 'u.ppl': 'pessoas', 'u.xmo': '×/mês', 'u.pcs': 'un.', 'u.pcsyr': 'un./ano',
     'u.permo': 'por\u00a0mês', 'u.peryr': 'por\u00a0ano', 'u.peryr2': 'por ano',
 

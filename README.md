@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.8
+# Fast BC (Fast Business Case) · V5.9
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -196,3 +196,10 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - A linha entre as colunas pode ser arrastada (20% a 80%), mexida com as setas do teclado, ou voltar ao meio com dois toques. Tocar no nome de uma coluna abre ela em 70%.
 - Uma faixa "Peça a peça" aparece em todas as etapas a partir da 2ª, com o custo final por peça de cada lado e quanto a nova economiza ou custa a mais. Tocar num lado leva direto para o custo dele.
 - O modo Novo negócio continua igual. O motor financeiro não mudou.
+
+## V5.9: a tela toda dividida entre a peça atual e a proposta
+
+- Na etapa 1, os modos Importar vs local, Make or buy e ROI pedem o nome da peça atual e o da proposta. Esses nomes aparecem nos dois cabeçalhos do topo, que ficam presos na tela enquanto você rola, e em todo lugar que antes dizia "Hoje" ou "Local". Dá para trocar o nome direto no cabeçalho.
+- Nas etapas de custo, frete/impostos e embalagem/logística/qualidade, a tela inteira fica dividida em dois: tudo da peça atual à esquerda, tudo da proposta à direita. Prazo e rampa ficam do lado da proposta. O volume, que vale para as duas, fica numa faixa própria.
+- Uma única linha vai de cima a baixo da tela. Ela se arrasta pela alça do meio ou por qualquer vão entre as colunas, de 10% a 90%. Todas as colunas da tela acompanham a mesma linha.
+- Se só souber o custo total da peça atual, basta colocar no primeiro campo e deixar o resto da coluna em branco.

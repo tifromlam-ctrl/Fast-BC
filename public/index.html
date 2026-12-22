@@ -774,6 +774,36 @@ main.v-agent{padding-bottom:calc(var(--wa-h,76px) + 18px)}
 .dsc b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dsd{display:grid;gap:1px;text-align:center}.dsd b{font-size:14px;white-space:nowrap}.dsd b.pos{color:var(--pos)}.dsd b.neg{color:var(--neg)}
 .dsn{display:block;margin-top:4px}
+
+/* V5.9: the whole step split in two, with one line from top to bottom */
+main.v-setup.split{max-width:1280px}
+.sub.off .duo,.sub.off .dboth{display:none}
+.dsp{cursor:col-resize}
+.dsp i{display:none}
+.split .duo,.split .dgrid{grid-template-columns:minmax(0,calc((100% - 18px) * var(--spf,.5))) 18px minmax(0,1fr)}
+.dtop{position:sticky;top:var(--hdr-h,56px);z-index:4;margin:6px 0 4px;padding:6px 0;background:linear-gradient(var(--solid) 78%,transparent)}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);align-items:stretch}
+.dtc{min-width:0;display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:14px;border:2px solid color-mix(in srgb,var(--sc) 60%,transparent);background:color-mix(in srgb,var(--sc) 12%,var(--solid))}
+.dtc.a{--sc:var(--acc2)}.dtc.p{--sc:var(--acc)}
+.dts{align-self:flex-start;max-width:100%;padding:2px 8px;border-radius:999px;border:0;background:color-mix(in srgb,var(--sc) 30%,transparent);color:var(--ink);font:800 11.5px/1.3 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dtn{width:100%;min-width:0;box-sizing:border-box;min-height:38px;padding:4px 8px;border-radius:9px;border:1px solid var(--line);background:var(--solid);color:var(--ink);font:700 15px/1.2 inherit}
+.dtn::placeholder{color:var(--mut);font-weight:500}
+.dtc .n{font-size:17px}
+.dtd{position:relative;z-index:6;width:fit-content;max-width:100%;margin:0 auto 8px;padding:4px 12px;border-radius:999px;background:var(--solid);border:1px solid var(--line);text-align:center;font-size:13.5px}
+.dtd .n.pos{color:var(--good,#1E9E5A)}.dtd .n.neg{color:var(--bad,#D21F3C)}
+.dtd #duo-m{display:block}
+.dtot{margin:2px 0 0}
+.dshare{margin:10px 0}
+.split .shd,.split .dboth,.split .calc,.split .taxh,.split .opqh,.split .dshare,.split #advbox>*{position:relative;z-index:6}
+.split .shd,.split .dshare,.split .dboth,.split .taxh,.split .opqh{background:var(--solid);border-radius:12px}
+.split .shd{padding:8px 10px;margin:-6px -6px 6px}
+.split .dshare,.split .dboth{padding:8px 10px}
+.split .calc{background:color-mix(in srgb,var(--card2) 60%,var(--solid))}
+.dline{position:fixed;width:2px;margin-left:-1px;background:color-mix(in srgb,var(--acc) 60%,transparent);z-index:5;pointer-events:none}
+.dgrip{position:fixed;z-index:24;width:22px;height:58px;margin:-29px 0 0 -11px;border-radius:11px;background:var(--solid);border:2px solid var(--acc);box-shadow:var(--sh);cursor:col-resize;touch-action:none;display:grid;place-items:center;outline:none}
+.dgrip i{width:6px;height:22px;border-left:2px solid var(--acc);border-right:2px solid var(--acc)}
+.dgrip:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 45%,transparent)}
+.dline[hidden],.dgrip[hidden]{display:none}
 </style>
 </head>
 <body data-skin="night">
