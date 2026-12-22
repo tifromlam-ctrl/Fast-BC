@@ -126,6 +126,11 @@
     for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
     for (const k of ['subs', 'subsA']) if (!Array.isArray(c.blocks[k].items)) c.blocks[k].items = [];
     if (!c.blocks.capex.res || typeof c.blocks.capex.res !== 'object') c.blocks.capex.res = { on: false, ct: 0, mr: 0 };
+    if (!c.curA) c.curA = c.cur || 'USD';
+    if (c.core && !(num(c.core.fxA) > 0)) c.core.fxA = 1;
+    if (c.core && c.core.CaF == null) c.core.CaF = num(c.core.Ca);
+    if (c.nmA == null) c.nmA = '';
+    if (c.nmP == null) c.nmP = '';
     if (c.core && (!c.core.pert || typeof c.core.pert !== 'object')) c.core.pert = { on: false, O: 0, M: 0, P: 0 };
     return c;
   }
@@ -417,7 +422,7 @@
     let inner;
     if (u === 'txt') inner = `<input id="${id}" type="text" data-k="${path}" value="${esc(v)}" placeholder="${esc(o.ph || '')}"${dis}>`;
     else {
-      const pre = u[0] === '$' ? sym(c.cur) : '', s = suf(u);
+      const pre = u[0] === '$' ? sym(o.cur || c.cur) : '', s = suf(u);
       const per = u === 'pcs' ? `<select id="f-core-per" data-k="core.per" aria-label="${esc(t('per'))}"${dis}>` +
         ['y', 'm', 'w'].map((x) => `<option value="${x}"${c.core.per === x ? ' selected' : ''}>${t('per.' + x)}</option>`).join('') + '</select>' : '';
       const sf = u === 'mos' ? (+v === 1 ? t('u.mo1') : t('u.mos')) : s;
@@ -567,15 +572,53 @@
   /* ---------- V6: the two options as tabs. Each tab shows the same steps with that option's values; the new one opens first. ---------- */
   const sidesOn = (c) => !!c && !biz(c) && !isCh();
   const sideOf = (c) => (sidesOn(c) ? (ui.side === 'a' ? 'a' : 'p') : null);
-  function sdName(c, x) { const k = 'sd.' + x + '.' + c.tpl; return has(k) ? t(k) : t('sd.' + x); }
+  function sdName(c, x) {
+    const nm = String((c && (x === 'a' ? c.nmA : c.nmP)) || '').trim();
+    if (nm) return (x === 'a' ? '1. ' : '2. ') + nm;
+    const k = 'sd.' + x + '.' + c.tpl; return has(k) ? t(k) : t('sd.' + x);
+  }
+  /* V6.1: plain name of a part, without the tab number, for the bar chart and the step 1 cards. */
+  const ppName = (c, x) => String((x === 'a' ? c.nmA : c.nmP) || '').trim() || t('pp.' + x + (has('pp.' + x + '.' + c.tpl) ? '.' + c.tpl : ''));
+  /* Two bars: what each part costs per piece, landed, in the case currency. The higher one is amber. */
+  function barsHTML(c, f) {
+    f = f || '';
+    return `<div class="ppbars" id="${f}ppbars" role="img" aria-label="${esc(t('pp.bars'))}">${['a', 'p'].map((x) => `<div class="ppb" data-x="${x}"><span class="ppl">${esc(ppName(c, x))}</span><span class="ppt"><i id="${f}ppb-${x}"></i></span><b class="n" id="${f}ppv-${x}"></b></div>`).join('')}<p class="sm mut" id="${f}ppb-d"></p></div>`;
+  }
+  function paintBars(c) { paintBars1(c, ''); paintBars1(c, 'm'); }
+  function paintBars1(c, f) {
+    const box = document.getElementById(f + 'ppbars');
+    if (!box) return;
+    const a = sdCost(c, 'a'), p = sdCost(c, 'p'), mx = Math.max(a, p, 1e-9), d = p - a;
+    for (const [x, v] of [['a', a], ['p', p]]) {
+      const i = document.getElementById(f + 'ppb-' + x), b = document.getElementById(f + 'ppv-' + x);
+      if (i) { i.style.width = Math.max(2, (v / mx) * 100) + '%'; i.className = Math.abs(d) < 0.005 ? '' : (x === 'a' ? d < 0 : d > 0) ? 'hi' : 'lo'; }
+      if (b) b.textContent = money(v, c, true) + t('u.pc');
+    }
+    const n = document.getElementById(f + 'ppb-d');
+    if (n) n.textContent = Math.abs(d) < 0.005 ? t('pp.eq') : t(d < 0 ? 'pp.cheap' : 'pp.dear', ppName(c, 'p'), money(Math.abs(d), c, true) + t('u.pc'), pct(a > 0 ? Math.abs(d) / a : 0, 1));
+  }
+  /* Step 1 with both parts: the current one (name, currency, cost) and the new one (name, currency, horizon, cost of capital). */
+  function projSides(c, H, curs) {
+    const fx = c.curA !== c.cur, tl = (x) => t('pp.h.' + x + (has('pp.h.' + x + '.' + c.tpl) ? '.' + c.tpl : ''));
+    const cost = fx
+      ? `${fld(c, 'core.CaF', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca', { cur: c.curA })}${fld(c, 'core.fxA', 'fx', t('pp.fx', c.curA, c.cur), 'h.pp.fx')}${calc('calc-caconv', t('pp.conv', c.cur), '')}`
+      : fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca', { src: 1 });
+    return `<div class="g2">${fld(c, 'name', 'txt', t('f.name'), 'h.name', { wide: 1, ph: caseName(c) })}</div>
+      <div class="pp2"><section class="ppc ppa"><h3><span class="ppn">1</span>${esc(tl('a'))}</h3><div class="g2">${fld(c, 'nmA', 'txt', t('pp.nm'), null, { wide: 1, ph: t('pp.ph.a' + (has('pp.ph.a.' + c.tpl) ? '.' + c.tpl : '')) })}
+        ${fsel(c, 'curA', curs, t('f.cur'))}${cost}</div></section>
+      <section class="ppc ppp"><h3><span class="ppn">2</span>${esc(tl('p'))}</h3><div class="g2">${fld(c, 'nmP', 'txt', t('pp.nm'), null, { wide: 1, ph: t('pp.ph.p' + (has('pp.ph.p.' + c.tpl) ? '.' + c.tpl : '')) })}
+        ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div></section></div>
+      <p class="sm mut ppnote">${esc(t('pp.note'))}</p>`;
+  }
   const sdCost = (c, x) => (x === 'a' ? E.landedA(c) : E.landedP(c, c.core.Cp));
   function sideTabsHTML(c) {
     if (!sidesOn(c)) return '';
     const s = sideOf(c), tab = (x) => `<button class="sdt${s === x ? ' on' : ''}" data-a="side" data-v="${x}" aria-pressed="${s === x}"><span>${esc(sdName(c, x))}</span><b class="n" id="sd-${x}">${esc(money(sdCost(c, x), c, true) + t('u.pc'))}</b></button>`;
-    return `<div class="sdbar"><div class="sdtabs" role="group" aria-label="${esc(t('sd.aria'))}">${tab('a')}${tab('p')}</div><div class="sdd" id="sdd" aria-live="polite"></div></div>`;
+    return `<div class="sdbar"><div class="sdtabs" role="group" aria-label="${esc(t('sd.aria'))}">${tab('a')}${tab('p')}</div><div class="sdd" id="sdd" aria-live="polite"></div>${barsHTML(c)}</div>`;
   }
   function paintSides(c, e) {
     const d = document.getElementById('sdd');
+    paintBars(c);
     if (!d) return;
     const a = sdCost(c, 'a'), p = sdCost(c, 'p'), dl = p - a, pc = a > 0 ? dl / a : 0;
     txt('sd-a', money(a, c, true) + t('u.pc')); txt('sd-p', money(p, c, true) + t('u.pc'));
@@ -588,7 +631,7 @@
   function cmpModalHTML(c) {
     if (!ui.cmpOpen || !sidesOn(c)) return '';
     return `<div class="cmpm" id="cmpm" role="dialog" aria-modal="true" aria-label="${esc(t('sd.cmp'))}"><div class="cmpmi"><div class="ch-head"><h2>${esc(t('sd.cmp'))}</h2><button class="btn sm" data-a="cmp-close">${ICON.x}<span>${esc(t('rp.close'))}</span></button></div>
-      <p class="mut sm">${esc(t('sd.cmpd'))}</p>${cmpTable(c)}</div></div>`;
+      ${barsHTML(c, 'm')}<p class="mut sm">${esc(t('sd.cmpd'))}</p>${cmpTable(c)}</div></div>`;
   }
   /* Lead time in three points: optimistic, most likely, pessimistic; the expected value (O + 4M + P) / 6 feeds the lead time. */
   function pertHTML(c) {
@@ -649,6 +692,7 @@
     const curs = ['USD', 'EUR', 'BRL'].map((x) => [x, x]);
     switch (id) {
       case 'proj': case 'bproj':
+        if (id === 'proj' && sidesOn(c)) return projSides(c, H, curs);
         return `<div class="g2">${fld(c, 'name', 'txt', B ? t('f.bname') : t('f.name'), B ? 'h.bname' : 'h.name', { wide: 1, ph: caseName(c) })}
           ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
@@ -724,6 +768,7 @@
       txt('calc-subc', `${money(own, c, true)} + ${money(sc.total, c, true)} = ${money(own + sc.total, c, true)}`);
       txt('calc-subt', money(E.subTool(c), c, true));
       if (hasSubs(c)) txt('calc-ctot', ctotTxt(c));
+      txt('calc-caconv', `${num(c.core.CaF).toLocaleString(S.lang === 'pt' ? 'pt-BR' : 'en-US')} × ${num(c.core.fxA).toLocaleString(S.lang === 'pt' ? 'pt-BR' : 'en-US')} = ${money(c.core.Ca, c, true)}`);
       const sa = E.subCost(c, 'a'); txt('calc-subc-a', `${money(c.core.Ca, c, true)} + ${money(sa.total, c, true)} = ${money(num(c.core.Ca) + sa.total, c, true)}`);
       if (hasSubs(c, 'a')) txt('calc-ctot-a', ctotTxt(c, 'a')); }
     if (E.pertOf(c)) { const q = c.core.pert; txt('calc-pert', t('pert.ev', nf(E.pertExp(c), 1), nf(q.O), nf(q.M), nf(q.P))); }
@@ -785,10 +830,11 @@
     const track = steps.map((s, k) => `<li class="${k < i ? 'done' : ''}${k === i ? ' cur' : ''}"><button data-a="goto" data-v="${k}" aria-current="${k === i ? 'step' : 'false'}" aria-label="${esc(t('step.n', k + 1, steps.length) + ': ' + t('st.' + s + '.t'))}"><span class="nd">${k < i ? ICON.check : k + 1}</span><span class="tl">${esc(t('st.' + s + '.s'))}</span></button></li>`).join('');
     return `<div class="bar2 wz-h"><button class="back" data-a="${c.done ? 'tocase' : 'home'}">${ICON.back}<span>${c.done ? t('wz.toresult') : t('menu')}</span></button><span class="grow"></span>
       ${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
-      ${revHTML(c)}${sideTabsHTML(c)}
+      ${revHTML(c)}
       <ol class="track" style="--n:${steps.length}" aria-label="${esc(t('wz.track'))}">${track}</ol>
       ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
+      ${i > 0 ? sideTabsHTML(c) : ''}
       <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
       ${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
@@ -1362,7 +1408,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   function compactCase(c) {
     const b = c.blocks, o = { tpl: c.tpl, name: c.name, city: c.city, cur: c.cur, H: c.H, r: c.r, sens: c.sens || 0, core: {} };
-    for (const k in c.core) if (c.core[k] && k !== 'per' && k !== 'pert') o.core[k] = c.core[k];
+    if (!biz(c)) { o.parts = { current: { name: c.nmA || '', currency: c.curA || c.cur }, proposed: { name: c.nmP || '', currency: c.cur } }; if (c.curA && c.curA !== c.cur) o.parts.current.exchangeRateToCaseCurrency = c.core.fxA; }
+    for (const k in c.core) if (c.core[k] && k !== 'per' && k !== 'pert' && k !== 'CaF' && k !== 'fxA') o.core[k] = c.core[k];
     if (c.core.pert && c.core.pert.on) o.core.leadTimeThreePoint = { optimistic: c.core.pert.O, likely: c.core.pert.M, pessimistic: c.core.pert.P };
     if (c.core.V) o.core.per = c.core.per;
     if (b.market.on) o.market = { pop: b.market.pop, share: b.market.share, freq: b.market.freq };
@@ -3043,8 +3090,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
     if (lev) v = Math.min(lev[1], Math.max(lev[0], v));
     pset(c, k, v);
+    if ((k === 'core.CaF' || k === 'core.fxA') && c.curA !== c.cur) { c.core.Ca = Math.round(num(c.core.CaF) * num(c.core.fxA) * 10000) / 10000; }
+    if (k === 'core.Ca' && c.curA !== c.cur && num(c.core.fxA) > 0) { c.core.CaF = Math.round((num(c.core.Ca) / num(c.core.fxA)) * 10000) / 10000; }
+    if (k === 'core.Ca' && c.curA === c.cur) c.core.CaF = num(c.core.Ca);
     if (/^core\.pert\.[OMP]$/.test(k)) { c.core.LT = Math.round(E.pertExp(c)); const lt = document.getElementById('f-core-LT'); if (lt) lt.value = c.core.LT; }
     if (k.startsWith('finds.')) paintFinds(c);
+    if (k === 'nmA' || k === 'nmP') { const x = k === 'nmA' ? 'a' : 'p'; $$(`.sdt[data-v="${x}"] > span`).forEach((sp) => (sp.textContent = sdName(c, x))); }
     if (c.example && el.type !== 'text') c.example = c.example;
     $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
     const mo = el.parentElement && el.parentElement.querySelector('[data-mos]');
@@ -3070,6 +3121,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (el.tagName === 'SELECT') {
       set(c, k, k === 'H' ? +el.value : el.value);
       if (k === 'H') resetSim();
+      if (k === 'curA' || k === 'cur') { if (c.curA === c.cur) { c.core.CaF = num(c.core.Ca); } else { if (!(num(c.core.fxA) > 0)) c.core.fxA = 1; c.core.CaF = Math.round((num(c.core.Ca) / num(c.core.fxA)) * 10000) / 10000; } }
       render(true);
       save();
       return;

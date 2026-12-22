@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V6.0
+# Fast BC (Fast Business Case) · V6.1
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -219,3 +219,10 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - **Motor (funções puras em `public/engine.js`):** `irrAnnual`, `discountedPaybackMonth`, `profitabilityIndex`, `waterfallPV`, `tornadoDrivers`, `switchoverPoints`, `estimateQualitySummary`, `monteCarloNPV` (1.000 sorteios triangulares, semente fixa), `reserves`. As regras do motor não mudaram: o caso exemplo segue VPL R$ 59.531 e payback no Mês 27.
 - **Memorando de Decisão & Base das Estimativas:** substitui o Report Executivo. Três páginas A4 vetoriais com títulos que já dizem a conclusão: KPIs, status quo vs proposta, ponte do VPL, caixa acumulado; tornado, pontos de virada, cenários, cone de incerteza, qualidade da estimativa, Monte Carlo, teto com reservas, PERT; marcos, riscos com mitigação e área, blocos opcionais (radar, poder × interesse, matriz competitiva, mini-RACI) e anexo de auditoria. Gaveta `Completar Relatório` fora do PDF. `Copiar Resumo Executivo` para WhatsApp ou e-mail.
 - **Componentes de gráfico reutilizáveis:** `public/report.js` (`self.FBCSVG`): waterfall, cumCash, tornado, cone, stackBar, pareto, histogram, dumbbell, timeline, radar, matrix2x2.
+
+## V6.1: etapa 1 com as duas peças, abas mais abaixo e gráfico de barras
+
+- Na etapa 1 (Importar ou Local, Make or Buy e ROI) entram a peça atual (nome, moeda e custo) e a peça nova (nome, moeda, horizonte e custo de capital). Se a moeda da peça atual for outra, o app pede o câmbio e converte o custo para a moeda do caso.
+- As abas das etapas seguintes levam os nomes das peças e ficam logo abaixo das cadeiras, acima do quadro da etapa, sem ficar presas no topo da tela.
+- Um gráfico de duas barras compara o custo por peça da atual e da nova, abaixo das abas e no comparar lado a lado. Ele acompanha a revisão aberta, inclusive uma contra-proposta.
+- Abrir/Montar negócio não muda. O caso exemplo continua com VPL de R$ 59.531 e payback no mês 27.

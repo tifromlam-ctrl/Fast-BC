@@ -798,3 +798,20 @@ Object.assign(self.FBC_T.pt, {
   'crm.saving_low': 'Confirmar a economia por peça com cotação firme.', 'crm.slack': 'Garantir o volume com contrato ou pedido firme.', 'crm.transit_cap': 'Levar o custo do caixa em trânsito para a negociação.', 'crm.wacc_low': 'Confirmar a taxa de desconto com o financeiro.', 'crm.rev_gross': 'Contar só a margem de contribuição da receita extra.',
   'crm.def': 'Definir um responsável e acompanhar este ponto até a aprovação.',
 });
+/* V6.1: step 1 with both parts, and the two-bar cost chart. */
+Object.assign(self.FBC_T.en, {
+  'pp.a': 'Current part', 'pp.p': 'New part', 'pp.a.roi': 'Today', 'pp.p.roi': 'After the project',
+  'pp.h.a': 'Current part', 'pp.h.p': 'New part', 'pp.h.a.mob': 'Current part (bought)', 'pp.h.p.mob': 'New part (made in-house)', 'pp.h.a.imp': 'Current part (imported)', 'pp.h.p.imp': 'New part (local)', 'pp.h.a.roi': 'Today', 'pp.h.p.roi': 'After the project',
+  'pp.nm': 'Name', 'pp.ph.a': 'E.g. Bracket XR-12, imported', 'pp.ph.p': 'E.g. Bracket XR-12, local', 'pp.ph.a.mob': 'E.g. Shaft bought from the supplier', 'pp.ph.p.mob': 'E.g. Shaft made in-house', 'pp.ph.a.roi': 'E.g. Manual process', 'pp.ph.p.roi': 'E.g. Automated cell',
+  'pp.fx': 'Exchange rate: 1 {0} in {1}', 'h.pp.fx': 'How much 1 unit of the current part\u2019s currency is worth in the case currency. The cost is converted to the case currency before any calculation.',
+  'pp.conv': 'Cost in {0}', 'pp.note': 'The tabs in the next steps take these names. The new part uses the case currency, horizon and cost of capital.',
+  'pp.bars': 'Cost per piece, current vs new', 'pp.eq': 'Both cost the same per piece.', 'pp.cheap': '{0} costs {1} less ({2}).', 'pp.dear': '{0} costs {1} more ({2}).',
+});
+Object.assign(self.FBC_T.pt, {
+  'pp.a': 'Peça atual', 'pp.p': 'Peça nova', 'pp.a.roi': 'Hoje', 'pp.p.roi': 'Após o projeto',
+  'pp.h.a': 'Peça atual', 'pp.h.p': 'Peça nova', 'pp.h.a.mob': 'Peça atual (comprada)', 'pp.h.p.mob': 'Peça nova (fabricada)', 'pp.h.a.imp': 'Peça atual (importada)', 'pp.h.p.imp': 'Peça nova (local)', 'pp.h.a.roi': 'Hoje', 'pp.h.p.roi': 'Após o projeto',
+  'pp.nm': 'Nome', 'pp.ph.a': 'Ex.: Suporte XR-12 importado', 'pp.ph.p': 'Ex.: Suporte XR-12 nacional', 'pp.ph.a.mob': 'Ex.: Eixo comprado do fornecedor', 'pp.ph.p.mob': 'Ex.: Eixo fabricado aqui', 'pp.ph.a.roi': 'Ex.: Processo manual', 'pp.ph.p.roi': 'Ex.: Célula automatizada',
+  'pp.fx': 'Câmbio: 1 {0} em {1}', 'h.pp.fx': 'Quanto vale 1 unidade da moeda da peça atual na moeda do caso. O custo é convertido para a moeda do caso antes das contas.',
+  'pp.conv': 'Custo em {0}', 'pp.note': 'As abas das próximas etapas levam esses nomes. A peça nova usa a moeda, o horizonte e o custo de capital do caso.',
+  'pp.bars': 'Custo por peça, atual × nova', 'pp.eq': 'As duas custam o mesmo por peça.', 'pp.cheap': '{0} custa {1} a menos ({2}).', 'pp.dear': '{0} custa {1} a mais ({2}).',
+});
