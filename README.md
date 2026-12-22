@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.3.1
+# Fast BC (Fast Business Case) · V7.4
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -15,6 +15,7 @@ App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com mot
 public/                 site estático (o que é publicado)
   index.html            telas e estilos (tokens --brand-*)
   app.js                interface, entrevistador, briefing
+  onepage.js            one page vetorial da ideia (SVG e PDF), com QR code (qrcode-generator, MIT)
   engine.js             motor determinístico (VPL, payback, veredito)
   i18n.js               textos PT e EN
   services.js           gerado pelo build a partir de src/
@@ -33,6 +34,18 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## One page da ideia em 4 faixas, vetorial (V7.4)
+
+O one page do **Fast Redução de Custo** agora é uma página A4 paisagem em 4 faixas: topo (protocolo, status, título e o saving por ano), os 4 pilares (Ideia, Validação, Custo, Implementação), o gráfico de fluxo de caixa anual com os KPIs numa linha (VPL, ROI, Payback, Custo total) e o rodapé com a nota de método, o link **Abrir no Fast BC** e um QR code.
+
+- **Vetorial, sem imagem:** a página é desenhada em SVG (prévia e impressão) e, dentro do Claude, em PDF vetorial com jsPDF. O texto é selecionável, o gráfico é nítido e o link é clicável. Não há mais captura em canvas.
+- **Baixar PDF / Imprimir:** no site, abre a janela de impressão já em A4 paisagem (escolha "Salvar como PDF"). Dentro do Claude, onde a impressão é bloqueada, entrega o arquivo PDF.
+- **Link e QR code:** cada impressão grava uma cópia congelada (Rev. 0, 1, 2…) e o link abre `?modo=ideia&id=CR-XXX&rev=N&s=chave` em modo somente leitura, com **Enviar feedback** (Aprovado, Ajustar premissa, Dúvida), que nunca muda os números, e **Duplicar para simular**. A chave aleatória impede adivinhar o link de outra ideia.
+- **Onde a cópia fica:** com a função `ideas` do Netlify e o Blobs configurados, a cópia fica no servidor e abre em qualquer aparelho. Sem servidor (modo local), fica só no aparelho que gerou, e a tela avisa isso.
+- **Dentro do Claude** não existe endereço público, então o app pede o endereço do seu site para montar o link e o QR code. Sem ele, o rodapé mostra um aviso no lugar do link.
+- **Campos novos no formulário:** Origem da estimativa (Cotação, Histórico, Estimativa informal) e Volume confirmado, usados no pilar Validação.
+- O motor financeiro e o memorando executivo de 4 páginas não mudaram.
 
 ## Baixar o PDF (V7.3.1)
 

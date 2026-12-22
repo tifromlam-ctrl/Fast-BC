@@ -9,6 +9,7 @@ import { calculateCostReduction, fcrDefaults, parseSop } from './engine/costRedu
 import * as IdeaModel from './ideas/ideaModel';
 import * as EngFlow from './ideas/engineerFlow';
 import { createLocalRepo, createNetlifyRepo, detectRepo, RepoError } from './services/ideasRepo';
+import { snapKey } from './ideas/snapshot';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
@@ -17,4 +18,4 @@ g.FBCSTT = { createSTT, pickSTTMode };
 g.FBCAuth = { createAuth, AuthError };
 g.FBCRules = { evaluate, chairStatus, stepOf, worse };
 g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
-g.FBCIdeas = { ...IdeaModel, ...EngFlow, createLocalRepo, createNetlifyRepo, detectRepo, RepoError };
+g.FBCIdeas = { ...IdeaModel, ...EngFlow, createLocalRepo, createNetlifyRepo, detectRepo, RepoError, snapKey };

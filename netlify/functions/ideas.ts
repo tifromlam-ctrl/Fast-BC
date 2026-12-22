@@ -4,6 +4,9 @@
  * Open to anyone with the link (the factory QR code):
  *   POST {op:"submit", draft}      creates an idea with a CR-YYYY-XXX protocol and status "recebida"
  *   POST {op:"lookup", protocol}   status and evaluator comments only: no name, contact or numbers
+ *   POST {op:"snap", snap}         stores a frozen read-only copy of a one page (written once, never changed)
+ *   POST {op:"getsnap", id, rev, s} reads that copy (s is the random key in the link)
+ *   POST {op:"feedback", id, rev, s, feedback} adds a comment to the copy; the numbers never change
  * Only for the person in charge (Authorization: Bearer <token> from op "login"):
  *   POST {op:"login", email, password}
  *   POST {op:"list"} | {op:"update", protocol, patch} | {op:"delete", protocol} (admin)
@@ -17,6 +20,7 @@ import {
   LIM, applyPatch, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeDraft, sanitizePatch,
   type CostReductionIdea,
 } from '../../src/ideas/ideaModel';
+import { addFeedback, sanitizeFeedback, sanitizeSnap, snapKey, type Snapshot } from '../../src/ideas/snapshot';
 
 function json(status: number, body: unknown, origin?: string): Response {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store' };
@@ -72,6 +76,25 @@ export default async (req: Request): Promise<Response> => {
       const idea = (await store().get(p, { type: 'json' })) as CostReductionIdea | null;
       if (!idea) return json(404, { ok: false, code: 'not_found' }, cors);
       return json(200, { ok: true, idea: publicView(idea) }, cors);
+    }
+
+    if (op === 'snap') {
+      const x = sanitizeSnap(body.snap);
+      if (!x) return json(400, { ok: false, code: 'empty' }, cors);
+      const w = await store().setJSON(snapKey(x.id, x.rev, x.s) as string, x, { onlyIfNew: true });
+      return json(200, { ok: true, created: !!w.modified }, cors);
+    }
+    if (op === 'getsnap' || op === 'feedback') {
+      const k = snapKey(body.id, body.rev, body.s);
+      if (!k) return json(400, { ok: false, code: 'bad_protocol' }, cors);
+      const x = (await store().get(k, { type: 'json' })) as Snapshot | null;
+      if (!x || x.id !== body.id) return json(404, { ok: false, code: 'not_found' }, cors);
+      if (op === 'getsnap') return json(200, { ok: true, snap: x }, cors);
+      const fb = sanitizeFeedback(body.feedback);
+      if (!fb) return json(400, { ok: false, code: 'empty' }, cors);
+      const next = addFeedback(x, fb);
+      await store().setJSON(k, next);
+      return json(200, { ok: true, snap: next }, cors);
     }
 
     const who = verify(req);

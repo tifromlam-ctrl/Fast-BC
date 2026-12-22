@@ -11,6 +11,7 @@ import {
   applyPatch, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeDraft, sanitizePatch,
   type CostReductionIdea, type IdeaPatch, type PublicIdea,
 } from '../ideas/ideaModel';
+import { addFeedback, sanitizeFeedback, sanitizeSnap, snapKey, type Snapshot } from '../ideas/snapshot';
 
 export type RepoMode = 'local' | 'netlify';
 export type RepoErrorCode = 'empty' | 'not_found' | 'bad_protocol' | 'auth' | 'wrong' | 'role' | 'network' | 'unavailable' | 'too_large';
@@ -31,9 +32,14 @@ export interface IdeasRepo {
   login(email: string, password: string): Promise<RespUser>;
   logout(): void;
   session(): RespUser | null;
+  /** Frozen read-only copy of a one page (written once). */
+  snapPut(snap: unknown): Promise<void>;
+  snapGet(id: string, rev: number, s: string): Promise<Snapshot | null>;
+  /** Feedback on a copy; the numbers never change. Returns the copy with its feedback. */
+  snapFeedback(id: string, rev: number, s: string, fb: unknown): Promise<Snapshot>;
 }
 
-const LKEY = 'fastbc.ideas', SKEY = 'fbc.resp';
+const LKEY = 'fastbc.ideas', SKEY = 'fbc.resp', NKEY = 'fastbc.snaps';
 export const IDEAS_ENDPOINT = '/.netlify/functions/ideas';
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -45,6 +51,13 @@ export function createLocalRepo(o: { storage?: Storage; cfg?: 'missing' | 'none'
   };
   const write = (items: CostReductionIdea[]) => {
     try { if (st) st.setItem(LKEY, JSON.stringify({ v: 1, items })); } catch { throw new RepoError('too_large'); }
+  };
+  const snaps = (): Record<string, Snapshot> => {
+    try { const v = JSON.parse((st && st.getItem(NKEY)) || 'null'); if (v && typeof v === 'object') return v; } catch { /* broken */ }
+    return {};
+  };
+  const snapWrite = (all: Record<string, Snapshot>) => {
+    try { if (st) st.setItem(NKEY, JSON.stringify(all)); } catch { throw new RepoError('too_large'); }
   };
   return {
     mode: 'local', cfg: o.cfg || 'none',
@@ -75,6 +88,28 @@ export function createLocalRepo(o: { storage?: Storage; cfg?: 'missing' | 'none'
     async login() { throw new RepoError('unavailable'); },
     logout() { /* the local mode uses the app's own sign-in */ },
     session() { return null; },
+    async snapPut(raw) {
+      const x = sanitizeSnap(raw);
+      if (!x) throw new RepoError('empty');
+      const all = snaps(), k = snapKey(x.id, x.rev, x.s) as string;
+      if (all[k]) return; // written once
+      all[k] = x; snapWrite(all);
+    },
+    async snapGet(id, rev, sk) {
+      const k = snapKey(id, rev, sk);
+      if (!k) throw new RepoError('bad_protocol');
+      const x = snaps()[k];
+      return x && x.id === id ? x : null;
+    },
+    async snapFeedback(id, rev, sk, raw) {
+      const k = snapKey(id, rev, sk), fb = sanitizeFeedback(raw);
+      if (!k) throw new RepoError('bad_protocol');
+      if (!fb) throw new RepoError('empty');
+      const all = snaps(), x = all[k];
+      if (!x || x.id !== id) throw new RepoError('not_found');
+      all[k] = addFeedback(x, fb); snapWrite(all);
+      return all[k];
+    },
   };
 }
 
@@ -117,6 +152,11 @@ export function createNetlifyRepo(o: { endpoint?: string; fetchImpl?: typeof fet
     },
     logout() { if (st) st.removeItem(SKEY); },
     session() { const s = sess(); return s ? { name: s.name, email: s.email, role: s.role } : null; },
+    async snapPut(snap) { await call({ op: 'snap', snap }); },
+    async snapGet(id, rev, s) {
+      try { return (await call({ op: 'getsnap', id, rev, s })).snap as Snapshot; } catch (e) { if ((e as RepoError).code === 'not_found') return null; throw e; }
+    },
+    async snapFeedback(id, rev, s, feedback) { return (await call({ op: 'feedback', id, rev, s, feedback })).snap as Snapshot; },
   };
 }
 

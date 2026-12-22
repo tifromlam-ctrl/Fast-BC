@@ -5,6 +5,7 @@ import { emptyAnswers, engDraft, firstOpen, sanitizeAnswers, shortTitle, stepDon
 import { createLocalRepo } from '../services/ideasRepo';
 import { login, verify } from '../server/respAuth';
 import { sanitizeEngineerTurn } from '../services/agentPrompts';
+import { sanitizeFeedback, sanitizeSnap, snapKey } from './snapshot';
 
 let n = 0;
 const test = async (name: string, fn: () => unknown) => { await fn(); n++; console.log('ok', name); };
@@ -117,6 +118,24 @@ const mem = (): Storage => { const m = new Map<string, string>(); return { getIt
     const [b] = r!.token.split('.');
     assert.equal(verify(req(b + '.AAAA')), null);
     assert.equal(verify(req(r!.token), Date.now() + 13 * 3600 * 1000), null);
+  });
+
+  await test('one page snapshot: written once, unguessable key, feedback never changes the numbers', async () => {
+    const mem: Record<string, string> = {};
+    const st = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } } as unknown as Storage;
+    const r = createLocalRepo({ storage: st });
+    assert.equal(snapKey('CR-001', 0, 'short'), null);
+    assert.equal(sanitizeSnap({ id: 'CR-001', rev: 0, s: 'abcdefgh1', form: null }), null);
+    await r.snapPut({ id: 'CR-001', rev: 0, s: 'abcdefgh1', title: 'Suporte', form: { current: '2', future: '1.5', img: 'javascript:x', snap: { s: 'x' } } });
+    await r.snapPut({ id: 'CR-001', rev: 0, s: 'abcdefgh1', title: 'Outro', form: { current: '9' } });
+    const x = await r.snapGet('CR-001', 0, 'abcdefgh1');
+    assert.equal(x!.title, 'Suporte'); assert.equal(x!.form.current, '2'); assert.equal(x!.form.img, ''); assert.equal('snap' in x!.form, false);
+    assert.equal(await r.snapGet('CR-001', 0, 'zzzzzzzz1'), null);
+    assert.equal(await r.snapGet('CR-002', 0, 'abcdefgh1'), null);
+    const y = await r.snapFeedback('CR-001', 0, 'abcdefgh1', { kind: 'adjust', name: 'Rui', text: 'Volume parece alto' });
+    assert.equal(y.feedback.length, 1); assert.equal(y.form.current, '2');
+    await assert.rejects(r.snapFeedback('CR-001', 0, 'abcdefgh1', { kind: 'bogus', text: 'x' }));
+    assert.equal(sanitizeFeedback({ kind: 'ok' })!.kind, 'ok');
   });
 
   console.log(n, 'idea tests passed');

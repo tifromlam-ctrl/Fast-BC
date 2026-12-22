@@ -1130,7 +1130,7 @@
     let h;
     if (opMode && !OP_VIEWS.includes(S.view)) S.view = 'fcrh';
     if (RESP_VIEWS.includes(S.view) && !resp()) S.view = 'home';
-    const gated = IDX && isGated();
+    const gated = IDX && isGated() && S.view !== 'fcrv';
     document.body.dataset.mode = opMode ? 'op' : gated ? 'gate' : 'full';
     { const ub = $('#userb'), ib = $('#ideasb'); if (ub) ub.hidden = opMode || gated; if (ib && (opMode || gated)) ib.hidden = true; }
     if (gated) h = ui.gate === 'resp' ? respHTML() : gateHTML();
@@ -1146,6 +1146,7 @@
     else if (S.view === 'learn' || S.view === 'train') { S.view = 'learn'; h = learnHTML(); }
     else if (S.view === 'fcr') h = fcrHTML();
     else if (S.view === 'fcrl') h = fcrListHTML();
+    else if (S.view === 'fcrv') h = fcrvHTML();
     else {
       const c = curCase();
       if (!c) { S.view = 'home'; return render(); }
@@ -2647,17 +2648,23 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function pdfNote(k, a, F) {
     let n = document.getElementById('pdft');
     if (!n) { n = document.createElement('div'); n.id = 'pdft'; n.className = 'pdft'; n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); document.body.appendChild(n); }
-    const busy = k === 'pdf.busy' || k === 'fcr.pdf.busy' || k === 'sv.ask', P0 = F || lastPdf, P = P0 && P0.pdf ? P0 : null;
+    const busy = k === 'pdf.busy' || k === 'fcr.pdf.busy' || k === 'sv.ask', P0 = F || lastPdf, P = P0 && P0.pdf ? P0 : null, noView = k === 'op2.pr.ok' || k === 'op2.pr.nf';
     n.hidden = false;
-    n.innerHTML = `<p>${esc(t(k, a))}</p><div class="pdfta">${!busy && P ? `<button type="button" class="p" data-a="pdf-view">${esc(t('pdf.view'))}</button><button type="button" data-a="pdf-again">${esc(t('pdf.again'))}</button>` : ''}${busy ? '' : `<button type="button" data-a="pdf-x">${esc(t('pdf.x'))}</button>`}</div>`;
+    n.innerHTML = `<p>${esc(t(k, a))}</p><div class="pdfta">${!busy && P ? `${noView ? '' : `<button type="button" class="p" data-a="pdf-view">${esc(t('pdf.view'))}</button>`}<button type="button"${noView ? ' class="p"' : ''} data-a="pdf-again">${esc(t(noView ? 'op2.file' : 'pdf.again'))}</button>` : ''}${busy ? '' : `<button type="button" data-a="pdf-x">${esc(t('pdf.x'))}</button>`}</div>`;
   }
   /* The PDF's pages drawn from the same images the file holds, for a view where saving a file is not possible. */
   function pdfView() {
     const P = lastPdf;
-    if (!P || !P.pages) return;
+    if (!P || !(P.pages || P.svg)) return;
     let v = document.getElementById('pdfv');
     if (!v) { v = document.createElement('div'); v.id = 'pdfv'; v.className = 'pdfv'; document.body.appendChild(v); }
     v.hidden = false;
+    if (P.svg) {
+      v.innerHTML = `<div class="pdfv-h"><b>${esc(t('pdf.vt'))}</b><span class="sm">${esc(P.fname)}</span><span class="grow"></span><button class="btn" data-a="pdf-vx">${esc(t('pdf.x'))}</button><button class="btn pri" data-a="pdf-again">${esc(t('pdf.again'))}</button></div>
+        <p class="pdfv-n">${esc(t('pdf.vh'))}</p><div class="pdfv-p op2v" aria-label="${esc(t('pdf.pg', 1))}">${P.svg}</div>`;
+      v.scrollTop = 0;
+      return;
+    }
     v.innerHTML = `<div class="pdfv-h"><b>${esc(t('pdf.vt'))}</b><span class="sm">${esc(P.fname)}</span><span class="grow"></span><button class="btn" data-a="pdf-vx">${esc(t('pdf.x'))}</button><button class="btn pri" data-a="pdf-again">${esc(t('pdf.again'))}</button></div>
       <p class="pdfv-n">${esc(t('pdf.vh'))}</p>${P.pages.filter((pg) => pg.length).map((pg, i) => `<div class="pdfv-p" style="aspect-ratio:${P.W}/${P.H}" aria-label="${esc(t('pdf.pg', i + 1))}">${pg.map((_, j) => `<img alt="" data-i="${i}" data-j="${j}">`).join('')}</div>`).join('')}`;
     const pages = P.pages.filter((pg) => pg.length);
@@ -3154,6 +3161,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   function act(a, v, b) {
     if (a && a.indexOf('fcr-') === 0 && a !== 'fcr-form' && fcrAct(a, v)) return;
+    if (a && a.indexOf('fcrv-') === 0 && fcrvAct(a, v)) return;
     if (IDX && ideaAct(a, v, b)) return;
     const c = curCase(), now = Date.now(), s = c && sess(c);
     switch (a) {
@@ -3271,7 +3279,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'rclose': closeReport(); break;
       case 'rpdf': memoPdf(c, b); break;
       case 'pdf-view': pdfView(); break;
-      case 'pdf-again': if (lastPdf) fileSave(lastPdf); break;
+      case 'pdf-again': if (lastPdf && lastPdf.data) fileSave(lastPdf); else if (lastPdf && lastPdf.lay) opFile(lastPdf.lay, lastPdf.fname, lastPdf.svg).catch(() => pdfNote('pdf.fail2')); break;
       case 'pdf-vx': { const v = document.getElementById('pdfv'); if (v) v.hidden = true; break; }
       case 'pdf-x': { const n = document.getElementById('pdft'); if (n) n.hidden = true; break; }
       case 'rprint': $('#rnote').hidden = false; try { window.print(); } catch (err) { /* blocked in this frame */ } break;
@@ -3415,6 +3423,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       if (el.type === 'checkbox' || el.tagName === 'SELECT') return; // handled on change
       fcrSet(el.dataset.fk, el); paintFcr(); save(); return;
     }
+    if (el.id === 'fcr-site') { S.site = el.value.trim(); save(); paintOp2(); return; }
     if (el.id === 'xr-in') { syncInput(el); if (micOn(el.id)) micS.base = el.value; return; }
     if (el.id === 'ag-in' || el.id === 'adv-q') { syncInput(el); if (micOn(el.id)) micS.base = el.value; return; }
     if (el.dataset && el.dataset.bf && ui.blk) {
@@ -3530,6 +3539,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       dev: { h: '', rate: '', year: '' }, sup: { val: '', year: '' }, tool: { val: '', year: '' }, mfg: { val: '', year: '' }, extra: [],
       sop: d.sop || '2027-01', limit: String(d.limit || 12), hz: '3', fixedBase: true, market: 'app', rate: String(FCR_APP_RATE), strategic: false,
       g: Object.fromEntries(FCR_G.map((k) => [k, ''])), tech: '', supr: '', val: '', risk: '', next: '', date: '', act: '', caseId: null,
+      origin: '', volOk: '', snap: null, snapS: '',
     };
   }
   const fNum = (v) => { const s = String(v == null ? '' : v).trim().replace(',', '.'); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
@@ -3622,6 +3632,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         ${fcrField('owner', t('fcr.owner'), f.owner, { type: 'text' })}
         ${fcrField('category', t('fcr.cat'), f.category, { sel: FCR_CATS.map((k) => [k, t('fcr.cat.' + k)]) })}
         ${fcrField('confidence', t('fcr.conf'), f.confidence, { sel: [['', t('fcr.conf.ph')], ['Low', t('fcr.conf.Low')], ['Med', t('fcr.conf.Med')], ['High', t('fcr.conf.High')]] })}
+        ${fcrField('origin', t('fcr.orig'), f.origin || '', { sel: [['', t('fcr.conf.ph')]].concat(FCR_ORIG.map((k) => [k, t('fcr.orig.' + k)])) })}
+        ${fcrField('volOk', t('fcr.volok'), f.volOk || '', { sel: [['', '—'], ['no', t('fcr.no')], ['yes', t('fcr.yes')]] })}
         ${fcrField('part', t('fcr.part'), f.part, { type: 'text', ph: t('fcr.part.ph') })}</div>
         ${fcrField('note', t('fcr.note'), f.note, { area: 1, ph: t('fcr.note.ph') })}
         </section>
@@ -3660,10 +3672,14 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         <h3 class="fcr-h3">${t('fcr.tm.t')}</h3><div class="fcr-g2">${fcrField('next', t('fcr.next'), f.next, { type: 'text' })}${fcrField('date', t('fcr.date'), f.date, { type: 'text', ph: t('fcr.date.ph') })}${fcrField('act', t('fcr.act'), f.act, { type: 'text' })}</div></details></div>`;
     const right = `<div class="fcr-col">
       <div id="fcr-out"></div>
+      <section class="card fcr-b"><h2 class="fcr-h">${t('op2.pv.t')}</h2><p class="sm mut">${t('op2.pv.h')}</p><div class="op2w" id="fcr-op2"></div>
+        <button class="btn pri" data-a="fcr-pdf" id="fcr-pdfb2">${ICON.report}<span>${t('op2.btn')}</span></button>
+        ${inClaudeV ? `<label class="fld"><span class="sm mut">${t('op2.site')}</span><div class="in"><input type="url" id="fcr-site" value="${esc(S.site || '')}" placeholder="https://seu-site.netlify.app" aria-label="${esc(t('op2.site'))}"></div><small class="mut">${t('op2.site.h')}</small></label>` : ''}
+        <p class="sm mut" id="fcr-lkn">${esc(fcrLinkNote())}</p>${fcrFbHTML(f)}</section>
       <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.rv.t')}</h2><p class="sm mut">${t('fcr.rv.d')}</p><div id="fcr-rv"></div></section>
       <section class="card fcr-b"><h2 class="fcr-h">${t('fcr.act.t')}</h2><div class="fcr-acts">
         <button class="btn pri" data-a="fcr-save">${ICON.check}<span>${t('fcr.save')}</span></button>
-        <button class="btn" data-a="fcr-pdf" id="fcr-pdfb">${ICON.report}<span>${t('fcr.pdf')}</span></button>
+        <button class="btn" data-a="fcr-pdf" id="fcr-pdfb">${ICON.report}<span>${t('op2.btn')}</span></button>
         ${IDX && repo ? `<button class="btn" data-a="fcr-send">${ICON.send}<span>${t('fcr.send')}</span></button>` : ''}
         ${opMode ? '' : `<button class="btn" data-a="fcr-case" data-v="mob">${ICON.flow || ICON.table}<span>${t('fcr.tocase')}</span></button>
         <button class="btn" data-a="fcr-case" data-v="board">${ICON.board}<span>${t('fcr.toboard')}</span></button>`}
@@ -3717,6 +3733,32 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         <label class="fcr-ck"><input type="checkbox" data-fk="strategic"${f.strategic ? ' checked' : ''}><span>${t('fcr.strat')}</span></label>
         <p class="sm mut">${t('fcr.tr.h')}</p></section>`;
     paintFcrRev();
+    paintOp2();
+  }
+  function paintOp2() {
+    const box = $('#fcr-op2');
+    if (!box || !OP) return;
+    const f = fcrS().cur;
+    try { box.innerHTML = fcrSvgHTML(fcrLay(f, fcrLink(f)), fcrName(f)); } catch (e) { box.textContent = ''; }
+    const n = $('#fcr-lkn'); if (n) n.textContent = fcrLinkNote();
+  }
+  function fcrLinkNote() {
+    if (!fcrBase()) return t(inClaudeV ? 'op2.ln.site' : 'op2.ln.none');
+    return t(repo && repo.mode === 'netlify' ? 'op2.ln.net' : 'op2.ln.loc');
+  }
+  /* Feedback left on the frozen copies of this idea (newest revision first). */
+  function fcrFbHTML(f) {
+    if (!f.snap) return '';
+    const fb = ui.fcrFb && ui.fcrFb.uid === f.uid ? ui.fcrFb : null;
+    const list = fb && fb.list ? (fb.list.length ? `<ul class="op2-fb">${fb.list.map((x) => `<li><b>${esc(t('op2.fb.' + x.kind))}</b>${x.name ? ' · ' + esc(x.name) : ''}${x.text ? ': ' + esc(x.text) : ''} <small class="mut">${esc(new Date(x.at).toLocaleDateString(fLoc()))}</small></li>`).join('')}</ul>` : `<p class="sm mut">${t('op2.fb.none')}</p>`) : fb && fb.err ? `<p class="sm mut">${t('op2.fb.err')}</p>` : '';
+    return `<button class="btn sm" data-a="fcr-fbload">${t('op2.fb.load', f.snap.rev)}</button>${list}`;
+  }
+  async function fcrFbLoad() {
+    const f = fcrS().cur;
+    if (!f.snap || !repo || !repo.snapGet) return;
+    try { const x = await repo.snapGet(f.snap.id || fcrSnapId(f), f.snap.rev, f.snapS); ui.fcrFb = { uid: f.uid, list: x ? (x.feedback || []).slice().reverse() : [] }; }
+    catch (e) { ui.fcrFb = { uid: f.uid, err: true }; }
+    if (S.view === 'fcr') render(true);
   }
   const fcrRev = (f) => { const rv = fcrS().rev; return rv && rv.key === fcrKey(f) ? rv.a : null; };
   function paintFcrRev() {
@@ -3755,73 +3797,208 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     ui.fcrBusy = false; save();
     if (S.view === 'fcr') paintFcrRev();
   }
-  /* One page report of the idea, in the language and currency in use: the protocol of the idea. */
-  function fcrOne(f, r, rev) {
-    const tt = fcrTot(r), c = fcrCosts(f), v = r.valid, D = (x) => (x == null || String(x).trim() === '' ? '—' : String(x));
-    const lv = (x) => (x ? t('fcr.conf.' + x) : '—');
-    const box3 = (val) => ['Low', 'Med', 'High'].map((k) => `<span class="op-cb${val === k ? ' on' : ''}">${val === k ? '✕' : ''}</span>${esc(t('fcr.conf.' + k))}`).join(' ');
-    const yn = (val) => `<span class="op-cb${val === 'no' ? ' on' : ''}">${val === 'no' ? '✕' : ''}</span>${esc(t('fcr.no'))} <span class="op-cb${val === 'yes' ? ' on' : ''}">${val === 'yes' ? '✕' : ''}</span>${esc(t('fcr.yes'))}`;
-    const sopTx = (() => { const m = /^(\d{4})-(\d{2})$/.exec(f.sop || ''); return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleDateString(fLoc(), { month: 'short', year: 'numeric' }) : '—'; })();
-    const cname = (x) => (x.k === 'x' ? x.name || t('fcr.xk.' + x.kind) : x.k === 'dev' ? t('fcr.c.dev') + (fNum(f.dev.h) ? ` (${fx(fNum(f.dev.h), 0)} h × ${fMo(fNum(f.dev.rate), f)})` : '') : t('fcr.c.' + x.k));
-    const cl = c.L.filter((x) => x.v);
-    const col = FCR_REC_COL[r.recommendation];
-    const tile = (lab, val, cls) => `<div class="op-tile ${cls}"><small>${esc(lab)}</small><b>${esc(val)}</b></div>`;
-    const res = [[t('fcr.k.unit', f.cur), v ? fx(r.unitSaving, 2) + ' ' + f.cur : '—'], [t('fcr.qty'), fNum(f.qty) != null ? fx(fNum(f.qty), 0) + ' ' + t('fcr.qty.u') : '—'], [t('fcr.k.ann'), v ? fMo(r.annualSaving, f) : '—'],
-      [t('fcr.k.hz', tt.years), v ? fMo(tt.sav, f) : '—'], [t('fcr.k.cost'), v ? fMo(r.totalCost, f) : fMo(c.total, f)], [t('fcr.k.net'), v ? fMo(tt.net, f) : '—'],
-      [t('fcr.k.roi'), v && tt.roi != null ? fx(tt.roi * 100, 0) + '%' : '—'], [t('fcr.k.npv', fx(num(f.rate), 1)), v ? fMo(r.npv, f) : '—'], [t('fcr.k.irr'), v && Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : 'N/A']];
-    const half = Math.ceil(res.length / 2);
-    const resT = (ls) => `<table class="op-t"><tbody>${ls.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`;
-    const seat = (k) => (rev && rev[k] && rev[k].text ? `<p><b>${esc(t('seat.' + k))}:</b> ${esc(rev[k].text)}${rev[k].question ? ` <i>${esc(rev[k].question)}</i>` : ''}</p>` : '');
-    return `<div class="op">
-      <header class="op-h"><h1>${f.id ? `<span>${esc(f.id)}</span><i>|</i>` : ''}${esc(fcrName(f))}</h1><small>${esc(t('m.fcr'))}</small></header>
-      <div class="op-meta"><div><small>${t('fcr.owner')}</small><b>${esc(D(f.owner))}</b></div><div><small>${t('fcr.cat')}</small><b>${esc(t('fcr.cat.' + f.category))}</b></div>
-        <div><small>${t('fcr.op.sop')}</small><b>${esc(sopTx)}</b></div><div><small>${t('fcr.conf')}</small><b>${esc(lv(f.confidence))}</b></div>
-        <div class="op-sav"><small>${t('fcr.op.est')}</small><b>${esc(v ? fMo(r.annualSaving, f) + ' / ' + t('fcr.yr') : '—')}</b></div></div>
-      <div class="op-row">
-        <section class="op-c op-l"><h2>${t('fcr.op.scope')}</h2>${f.img ? `<div class="op-img"><img src="${esc(f.img)}" alt=""></div>` : `<div class="op-img op-noimg">${esc(t('fcr.op.noimg'))}</div>`}
-          <table class="op-kv"><tr><th>${t('fcr.op.why')}</th><td>${esc(D(f.why))}</td></tr><tr><th>${t('fcr.op.part')}</th><td>${esc(D(f.part))}</td></tr><tr><th>${t('fcr.op.where')}</th><td>${esc(D(f.where))}</td></tr><tr><th>${t('fcr.qty')}</th><td>${esc(fNum(f.qty) != null ? fx(fNum(f.qty), 0) + ' ' + t('fcr.qty.u') : '—')}</td></tr></table>
-          <h2>${t('fcr.tm.t')}</h2><table class="op-kv"><tr><th>${t('fcr.next')}</th><td>${esc(D(f.next))}</td></tr><tr><th>${t('fcr.date')}</th><td>${esc(D(f.date))}</td></tr><tr><th>${t('fcr.act')}</th><td>${esc(D(f.act || f.owner))}</td></tr></table></section>
-        <div class="op-mid">
-          <section class="op-c"><h2>${t('fcr.op.sum')}</h2><p class="op-sum">${esc(D(f.note))}</p></section>
-          <div class="op-tiles">${tile(t('fcr.op.ann'), v ? fMo(r.annualSaving, f) : '—', 'g')}${tile(t('fcr.op.cost'), fMo(c.total, f), 'b')}${tile(t('fcr.k.pb'), v ? fcrPb(r) + (Number.isFinite(r.payback) ? ' ' + t('fcr.mo') : '') : '—', 'y')}${tile(t('fcr.op.conf'), lv(f.confidence), 'c')}</div>
-          <div class="op-two"><section class="op-c"><h2>${t('fcr.g.t')}</h2><table class="op-g">${FCR_G.map((k) => `<tr><th>${esc(t('fcr.g.' + k))}</th><td>${yn(f.g[k])}</td></tr>`).join('')}</table></section>
-            <section class="op-c"><h2>${t('fcr.ev.t')}</h2><table class="op-g op-ev"><tr><th>${t('fcr.tech')}</th><td>${box3(f.tech)}</td></tr><tr><th>${t('fcr.supr')}</th><td>${box3(f.supr)}</td></tr></table>
-              <table class="op-kv"><tr><th>${t('fcr.val')}</th><td>${esc(D(f.val))}</td></tr><tr><th>${t('fcr.risk')}</th><td>${esc(D(f.risk))}</td></tr></table></section></div></div></div>
-      <div class="op-row r2">
-        <section class="op-c op-bc"><h2>${t('fcr.op.bc')}</h2><table class="op-bct"><tr><td>
-          <table class="op-t"><thead><tr><th>${t('fcr.op.cost')}</th><th>${t('fcr.pay.y')}</th><th>${esc(f.cur)}</th></tr></thead><tbody>${cl.length ? cl.map((x) => `<tr><th>${esc(cname(x))}</th><td>${esc(D(x.y))}</td><td>${esc(fMo(x.v, f))}</td></tr>`).join('') : `<tr><td colspan="3">${t('fcr.op.nocost')}</td></tr>`}<tr class="tot"><th>${t('fcr.k.cost')}</th><td></td><td>${esc(fMo(c.total, f))}</td></tr></tbody></table>
-          </td><td>${resT(res.slice(0, half))}</td><td>${resT(res.slice(half))}</td></tr></table>
-          <p class="op-fn">${esc(t('fcr.op.fn', fx(num(f.rate), 1), r.valid ? r.baseYear - 1 : '—', fx(fNum(f.limit), 0)))}</p></section>
-        ${rev ? `<section class="op-c op-tm"><h2>${t('fcr.rv.t')}</h2><div class="op-rv">${seat('pm')}${seat('rm')}</div></section>` : ''}</div>
-      <table class="op-dec"><tr><td class="op-tri"><small>${t('fcr.tr.t')}</small><b style="background:${col}">${esc(t('fcr.rec.' + r.recommendation))}</b><p>${esc(t('fcr.why.' + r.reason, fcrPb(r), fx(r.limit, 0)))}</p></td>
-        <td class="op-dl"><small>${t('fcr.op.dec')}</small><table class="op-ds"><tr>${['go', 'mature', 'hold', 'reject'].map((k) => `<td class="op-d ${k}"><b><span class="op-cb"></span>${esc(t('fcr.d.' + k))}</b><small>${esc(t('fcr.d.' + k + '.h'))}</small></td>`).join('')}</tr></table>
-        <p>${t('fcr.op.cond')} ______________________________________________</p></td></tr></table>
-      <footer class="op-f">${esc(t('fcr.op.foot', new Date().toLocaleDateString(fLoc())))}</footer></div>`;
+  /* V7.4: the one page of an idea, in four bands (title and saving, four pillars, cash flow and KPIs, link and QR).
+     self.FBCOnePage lays it out in vector form; here the numbers are only formatted. Nothing is calculated again. */
+  const OP = self.FBCOnePage;
+  const FCR_TONE = { go: 'teal', review: 'amber', nogo: 'coral', pending: 'slate' };
+  const FCR_ORIG = ['quote', 'hist', 'informal'];
+  const PT_MO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], EN_MO = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /* A month typed in any of the usual ways (2027-03, 03/2027, "março de 2027", "Mar 2027"); a year alone counts as its January. */
+  function fcrMonth(s) {
+    const x = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let m = /(\d{4})-(\d{1,2})/.exec(x); if (m) return { y: +m[1], m: +m[2] };
+    m = /(\d{1,2})\s*\/\s*(\d{4})/.exec(x); if (m) return { y: +m[2], m: +m[1] };
+    const y = /(20\d{2})/.exec(x);
+    if (!y) return null;
+    for (let i = 0; i < 12; i++) if (new RegExp('\\b(' + PT_MO[i] + '|' + EN_MO[i] + ')').test(x)) return { y: +y[1], m: i + 1 };
+    return { y: +y[1], m: 1 };
   }
-  async function fcrPdf(f, btn) {
+  const fcrMoTx = (p) => (p ? new Date(p.y, p.m - 1, 1).toLocaleDateString(fLoc(), { month: 'short', year: 'numeric' }) : '—');
+  const fcrAfter = (p, sop) => !!(p && sop && (p.y > sop.y || (p.y === sop.y && p.m > sop.m)));
+  const cur2 = (v, f) => (Number.isFinite(v) ? minus(new Intl.NumberFormat(loc(), { style: 'currency', currency: f.cur, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)) : '—');
+  const fcrYears = (ys) => (ys.length < 2 ? String(ys[0] || '') : ys.slice(0, -1).join(', ') + ' ' + t('op2.and') + ' ' + ys[ys.length - 1]);
+  /* The address the link and the QR code open: this site, or the one typed in the form when the app runs inside Claude. */
+  function fcrBase() {
+    if (!inClaudeV) { try { if (/^https?:$/.test(location.protocol)) return location.href.split(/[?#]/)[0]; } catch (e) { /* no location */ } }
+    const s = String(S.site || '').trim();
+    if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s?#]*)?$/i.test(s)) return '';
+    return s.replace(/\/?$/, '/');
+  }
+  const fcrSnapId = (f) => { const x = String(f.id || '').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40); return /^[A-Za-z0-9]/.test(x) ? x : 'FCR-' + String(f.uid || '').replace(/[^a-z0-9]/gi, '').slice(0, 6); };
+  const fcrDataKey = (f) => { const g = clone(f); delete g.snap; delete g.snapS; delete g.caseId; delete g.uid; return JSON.stringify(g); };
+  const rnd = () => Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
+  /* Every printed revision is a frozen copy: same data, same revision; any change, the next one. */
+  function fcrLink(f) {
+    if (!f.snapS) f.snapS = rnd();
+    const base = fcrBase(), key = fcrDataKey(f), sn = f.snap, rev = sn ? (sn.key === key ? sn.rev : sn.rev + 1) : 0, id = fcrSnapId(f);
+    return { id, rev, s: f.snapS, key, url: base ? `${base}?modo=ideia&id=${encodeURIComponent(id)}&rev=${rev}&s=${f.snapS}` : '' };
+  }
+  async function fcrSnapSave(f) {
+    const L = fcrLink(f);
+    if (f.snap && f.snap.key === L.key) return L;
+    if (!repo || !repo.snapPut) return L;
+    const form = clone(f); delete form.snap; delete form.snapS; delete form.caseId;
+    try { await repo.snapPut({ id: L.id, rev: L.rev, s: L.s, title: fcrName(f), form }); } catch (e) { return Object.assign(L, { failed: true }); }
+    f.snap = { rev: L.rev, key: L.key, id: L.id };
+    const st = fcrS();
+    for (const x of st.list) if (x.f.uid === f.uid) { x.f.snap = clone(f.snap); x.f.snapS = f.snapS; }
+    if (st.cur && st.cur.uid === f.uid && st.cur !== f) { st.cur.snap = clone(f.snap); st.cur.snapS = f.snapS; }
+    save();
+    return L;
+  }
+  function fcrVal(f) {
+    const o = [
+      ['orig', f.origin ? t('op2.v.orig', t('fcr.orig.' + f.origin)) : t('op2.v.orig0'), f.origin === 'quote' || f.origin === 'hist'],
+      ['conf', f.confidence ? t('op2.v.conf', t('fcr.conf.' + f.confidence)) : t('op2.v.conf0'), f.confidence === 'High' || f.confidence === 'Med'],
+      ['vol', t(f.volOk === 'yes' ? 'op2.v.vol1' : 'op2.v.vol0'), f.volOk === 'yes'],
+      ['str', t(String(f.why || '').trim() || f.strategic ? 'op2.v.str1' : 'op2.v.str0'), !!(String(f.why || '').trim() || f.strategic)],
+      ['risk', t(String(f.risk || '').trim() ? 'op2.v.risk1' : 'op2.v.risk0'), !!String(f.risk || '').trim()],
+    ];
+    return o.map(([k, tx, ok]) => ({ k, t: tx, ok }));
+  }
+  function fcrModel(f, r, rev, link) {
+    const v = r.valid, c = fcrCosts(f), tt = fcrTot(r), qty = fNum(f.qty), sop = fcrMonth(f.sop), sopTx = fcrMoTx(sop);
+    const pays = Object.keys(r.payments || {}).filter((y) => r.payments[y]).map(Number).sort((a, b) => a - b);
+    const imm = !!(v && r.unitSaving > 0 && (r.immediate || !c.total)), pbOk = v && !imm && Number.isFinite(r.payback) && r.payback <= fcrTot(r).years * 12;
+    const pbTx = pbOk ? fx(r.payback, 1) + ' ' + t('fcr.mo') : '';
+    const d1 = !v ? t('op2.d1.inv') : r.unitSaving <= 0 ? t('op2.d1.neg', cur2(Math.abs(r.unitSaving), f)) : imm ? t('op2.d1.0', cur2(r.unitSaving, f), fx(qty, 0))
+      : pbTx ? t('op2.d1', cur2(r.unitSaving, f), fx(qty, 0), fMo(c.total, f), pbTx) : t('op2.d1.n', cur2(r.unitSaving, f), fx(qty, 0), fMo(c.total, f));
+    const d2 = [f.owner && t('op2.own', f.owner), t('fcr.cat.' + f.category), f.where, new Date().toLocaleDateString(fLoc())].filter(Boolean).join(' · ');
+    const val = fcrVal(f), nOk = val.filter((x) => x.ok).length, pend = val.find((x) => !x.ok);
+    const tool = c.L.find((x) => x.k === 'tool' && x.v) || c.L.find((x) => x.k === 'x' && x.kind === 'test' && x.v);
+    const m1 = fcrMonth(f.date), w1 = fcrAfter(m1, sop), w2 = !!(tool && sop && tool.y > sop.y);
+    const cum = []; (r.flows || []).reduce((s, x) => { cum.push(s + x.net); return s + x.net; }, 0);
+    const irrTx = v && Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : t('op2.na');
+    const next = [f.next, f.date, f.act].map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
+    const pm = rev && rev.pm && rev.pm.text ? t('seat.pm') + ': ' + rev.pm.text : '';
+    return {
+      code: String(f.id || '').trim() || t('op2.nocode'),
+      badge: { text: t('op2.b.' + r.recommendation), tone: FCR_TONE[r.recommendation] },
+      title: fcrName(f), desc: [d1, d2],
+      saving: { label: t('op2.sav'), big: v ? fMo(r.annualSaving, f) + '/' + t('fcr.yr') : '—', sub: v ? t('op2.sav.sub', cur2(r.unitSaving, f), fx(qty, 0)) : t('op2.sav.inv'), tone: !v || !r.annualSaving ? 'gray' : r.annualSaving < 0 ? 'coral' : 'teal' },
+      p: [
+        { label: t('op2.p1'), text: String(f.note || '').trim() || String(f.why || '').trim() || t('op2.p1.none'), img: f.img || '', tag: [t('fcr.cat.' + f.category), [f.where, f.part && t('op2.part', f.part)].filter(Boolean).join(' · ')] },
+        { label: t('op2.p2'), items: val, foot: t('op2.v.n', nOk, val.length) },
+        { label: t('op2.p3'), rows: [[t('op2.c.rd'), fMo(c.dev + c.sup, f)], [t('fcr.c.tool'), fMo(c.tool, f)], [t('op2.c.mfg'), fMo(c.mfg, f)], [t('op2.c.oth'), fMo(c.ext, f)]],
+          total: [t('op2.c.tot'), fMo(c.total, f)], unit: v ? [t('op2.c.unit', cur2(fNum(f.current), f), cur2(fNum(f.future), f), cur2(r.unitSaving, f)), t('op2.c.vol', fx(qty, 0))] : [] },
+        { label: t('op2.p4'), lines: [t('op2.i.sop', sopTx), pays.length ? t(pays.length === 1 ? 'op2.i.pay1' : 'op2.i.payn', fcrYears(pays)) : t('op2.i.pay0')],
+          steps: [{ lab: t('op2.i.s1'), date: String(f.date || '').trim() || '—', warn: w1 }, { lab: t('op2.i.s2'), date: tool ? String(tool.y) : '—', warn: w2 }, { lab: 'SOP', date: sopTx }],
+          alert: w1 || w2 ? t('op2.i.alert') : null, ok: f.act || f.owner ? t('op2.i.who', f.act || f.owner) : null },
+      ],
+      chart: { title: t('op2.ch.t'), years: v ? r.flows.map((x) => String(x.year)) : [], net: v ? r.flows.map((x) => x.net) : [], cum: v ? cum : [], fmt: (x) => fMo(x, f), pbLabel: 'PAYBACK',
+        pb: pbOk,
+        sub: !v ? '' : imm ? t('op2.ch.s0') : pbTx ? t('op2.ch.s', fx(r.payback, 1)) : t('op2.ch.sn', tt.years), empty: v ? '' : t('op2.ch.e') },
+      kpis: [
+        { lab: t('op2.k.npv'), val: v ? fMo(r.npv, f) : '—', sub: t('op2.k.npvs', fx(num(f.rate), 1), irrTx), tone: v ? (r.npv < 0 ? 'coral' : 'teal') : null },
+        { lab: 'ROI', val: v && tt.roi != null ? fx(tt.roi * 100, 0) + '%' : '—', sub: t('op2.k.rois', tt.years) },
+        { lab: 'Payback', val: !v ? '—' : imm ? t('op2.k.pb0') : pbTx || t('op2.k.pbn'), sub: t('op2.k.pbs') },
+        { lab: t('op2.k.cost'), val: fMo(c.total, f), sub: pays.length ? t('op2.k.costs', fcrYears(pays)) : t('op2.i.pay0') },
+      ],
+      strip: { tone: FCR_TONE[r.recommendation], title: t('op2.s.t', t('fcr.rec.' + r.recommendation)),
+        lines: [t('fcr.why.' + r.reason, fcrPb(r), fx(r.limit, 0)), pend ? t('op2.s.pend', t('op2.pd.' + pend.k + (pend.k === 'orig' && !f.origin ? '0' : ''))) : t('op2.s.pend0'), pm || (next ? t('op2.s.next', next) : '')].filter(Boolean) },
+      foot: { note: t('op2.f.note', fx(num(f.rate), 1), v ? '31/12/' + (r.baseYear - 1) : '—'), sign: 'Fast Business Case · Base Tech' },
+      link: link && link.url ? { url: link.url, label: t('op2.l'), sub: t('op2.l.sub', link.rev) } : null,
+      linkHint: t('op2.l.hint'), qrCap: 'QR',
+    };
+  }
+  /* The SVG with an HTML link laid over the link and the QR code, so they open on screen and stay links when printed. */
+  function fcrSvgHTML(L, label) {
+    const a = L.items.filter((x) => x.t === 'link').map((x) => `<a class="op2-a" href="${esc(x.url)}" target="_blank" rel="noopener" style="left:${x.x / L.W * 100}%;top:${x.y / L.H * 100}%;width:${x.w / L.W * 100}%;height:${x.h / L.H * 100}%" aria-label="${esc(t('op2.l'))}"></a>`).join('');
+    return `<div class="op2">${OP.svg(L, { label })}${a}</div>`;
+  }
+  const fcrLay = (f, link) => OP.layout(fcrModel(f, fcrCalc(f), fcrRev(f), link));
+  const fcrFname = (f) => (S.lang === 'pt' ? 'fast-reducao-custo-' : 'fast-cost-reduction-') + (fcrName(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ideia') + '.pdf';
+  /* The browser's own print of the SVG: A4 landscape, 10 mm margins, selectable text and real links. */
+  function opPrint(L, label) {
+    let b = document.getElementById('op2p');
+    if (!b) { b = document.createElement('div'); b.id = 'op2p'; document.body.appendChild(b); }
+    b.innerHTML = fcrSvgHTML(L, label);
+    document.body.classList.add('op2-print');
+    const done = () => { document.body.classList.remove('op2-print'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    try { window.print(); } catch (e) { done(); return false; }
+    setTimeout(done, 60000);
+    return true;
+  }
+  /* The same page as a vector PDF file (jsPDF), for inside Claude where printing is blocked, and as a direct download elsewhere. */
+  async function opFile(L, fname, svgHtml, say) {
+    await loadJs(PDF_LIBS[1]);
+    const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    pdf.setProperties({ title: fname.replace(/\.pdf$/, ''), creator: 'Fast Business Case' });
+    OP.pdf(pdf, L, 10, 10);
+    lastPdf = { fname, data: pdf.output('blob'), svg: svgHtml, pdf: true };
+    await fileSave(lastPdf, say);
+  }
+  async function fcrPdf(f, btn, mode) {
     const note = $('#fcr-actn'), say = (k, a) => { if (note) note.textContent = t(k, a); pdfNote(k, a); };
+    if (!OP) { say('pdf.fail2'); return; }
     lastPdf = null; if (btn) btn.disabled = true; say('fcr.pdf.busy');
-    const box = document.createElement('div');
     try {
-      for (const src of PDF_LIBS) await loadJs(src);
-      box.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px;background:#fff';
-      box.innerHTML = fcrOne(f, fcrCalc(f), fcrRev(f));
-      document.body.appendChild(box);
-      const imgs = [...box.querySelectorAll('img')];
-      await Promise.all(imgs.map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; }))));
-      const cv = await window.html2canvas(box.firstElementChild, { scale: 2, backgroundColor: '#ffffff', windowWidth: 1123, logging: false });
-      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, M = 7;
-      let w = W - 2 * M, h = w * (cv.height / cv.width);
-      if (h > H - 2 * M) { h = H - 2 * M; w = h * (cv.width / cv.height); }
-      const u = cv.toDataURL('image/jpeg', 0.92);
-      pdf.addImage(u, 'JPEG', (W - w) / 2, M, w, h);
-      const fname = (S.lang === 'pt' ? 'fast-reducao-custo-' : 'fast-cost-reduction-') + (fcrName(f).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ideia') + '.pdf';
-      lastPdf = { fname, data: pdf.output('blob'), pages: [[{ u, x: (W - w) / 2, y: M, w, h }]], W, H, pdf: true };
-      box.remove();
-      await fileSave(lastPdf, say);
+      const link = await fcrSnapSave(f), L = fcrLay(f, link), label = fcrName(f), fname = fcrFname(f);
+      if (!inClaudeV && mode !== 'file' && typeof window.print === 'function') {
+        lastPdf = { fname, svg: fcrSvgHTML(L, label), pdf: true, lay: L };
+        if (opPrint(L, label)) say(link.failed ? 'op2.pr.nf' : 'op2.pr.ok'); else await opFile(L, fname, lastPdf.svg, say);
+      } else await opFile(L, fname, fcrSvgHTML(L, label), say);
     } catch (err) { say('pdf.fail2'); }
-    box.remove();
     if (btn) btn.disabled = false;
+  }
+  /* The read-only copy behind a one page's link: nobody can change its numbers from here. */
+  async function snapLoad() {
+    const e = snapEntry;
+    if (!e) return;
+    if (!repo || !repo.snapGet) { ui.snapV = { state: 'err' }; if (S && S.view === 'fcrv') render(true); return; }
+    try { const x = await repo.snapGet(e.id, e.rev, e.s); ui.snapV = x ? { state: 'ok', x } : { state: 'none' }; }
+    catch (err) { ui.snapV = { state: err && err.code === 'bad_protocol' ? 'none' : 'err' }; }
+    if (S && S.view === 'fcrv') render(true);
+  }
+  function fcrvForm() { const x = ui.snapV && ui.snapV.x; return x ? fcrMig(Object.assign(fcrNew(), clone(x.form), { uid: 'snap-' + x.s })) : null; }
+  function fcrvHTML() {
+    const V = ui.snapV || { state: 'wait' }, top = `<div class="bar2"><span class="kick">${esc(t('op2.v.kick'))}</span></div>`;
+    if (V.state !== 'ok') return `${top}<section class="fcr-top"><h1 class="ttl1">${esc(t('op2.v.h.' + V.state))}</h1><p class="lead">${esc(t('op2.v.p.' + V.state))}</p></section>
+      <div class="fcr-acts"><button class="btn" data-a="fcrv-home">${t('op2.v.home')}</button></div>`;
+    const x = V.x, f = fcrvForm(), r = fcrCalc(f), url = fcrBase() ? `${fcrBase()}?modo=ideia&id=${encodeURIComponent(x.id)}&rev=${x.rev}&s=${x.s}` : '';
+    const L = OP ? OP.layout(fcrModel(f, r, null, url ? { url, rev: x.rev } : null)) : null;
+    const kinds = ['ok', 'adjust', 'question'], fbS = ui.snapFb || {};
+    const fbl = (x.feedback || []).slice().reverse().map((q) => `<li><b>${esc(t('op2.fb.' + q.kind))}</b>${q.name ? ' · ' + esc(q.name) : ''}${q.text ? ': ' + esc(q.text) : ''} <small class="mut">${esc(new Date(q.at).toLocaleDateString(fLoc()))}</small></li>`).join('');
+    return `${top}<section class="fcr-top"><span class="kick">${esc(t('op2.v.rev', x.id, x.rev))}</span><h1 class="ttl1">${esc(x.title || fcrName(f))}</h1><p class="lead">${esc(t('op2.v.lead'))}</p></section>
+      ${repo && repo.mode === 'local' ? `<p class="sm mut op2-demo">${esc(t('op2.v.demo'))}</p>` : ''}
+      <div class="op2w">${L ? fcrSvgHTML(L, x.title || fcrName(f)) : ''}</div>
+      <div class="fcr-acts"><button class="btn pri" data-a="fcrv-pdf" id="fcrv-pdfb">${ICON.report}<span>${t('op2.btn')}</span></button>
+        <button class="btn" data-a="fcrv-dup">${ICON.plus}<span>${t('op2.v.dup')}</span></button></div>
+      <p class="sm mut" id="fcr-actn" role="status">${esc(t('op2.v.duph'))}</p>
+      <section class="card fcr-b"><h2 class="fcr-h">${t('op2.v.fbt')}</h2><p class="sm mut">${t('op2.v.fbh')}</p>
+        <div class="op2-k" role="radiogroup" aria-label="${esc(t('op2.v.fbt'))}">${kinds.map((k) => `<button class="chip${fbS.kind === k ? ' on' : ''}" role="radio" aria-checked="${fbS.kind === k}" data-a="fcrv-kind" data-v="${k}">${esc(t('op2.fb.' + k))}</button>`).join('')}</div>
+        <label class="fld"><span class="sm mut">${t('op2.v.name')}</span><div class="in"><input type="text" id="fcrv-name" maxlength="80" value="${esc(fbS.name || '')}"></div></label>
+        <label class="fld"><span class="sm mut">${t('op2.v.text')}</span><textarea class="fcr-ta" id="fcrv-text" rows="3" maxlength="600">${esc(fbS.text || '')}</textarea></label>
+        <button class="btn pri" data-a="fcrv-send"${fbS.busy ? ' disabled' : ''}>${ICON.send}<span>${t('op2.v.send')}</span></button>
+        <p class="sm mut" role="status">${fbS.msg ? esc(t(fbS.msg)) : ''}</p>
+        ${fbl ? `<h3 class="fcr-h3">${t('op2.v.fbl')}</h3><ul class="op2-fb">${fbl}</ul>` : ''}</section>`;
+  }
+  async function fcrvSend() {
+    const e = snapEntry, fbS = (ui.snapFb = ui.snapFb || {});
+    const name = ($('#fcrv-name') || {}).value || '', text = ($('#fcrv-text') || {}).value || '';
+    Object.assign(fbS, { name, text });
+    if (!fbS.kind) { fbS.msg = 'op2.v.pick'; render(true); return; }
+    if (!text.trim() && fbS.kind !== 'ok') { fbS.msg = 'op2.v.need'; render(true); return; }
+    fbS.busy = true; fbS.msg = 'op2.v.sending'; render(true);
+    try { const x = await repo.snapFeedback(e.id, e.rev, e.s, { kind: fbS.kind, name, text }); ui.snapV = { state: 'ok', x }; ui.snapFb = { msg: 'op2.v.sent', name }; }
+    catch (err) { fbS.busy = false; fbS.msg = 'op2.v.fail'; }
+    render(true);
+  }
+  function fcrvAct(a, v) {
+    switch (a) {
+      case 'fcrv-kind': (ui.snapFb = ui.snapFb || {}).kind = v; ui.snapFb.name = ($('#fcrv-name') || {}).value || ''; ui.snapFb.text = ($('#fcrv-text') || {}).value || ''; ui.snapFb.msg = ''; render(true); return true;
+      case 'fcrv-send': fcrvSend(); return true;
+      case 'fcrv-pdf': { const f = fcrvForm(), x = ui.snapV && ui.snapV.x; if (!f || !x) return true; const L = fcrBase() ? { url: `${fcrBase()}?modo=ideia&id=${encodeURIComponent(x.id)}&rev=${x.rev}&s=${x.s}`, rev: x.rev } : null;
+        const say = (k, q) => { const n = $('#fcr-actn'); if (n) n.textContent = t(k, q); pdfNote(k, q); }, lay = OP.layout(fcrModel(f, fcrCalc(f), null, L)), fname = fcrFname(f), sv = fcrSvgHTML(lay, x.title);
+        lastPdf = { fname, svg: sv, pdf: true, lay };
+        if (!inClaudeV && typeof window.print === 'function' && opPrint(lay, x.title)) say('op2.pr.ok'); else opFile(lay, fname, sv, say).catch(() => say('pdf.fail2'));
+        return true; }
+      case 'fcrv-dup': { const f = fcrvForm(); if (!f) return true; const st = fcrS(); const n = Object.assign(f, { uid: uid(), id: '', snap: null, snapS: '', caseId: null });
+        st.cur = n; if (IDX && isGated()) setOp(true); try { history.replaceState(null, '', location.pathname); } catch (e) { /* stays */ } ui.snapV = null; go('fcr'); save(); return true; }
+      case 'fcrv-home': try { history.replaceState(null, '', location.pathname); } catch (e) { /* stays */ } ui.snapV = null; go('home'); return true;
+      default: return false;
+    }
   }
   /* Opens the idea as a business case (Make or Buy) or in the board room, with its numbers already filled in. */
   function fcrToCase(mode) {
@@ -3905,6 +4082,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'fcr-imgdel': f.img = ''; render(true); break;
       case 'fcr-ask': fcrAsk(); break;
       case 'fcr-pdf': fcrPdf(f, $('#fcr-pdfb')); break;
+      case 'fcr-fbload': fcrFbLoad(); break;
       case 'fcr-lpdf': { const x = st.list[+v]; if (x) fcrPdf(x.f, null); break; }
       case 'fcr-case': if (opMode) break; fcrToCase(v === 'board' ? 'board' : 'mob'); break;
       case 'fcr-send': if (!IDX || !repo) break; if (!fcrHas(f)) { ui.fcrErr = true; render(true); break; } fcrKeep(st); { const E2 = engReset(fcrDraft(f)); E2.id.name = f.owner || ''; } go('eng'); break;
@@ -3922,7 +4100,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* ---------- V7.2: shop floor door, "Fale com o Engenheiro", Kanban and statistics ---------- */
   const IDX = self.FBCIdeas;
   let repo = IDX ? IDX.createLocalRepo() : null;
-  const OP_VIEWS = ['fcrh', 'eng', 'track', 'fcr', 'fcrl'], RESP_VIEWS = ['kanban', 'stats'];
+  const OP_VIEWS = ['fcrh', 'eng', 'track', 'fcr', 'fcrl', 'fcrv'], RESP_VIEWS = ['kanban', 'stats'];
   const MODE_KEY = 'fbc.mode';
   const ses = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
@@ -3930,6 +4108,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   };
   // The factory QR code opens /ideias (Netlify redirect), ?modo=ideias or #ideias.
   const qrEntry = (() => { try { return /(^|\/)ideias\/?$/i.test(location.pathname) || /[?&]modo=ideias(&|$)/i.test(location.search) || /^#\/?ideias$/i.test(location.hash); } catch (e) { return false; } })();
+  /* V7.4: the link in a one page's footer opens a frozen read-only copy: ?modo=ideia&id=CR-001&rev=0&s=<key>. */
+  const snapEntry = (() => { try { const q = new URLSearchParams(location.search); if ((q.get('modo') || '').toLowerCase() !== 'ideia') return null; return { id: q.get('id') || '', rev: Number(q.get('rev')), s: q.get('s') || '' }; } catch (e) { return null; } })();
   let opMode = qrEntry || ses.get(MODE_KEY) === 'op', opLock = qrEntry || ses.get(MODE_KEY + '.lock') === '1';
   if (qrEntry) { ses.set(MODE_KEY, 'op'); ses.set(MODE_KEY + '.lock', '1'); }
   function setOp(on) {
@@ -4471,6 +4651,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const hot = window.claude && window.claude.hot;
     if (hot && hot.snapshot) hot.snapshot(() => ({ S }));
     if (auth) auth.onChange(() => paintUser());
+    if (snapEntry) { S.view = 'fcrv'; ui.snapV = { state: 'wait' }; } else if (S.view === 'fcrv') S.view = 'home';
     render();
   }
   const hot = window.claude && window.claude.hot;
@@ -4481,7 +4662,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     else if (S && S.view === 'setup') renderAdv();
   }
   const AG = self.FBCAgent;
-  if (IDX) IDX.detectRepo({ inClaude: inClaudeV }).then((r) => { if (r) { repo = r; if (S) render(true); } }, () => {});
+  if (IDX) IDX.detectRepo({ inClaude: inClaudeV }).then((r) => { if (r) { repo = r; if (snapEntry) snapLoad(); else if (S) render(true); } }, () => { if (snapEntry) snapLoad(); });
   if (window.claude && window.claude.use) {
     window.claude.use('downloads').then((x) => { dl = x; }).catch(() => {});
     Promise.all([window.claude.use('dictation').catch(() => null), window.claude.use('tts').catch(() => null)]).then(([d, v]) => {

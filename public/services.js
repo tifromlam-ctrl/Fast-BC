@@ -1614,7 +1614,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         }
       });
     };
-    const clean = (e) => String(e || "").trim().toLowerCase();
+    const clean2 = (e) => String(e || "").trim().toLowerCase();
     async function hash(pw, salt) {
       if (!cr || !cr.subtle) throw new AuthError("unavailable");
       const k = await cr.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
@@ -1662,7 +1662,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         return s ? { email: s.email, name: s.name, provider: s.provider } : null;
       },
       async signUp(email, pw, name) {
-        email = clean(email);
+        email = clean2(email);
         check(email, pw);
         const nm = String(name || "").trim().slice(0, 60);
         if (mode === "supabase") {
@@ -1682,7 +1682,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         return api.current();
       },
       async signIn(email, pw) {
-        email = clean(email);
+        email = clean2(email);
         if (!EMAIL.test(email)) throw new AuthError("invalid");
         if (mode === "supabase") {
           const j = await sb("/auth/v1/token?grant_type=password", { email, password: pw });
@@ -1997,6 +1997,38 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
     };
   }
 
+  // src/ideas/snapshot.ts
+  var SNAP = { id: 40, title: 120, form: 3e5, fb: 50, name: 80, text: 600 };
+  var clean = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max) : "";
+  function snapKey(id, rev, s) {
+    const i = clean(id, SNAP.id), r = Number(rev), k = typeof s === "string" ? s : "";
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(i) || !Number.isInteger(r) || r < 0 || r > 999 || !/^[a-z0-9]{8,16}$/.test(k)) return null;
+    return `S-${k}-${r}`;
+  }
+  function sanitizeSnap(raw, now = /* @__PURE__ */ new Date()) {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw;
+    if (!snapKey(o.id, o.rev, o.s) || !o.form || typeof o.form !== "object" || Array.isArray(o.form)) return null;
+    const form = JSON.parse(JSON.stringify(o.form));
+    delete form.snap;
+    delete form.caseId;
+    if (typeof form.img === "string" && (form.img.length > 2e5 || !/^data:image\/(jpeg|png|webp);base64,/.test(form.img))) form.img = "";
+    if (JSON.stringify(form).length > SNAP.form) return null;
+    return { id: clean(o.id, SNAP.id), rev: Number(o.rev), s: String(o.s), title: clean(o.title, SNAP.title), form, at: now.toISOString(), feedback: [] };
+  }
+  function sanitizeFeedback(raw, now = /* @__PURE__ */ new Date()) {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw;
+    const kind = o.kind === "ok" || o.kind === "adjust" || o.kind === "question" ? o.kind : null;
+    const text = clean(o.text, SNAP.text);
+    if (!kind || !text && kind !== "ok") return null;
+    return { kind, name: clean(o.name, SNAP.name), text, at: now.toISOString() };
+  }
+  function addFeedback(s, fb) {
+    const list = (Array.isArray(s.feedback) ? s.feedback : []).concat(fb).slice(-SNAP.fb);
+    return { ...s, feedback: list };
+  }
+
   // src/services/ideasRepo.ts
   var RepoError = class extends Error {
     constructor(code) {
@@ -2007,6 +2039,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
   };
   var LKEY = "fastbc.ideas";
   var SKEY = "fbc.resp";
+  var NKEY = "fastbc.snaps";
   var IDEAS_ENDPOINT = "/.netlify/functions/ideas";
   var rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   function createLocalRepo(o = {}) {
@@ -2022,6 +2055,21 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
     const write = (items) => {
       try {
         if (st) st.setItem(LKEY, JSON.stringify({ v: 1, items }));
+      } catch {
+        throw new RepoError("too_large");
+      }
+    };
+    const snaps = () => {
+      try {
+        const v = JSON.parse(st && st.getItem(NKEY) || "null");
+        if (v && typeof v === "object") return v;
+      } catch {
+      }
+      return {};
+    };
+    const snapWrite = (all) => {
+      try {
+        if (st) st.setItem(NKEY, JSON.stringify(all));
       } catch {
         throw new RepoError("too_large");
       }
@@ -2067,6 +2115,30 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       },
       session() {
         return null;
+      },
+      async snapPut(raw) {
+        const x = sanitizeSnap(raw);
+        if (!x) throw new RepoError("empty");
+        const all = snaps(), k = snapKey(x.id, x.rev, x.s);
+        if (all[k]) return;
+        all[k] = x;
+        snapWrite(all);
+      },
+      async snapGet(id, rev, sk) {
+        const k = snapKey(id, rev, sk);
+        if (!k) throw new RepoError("bad_protocol");
+        const x = snaps()[k];
+        return x && x.id === id ? x : null;
+      },
+      async snapFeedback(id, rev, sk, raw) {
+        const k = snapKey(id, rev, sk), fb = sanitizeFeedback(raw);
+        if (!k) throw new RepoError("bad_protocol");
+        if (!fb) throw new RepoError("empty");
+        const all = snaps(), x = all[k];
+        if (!x || x.id !== id) throw new RepoError("not_found");
+        all[k] = addFeedback(x, fb);
+        snapWrite(all);
+        return all[k];
       }
     };
   }
@@ -2139,6 +2211,20 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       session() {
         const s = sess();
         return s ? { name: s.name, email: s.email, role: s.role } : null;
+      },
+      async snapPut(snap) {
+        await call({ op: "snap", snap });
+      },
+      async snapGet(id, rev, s) {
+        try {
+          return (await call({ op: "getsnap", id, rev, s })).snap;
+        } catch (e) {
+          if (e.code === "not_found") return null;
+          throw e;
+        }
+      },
+      async snapFeedback(id, rev, s, feedback) {
+        return (await call({ op: "feedback", id, rev, s, feedback })).snap;
       }
     };
   }
@@ -2168,5 +2254,5 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
   g.FBCAuth = { createAuth, AuthError };
   g.FBCRules = { evaluate, chairStatus, stepOf, worse };
   g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
-  g.FBCIdeas = { ...ideaModel_exports, ...engineerFlow_exports, createLocalRepo, createNetlifyRepo, detectRepo, RepoError };
+  g.FBCIdeas = { ...ideaModel_exports, ...engineerFlow_exports, createLocalRepo, createNetlifyRepo, detectRepo, RepoError, snapKey };
 })();
