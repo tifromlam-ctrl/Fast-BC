@@ -1280,7 +1280,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         else if (u.net > 0 && u.mc / u.net < 0.2) add("margin_low", "advisor", "amber", "price", "fin", [F.pct(u.mc / u.net)]);
       }
     } else if (n(core.Ca) > 0 && n(core.Cp) > 0) {
-      const ca = E.landed(c, "a", core.Ca), cp = E.landedP ? E.landedP(c, core.Cp) : E.landed(c, "p", core.Cp);
+      const ca = E.landedA ? E.landedA(c, core.Ca) : E.landed(c, "a", core.Ca), cp = E.landedP ? E.landedP(c, core.Cp) : E.landed(c, "p", core.Cp);
       gain = ca - cp;
       const fixedGain = fa - fp;
       if (cp >= ca) {
@@ -1332,7 +1332,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     }
     if (!B && b.transit && b.transit.on && V > 0 && n(core.Ca) > 0) {
       const days = Math.max(n(b.transit.Da), n(b.transit.Dp));
-      const spend = Math.max(E.landed(c, "a", core.Ca), E.landedP ? E.landedP(c, core.Cp) : E.landed(c, "p", core.Cp)) * V;
+      const spend = Math.max(E.landedA ? E.landedA(c, core.Ca) : E.landed(c, "a", core.Ca), E.landedP ? E.landedP(c, core.Cp) : E.landed(c, "p", core.Cp)) * V;
       const tied = spend * days / 365, ref = Math.max(ev ? Math.abs(ev.ann) : 0, I);
       if (days > 0 && ref > 0 && tied > ref * 0.5) add("transit_cap", "risk", "amber", "wc", "ops", [F.money(tied)]);
     }

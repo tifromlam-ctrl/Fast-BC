@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V5.10
+# Fast BC (Fast Business Case) · V6.0
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -209,3 +209,13 @@ Fora do Claude também funcionam: o Consultor de cada etapa (agora passa pela fu
 - O preenchimento voltou a ser como na V5.7: um campo por item, com Comprar e Fabricar (ou Importado e Local, Hoje e Após o projeto) lado a lado só no Custo e volume. As colunas da V5.8 e a tela dividida da V5.9 saíram.
 - No resultado, o quadro "Item a item" mostra cada custo das duas opções, por peça e por mês, com a diferença. Em vermelho fica onde a nova opção sai mais cara. Tocar num valor leva direto ao campo dele para corrigir, e depois "Ver resultado" volta com tudo recalculado.
 - O quadro "Achados" guarda o que você descobre no caminho (potencial de redução, ponto de atenção, boa performance), com um valor estimado por ano. Os achados não entram no cálculo e aparecem no fim do briefing.
+
+## V6.0: abas Atual e Proposta, revisões, base das estimativas e memorando de decisão
+
+- **Abas das opções:** em Importar ou Local, Make or Buy e ROI, duas abas no topo (`1. Atual` e `2. Proposta`) com o custo posto por peça em cada uma. A Proposta abre por padrão. Cada aba mostra as mesmas etapas com os valores daquela opção, inclusive subcomponentes da peça atual (`blocks.subsA`) e `Copiar lista do outro lado`. Montar um negócio não tem abas.
+- **Barra de diferença fixa:** Δ por peça (R$ e %), economia por ano e payback no formato `27m (2a 3m)`, com `⇄ Comparar lado a lado` (janela só de leitura; tocar numa linha abre o campo na aba certa).
+- **Revisões:** `Rev. 0 — Base` e `+ Simular contra-proposta / Revisão`, que copia o caso. Pílulas para trocar e tabela Revisão | CAPEX | Custo atual | Custo novo | VPL | Payback | Veredito.
+- **Origem das estimativas:** seletor opcional por valor (Cotação ±10%, Histórico ±20%, Análoga ±35%, Especialista/Chute ±40%, Estimativa IA, Não informado). Valores que a IA preencher sem origem ficam marcados como Estimativa IA. Lead time em três pontos (PERT) e reservas no teto (contingência e reserva gerencial), desligados por padrão.
+- **Motor (funções puras em `public/engine.js`):** `irrAnnual`, `discountedPaybackMonth`, `profitabilityIndex`, `waterfallPV`, `tornadoDrivers`, `switchoverPoints`, `estimateQualitySummary`, `monteCarloNPV` (1.000 sorteios triangulares, semente fixa), `reserves`. As regras do motor não mudaram: o caso exemplo segue VPL R$ 59.531 e payback no Mês 27.
+- **Memorando de Decisão & Base das Estimativas:** substitui o Report Executivo. Três páginas A4 vetoriais com títulos que já dizem a conclusão: KPIs, status quo vs proposta, ponte do VPL, caixa acumulado; tornado, pontos de virada, cenários, cone de incerteza, qualidade da estimativa, Monte Carlo, teto com reservas, PERT; marcos, riscos com mitigação e área, blocos opcionais (radar, poder × interesse, matriz competitiva, mini-RACI) e anexo de auditoria. Gaveta `Completar Relatório` fora do PDF. `Copiar Resumo Executivo` para WhatsApp ou e-mail.
+- **Componentes de gráfico reutilizáveis:** `public/report.js` (`self.FBCSVG`): waterfall, cumCash, tornado, cone, stackBar, pareto, histogram, dumbbell, timeline, radar, matrix2x2.

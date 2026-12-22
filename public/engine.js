@@ -23,11 +23,12 @@
   /* Subcomponents of the part being defined: each has quantity, unit cost and one-off tooling.
      Taxes and logistics either go with the parent part (mode 'pai': the parent's tax and freight lines apply)
      or are set on the subcomponent itself (mode 'sub': own % tax and own logistics per piece). */
-  function subsOf(c) { const b = c.blocks && c.blocks.subs; return b && b.on && Array.isArray(b.items) ? b.items : []; }
+  /* V6: both sides can be broken into subcomponents with the same schema: blocks.subs (new option) and blocks.subsA (today's part). */
+  function subsOf(c, side) { const b = c.blocks && c.blocks[side === 'a' ? 'subsA' : 'subs']; return b && b.on && Array.isArray(b.items) ? b.items : []; }
   const qOf = (x) => (x.q === '' || x.q == null ? 1 : num(x.q));
-  function subCost(c) {
+  function subCost(c, side) {
     let pai = 0, own = 0;
-    for (const x of subsOf(c)) {
+    for (const x of subsOf(c, side)) {
       const q = qOf(x);
       if (x.mode === 'sub') own += q * (num(x.val) * (1 + num(x.tax) / 100) + num(x.log));
       else pai += q * num(x.val);
@@ -37,6 +38,8 @@
   function subTool(c) { return subsOf(c).reduce((t, x) => t + num(x.tool), 0); }
   /* Cost per unit of the new part with its subcomponents, taxes and freight. */
   function landedP(c, base) { const s = subCost(c); return landed(c, 'p', num(base) + s.pai) + s.own; }
+  /* Cost per unit of today's part, with its own subcomponents when it was broken down (tooling of today's part is already paid). */
+  function landedA(c, base) { const s = subCost(c, 'a'); return landed(c, 'a', num(base == null ? c.core.Ca : base) + s.pai) + s.own; }
   function annV(c) {
     const m = c.blocks.market;
     if (isBiz(c) && m && m.on) return num(m.pop) * (num(m.share) / 100) * num(m.freq) * 12;
@@ -102,7 +105,7 @@
       fx = -fixedSum(c, 'p') * (o.fix || 1);
       return { v, fx, vm };
     }
-    const ca = landed(c, 'a', c.core.Ca);
+    const ca = landedA(c);
     const cp = landedP(c, o.Cp != null ? o.Cp : c.core.Cp) * (o.cost || 1);
     v = (ca - cp) * vm;
     if (b.transit.on) v += ((ca * (num(b.transit.Da) + (o.da || 0)) - cp * (num(b.transit.Dp) + (o.dp || 0))) / 365) * vm * r;
@@ -121,7 +124,7 @@
       const u = unit(c);
       return ((num(w.Sp) - num(w.Pp)) / 30) * u.cost * vm + (num(w.Rc) / 30) * u.P * vm;
     }
-    const ca = landed(c, 'a', c.core.Ca) * vm, cp = landedP(c, c.core.Cp) * vm;
+    const ca = landedA(c) * vm, cp = landedP(c, c.core.Cp) * vm;
     return ((num(w.Sp) - num(w.Pp)) / 30) * cp - ((num(w.Sa) - num(w.Pa)) / 30) * ca;
   }
   function wcFlows(c, vol, n) {
@@ -323,9 +326,194 @@
     return { base: st, at, be, v: verdict(st.npv, be), partial: npvTo(st.f, c.r, cur), N: s.N, LT: lt(c), R: ramp(c), I: -s.f0, Dv, It: -s.f0 + Dv, Dm: Dv ? devMonths(c) : 0, d: { inv, op, wc, f: at.f, n: s.N } };
   }
 
+
+  /* ---------- V6: estimate quality, reserves, PERT and decision analytics (pure and deterministic) ---------- */
+  /* Where each input came from, and the usual spread of that kind of estimate. An input with a value but no origin counts as "not informed". */
+  const SRC = { quote: 0.10, hist: 0.20, analog: 0.35, expert: 0.40, ai: 0.30, none: 0.40 };
+  const SRCS = ['quote', 'hist', 'analog', 'expert', 'ai'];
+  const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+  function setP(o, p, v) { const ks = p.split('.'), l = ks.pop(), t = ks.reduce((x, k) => (x == null ? x : x[k]), o); if (t != null) t[l] = v; }
+  /* A field of a line keeps its origin on the line itself (src_<field>), so the origin moves with the line; other fields keep it in c.src. */
+  function lineOf(c, p) { const m = /^(blocks\.\w+\.(?:items|lines)\.\d+)\.(\w+)$/.exec(p); return m ? { o: getP(c, m[1]), f: m[2] } : null; }
+  function srcOf(c, p) { const L = lineOf(c, p), v = L ? L.o && L.o['src_' + L.f] : c.src && c.src[p]; return SRCS.includes(v) ? v : ''; }
+  function setSrc(c, p, v) {
+    v = SRCS.includes(v) ? v : '';
+    const L = lineOf(c, p);
+    if (L) { if (L.o) { if (v) L.o['src_' + L.f] = v; else delete L.o['src_' + L.f]; } return; }
+    c.src = c.src && typeof c.src === 'object' ? c.src : {};
+    if (v) c.src[p] = v; else delete c.src[p];
+  }
+  const rangeOf = (c, p) => SRC[srcOf(c, p) || 'none'];
+
+  /* Three-point lead time: expected duration (O + 4M + P) / 6. */
+  function pertOf(c) { const q = c.core && c.core.pert; return q && q.on ? q : null; }
+  function pertExp(c) { const q = pertOf(c); return q ? (num(q.O) + 4 * num(q.M) + num(q.P)) / 6 : lt(c); }
+
+  /* Budget ceiling: the investment (CAPEX plus development) with an optional contingency reserve (known risks) and management reserve (unknown risks), both in % of the base.
+     The reserves do not change the NPV; they show the amount to approve. */
+  function reserves(c) {
+    const r = (c.blocks.capex && c.blocks.capex.res) || {}, on = !!r.on, base = capex(c) + devTot(c);
+    const ct = on ? (base * num(r.ct)) / 100 : 0, mr = on ? (base * num(r.mr)) / 100 : 0;
+    return { on, capexBase: base, contingencyAmount: ct, managementReserveAmount: mr, capexCeilingTotal: base + ct + mr };
+  }
+
+  /* Money inputs with their weight over the horizon (unit costs × yearly volume × years, monthly costs × 12 × years, one-off values as they are). */
+  function costItems(c) {
+    const B = isBiz(c), Y = horizon(c) / 12, Va = annV(c), out = [], b = c.blocks;
+    const add = (p, k, name, v, side) => { v = Math.abs(num(v)); if (v > 0) out.push({ p, k, name: name || '', v, src: srcOf(c, p) || 'none', side: side || 'p' }); };
+    if (B) add('core.Cu', 'Cu', '', num(c.core.Cu) * Va * Y, 'p');
+    else { add('core.Ca', 'Ca', '', num(c.core.Ca) * Va * Y, 'a'); add('core.Cp', 'Cp', '', num(c.core.Cp) * Va * Y, 'p'); }
+    for (const sd of B ? ['p'] : ['a', 'p']) subsOf(c, sd).forEach((x, i) => {
+      const p = 'blocks.' + (sd === 'a' ? 'subsA' : 'subs') + '.items.' + i;
+      add(p + '.val', 'sub', x.name, qOf(x) * num(x.val) * Va * Y, sd);
+      if (sd === 'p') add(p + '.tool', 'tool', x.name, x.tool, 'p');
+    });
+    const cx = b.capex;
+    if (cx.on) { if (Array.isArray(cx.items) && cx.items.length) cx.items.forEach((x, i) => add('blocks.capex.items.' + i + '.val', 'capex', x.name, x.val, 'p')); else add('blocks.capex.I', 'capex', '', cx.I, 'p'); }
+    lines(c, 'dev').forEach((l, i) => add('blocks.dev.lines.' + i + '.val', 'dev', l.name, devCost(l), 'p'));
+    lines(c, 'fixed').forEach((l, i) => { if (!B) add('blocks.fixed.lines.' + i + '.a', 'fixa', l.name, num(l.a) * 12 * Y, 'a'); add('blocks.fixed.lines.' + i + '.p', 'fixp', l.name, num(l.p) * 12 * Y, 'p'); });
+    for (const k of ['tax', 'freight']) lines(c, k).forEach((l, i) => {
+      const base = B ? num(c.core.P) : onSide(l, 'a') && l.side !== 'both' ? num(c.core.Ca) : num(c.core.Cp);
+      add('blocks.' + k + '.lines.' + i + '.val', k, l.name, (l.kind === 'unit' ? num(l.val) : (base * num(l.val)) / 100) * Va * Y, B ? 'p' : l.side);
+    });
+    for (const k of OPQ) lines(c, k).forEach((l, i) => add('blocks.' + k + '.lines.' + i + '.val', k, l.name, l.kind === 'unit' ? num(l.val) * Va * Y : l.kind === 'mo' ? num(l.val) * 12 * Y : num(l.val), l.side));
+    return out;
+  }
+  /* Share of the money by origin, overall class (definitive ±10%, budget ±25%, order of magnitude ±50%) and a Pareto list. */
+  function estimateQualitySummary(c) {
+    const it = costItems(c), tot = it.reduce((s, x) => s + x.v, 0), by = {}, share = {};
+    for (const k of SRCS.concat('none')) by[k] = 0;
+    let w = 0;
+    for (const x of it) { by[x.src] += x.v; w += x.v * SRC[x.src]; }
+    for (const k in by) share[k] = tot > 0 ? by[k] / tot : 0;
+    const avg = tot > 0 ? w / tot : SRC.none, cls = avg <= 0.15 ? 'def' : avg <= 0.3 ? 'bud' : 'rom';
+    let cum = 0;
+    const pareto = it.slice().sort((a, b) => b.v - a.v).map((x) => { cum += x.v; return Object.assign({}, x, { r: SRC[x.src], share: tot ? x.v / tot : 0, cum: tot ? cum / tot : 0 }); });
+    const other = [['core.V', annV(c)], ['core.LT', lt(c)]].map(([p, v]) => ({ p, v, src: srcOf(c, p) || (v > 0 ? 'none' : ''), pert: p === 'core.LT' && !!pertOf(c) }));
+    return { total: tot, by, share, avg, cls, band: { def: 0.1, bud: 0.25, rom: 0.5 }[cls], pareto, other };
+  }
+
+  /* Decision metrics on a monthly cash flow. */
+  function npvAt(f, im) { let v = 0, d = 1; for (let m = 0; m < f.length; m++) { v += f[m] / d; d *= 1 + im; } return v; }
+  /* Yearly IRR by bisection on the monthly rate; null when the NPV does not change sign in the range. */
+  function irrAnnual(f) {
+    let lo = -0.5, hi = 1, flo = npvAt(f, lo);
+    const fhi = npvAt(f, hi);
+    if (!isFinite(flo) || !isFinite(fhi) || flo === 0 || flo * fhi > 0) return null;
+    for (let k = 0; k < 200 && hi - lo > 1e-12; k++) { const mid = (lo + hi) / 2, fm = npvAt(f, mid); if (fm * flo > 0) { lo = mid; flo = fm; } else hi = mid; }
+    return Math.pow(1 + (lo + hi) / 2, 12) - 1;
+  }
+  /* First month when the discounted cumulative cash turns back to zero or above. */
+  function discountedPaybackMonth(f, r, anyNeg) {
+    const i = mrate(r); let s = 0, neg = f[0] < 0;
+    for (let m = 0; m < f.length; m++) { s += f[m] / Math.pow(1 + i, m); if (anyNeg && s < -1e-6) neg = true; if (m > 0 && neg && s >= -1e-6) return m; }
+    return null;
+  }
+  function profitabilityIndex(npv, inv) { return inv > 0 ? (npv + inv) / inv : null; }
+  const npvOf = (w) => stats(flows(w, 0), w.r).npv;
+
+  /* NPV split into parts at present value; the parts add up to the NPV exactly (the flows are a plain sum of these parts). */
+  const WF = ['capex', 'dev', 'piece', 'adders', 'mc', 'transit', 'margin', 'fixed', 'wc'];
+  function waterfallPV(c) {
+    const n = horizon(c), i = mrate(c.r), p = parts(c), B = isBiz(c), b = c.blocks, comp = {};
+    const put = (k, m, v) => { if (v) comp[k] = (comp[k] || 0) + v / Math.pow(1 + i, m); };
+    put('capex', 0, -capex(c));
+    const dv = devFlows(c, n), wc = wcFlows(c, 1, n);
+    for (let m = 0; m <= n; m++) { put('dev', m, dv[m]); put('wc', m, wc[m]); }
+    let piece = 0, add = 0, tr = 0, mg = 0, mc = 0;
+    if (B) mc = p.v;
+    else {
+      const vm = p.vm, ca = landedA(c), cp = landedP(c, c.core.Cp), rawA = num(c.core.Ca) + subCost(c, 'a').total, rawP = num(c.core.Cp) + subCost(c).total, r = num(c.r) / 100;
+      piece = (rawA - rawP) * vm; add = (ca - rawA - (cp - rawP)) * vm;
+      if (b.transit.on) tr = ((ca * num(b.transit.Da) - cp * num(b.transit.Dp)) / 365) * vm * r;
+      if (b.margin.on) mg = (num(b.margin.Vx) / 12) * (num(b.margin.P) - num(b.margin.Cu));
+    }
+    for (let m = 1; m <= n; m++) { const k = rampK(c, m); if (k > 0) { put('piece', m, piece * k); put('adders', m, add * k); put('mc', m, mc * k); put('transit', m, tr * k); put('margin', m, mg * k); put('fixed', m, p.fx); } }
+    const items = WF.filter((k) => comp[k] != null && Math.abs(comp[k]) > 1e-9).map((k) => ({ k, v: comp[k] }));
+    const sum = items.reduce((s, x) => s + x.v, 0), npv = npvOf(c);
+    return { items, npv, sum, diff: Math.abs(sum - npv) };
+  }
+
+  /* Inputs that move the NPV, each with its spread from where it came from. */
+  function drivers(c) {
+    const B = isBiz(c), b = c.blocks, D = [];
+    const val = (p) => num(getP(c, p));
+    const wavg = (ps) => { let s = 0, w = 0; for (const p of ps) { const v = Math.abs(val(p)); s += v * rangeOf(c, p); w += v; } return w > 0 ? s / w : SRC.none; };
+    const scale = (ps) => (w, f) => { for (const p of ps) setP(w, p, val(p) * f); };
+    const grp = (k, ps, base) => { ps = ps.filter((p) => val(p)); if (ps.length) D.push({ k, paths: ps, set: scale(ps), r: wavg(ps), base: base == null ? val(ps[0]) : base }); };
+    if (B) { grp('P', ['core.P']); grp('Cu', ['core.Cu']); } else { grp('Ca', ['core.Ca']); grp('Cp', ['core.Cp']); }
+    const vp = B && b.market.on ? 'blocks.market.share' : 'core.V';
+    if (annV(c) > 0 && val(vp)) D.push({ k: 'V', paths: [vp], set: scale([vp]), r: rangeOf(c, 'core.V'), base: annV(c) });
+    const cps = [];
+    if (b.capex.on) { if (Array.isArray(b.capex.items) && b.capex.items.length) b.capex.items.forEach((x, i) => cps.push('blocks.capex.items.' + i + '.val')); else cps.push('blocks.capex.I'); }
+    subsOf(c).forEach((x, i) => cps.push('blocks.subs.items.' + i + '.tool'));
+    grp('capex', cps, capex(c));
+    grp('fixp', lines(c, 'fixed').map((l, i) => 'blocks.fixed.lines.' + i + '.p'), fixedSum(c, 'p'));
+    if (!B) grp('fixa', lines(c, 'fixed').map((l, i) => 'blocks.fixed.lines.' + i + '.a'), fixedSum(c, 'a'));
+    const tf = [];
+    for (const k of ['tax', 'freight']) lines(c, k).forEach((l, i) => tf.push('blocks.' + k + '.lines.' + i + '.val'));
+    grp('adders', tf, null);
+    const q = pertOf(c), L0 = lt(c);
+    if (L0 > 0 || q) D.push({ k: 'LT', paths: ['core.LT'], r: rangeOf(c, 'core.LT'), base: L0, pert: q ? { O: num(q.O), M: num(q.M), P: num(q.P) } : null,
+      set: (w, f) => { w.core.LT = Math.max(0, Math.round(L0 * f)); } });
+    return D;
+  }
+  /* Up to five inputs, from the widest NPV swing to the narrowest, each moved across its own spread (lead time with PERT moves from O to P). */
+  function tornadoDrivers(c, max) {
+    const base = npvOf(c), out = [];
+    for (const d of drivers(c)) {
+      const w = JSON.parse(JSON.stringify(c));
+      const at = (f, ltv) => { if (ltv != null) w.core.LT = Math.round(ltv); else d.set(w, f); const v = npvOf(w); d.set(w, 1); if (ltv != null) w.core.LT = c.core.LT; return v; };
+      const lo = d.pert ? at(0, d.pert.O) : at(1 - d.r), hi = d.pert ? at(0, d.pert.P) : at(1 + d.r);
+      out.push({ k: d.k, r: d.r, base: d.base, lo, hi, low: Math.min(lo, hi), high: Math.max(lo, hi), swing: Math.abs(hi - lo), pert: d.pert });
+    }
+    return { npv: base, rows: out.filter((x) => x.swing > 1e-6).sort((a, b) => b.swing - a.swing).slice(0, max || 5) };
+  }
+  /* The value of each critical input that brings the NPV to zero, with every other input held. */
+  function switchoverPoints(c) {
+    const keys = isBiz(c) ? ['V', 'P', 'Cu', 'capex'] : ['V', 'Cp', 'capex', 'Ca'], base = npvOf(c), out = [];
+    for (const d of drivers(c)) {
+      if (!keys.includes(d.k)) continue;
+      const w = JSON.parse(JSON.stringify(c)), g = (f) => { d.set(w, f); const v = npvOf(w); d.set(w, 1); return v; };
+      const grid = [1, 0.9, 0.75, 0.5, 0.25, 0, 1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50];
+      let a = 1, ga = base, bb = null, gb = null;
+      for (const f of grid.slice(1)) { const v = g(f); if (v * ga <= 0) { bb = f; gb = v; break; } }
+      if (bb == null) { out.push({ k: d.k, base: d.base, value: null, f: null }); continue; }
+      for (let k = 0; k < 60; k++) { const m = (a + bb) / 2, v = g(m); if (v * ga > 0) { a = m; ga = v; } else { bb = m; gb = v; } }
+      const f = (a + bb) / 2;
+      out.push({ k: d.k, base: d.base, value: d.base * f, f, delta: f - 1 });
+    }
+    return out.sort((x, y) => keys.indexOf(x.k) - keys.indexOf(y.k));
+  }
+
+  /* Monte Carlo of the NPV in the browser: triangular draws within each input's spread (PERT O/M/P for the lead time when on),
+     a fixed seed so the result does not change between renders. */
+  function triU(u, a, m, b) { if (!(b > a)) return m; const fc = (m - a) / (b - a); return u < fc ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m)); }
+  function monteCarloNPV(c, o) {
+    o = o || {};
+    const N = Math.max(10, o.n || 1000), rnd = rng(o.seed || 1234567), items = costItems(c), w = JSON.parse(JSON.stringify(c));
+    const base = items.map((x) => num(getP(c, x.p)));
+    const vp = isBiz(c) && c.blocks.market.on ? 'blocks.market.share' : 'core.V', v0 = num(getP(c, vp)), rv = rangeOf(c, 'core.V');
+    const q = pertOf(c), L0 = lt(c), rl = rangeOf(c, 'core.LT'), out = new Array(N);
+    for (let k = 0; k < N; k++) {
+      items.forEach((x, j) => { const r = SRC[x.src]; setP(w, x.p, base[j] * triU(rnd(), 1 - r, 1, 1 + r)); });
+      setP(w, vp, v0 * triU(rnd(), 1 - rv, 1, 1 + rv));
+      w.core.LT = q ? Math.max(0, Math.round(triU(rnd(), num(q.O), num(q.M), num(q.P)))) : Math.max(0, Math.round(L0 * triU(rnd(), 1 - rl, 1, 1 + rl)));
+      out[k] = npvOf(w);
+    }
+    out.sort((a, b) => a - b);
+    const pq = (p) => out[Math.round(p * (N - 1))];
+    const lo = out[0], hi = out[N - 1], nb = 20, st = (hi - lo) / nb || 1, bins = [];
+    for (let i = 0; i < nb; i++) bins.push({ lo: lo + i * st, hi: lo + (i + 1) * st, n: 0 });
+    for (const x of out) bins[Math.min(nb - 1, Math.max(0, Math.floor((x - lo) / st)))].n++;
+    return { n: N, p10: pq(0.1), p50: pq(0.5), p90: pq(0.9), mean: out.reduce((s, x) => s + x, 0) / N, probPositivePct: (out.filter((x) => x > 0).length / N) * 100, bins, min: lo, max: hi };
+  }
+
   const FBC = { PER, MONTH_MS, num, isBiz, mrate, adders, landed, landedP, subsOf, subCost, subTool, OPQ, opqLines, opqInv, opqMo, HPM, devLines, devCost, devHours, devSum, devTot, devMonths, devFlows, capexOwn, unit, annV, capex, fixedSum, lt, ramp, horizon, rampK, parts, benefit, wcNeed, wcFlows,
     detail, flows, stats, npvTo, breakEven, verdict, evalCase, meets, solve, setSolve, curSolve, SOLVE,
-    drawEvent, mods, newSession, liveMonth, setMonth, play, pause, setCadence, msToNext, flowAt, realize, rewind, relog, liveSeries, liveEval };
+    drawEvent, mods, newSession, liveMonth, setMonth, play, pause, setCadence, msToNext, flowAt, realize, rewind, relog, liveSeries, liveEval,
+    landedA, fixedSum, SRC, SRCS, srcOf, setSrc, rangeOf, pertOf, pertExp, reserves, costItems, estimateQualitySummary, npvAt, irrAnnual, discountedPaybackMonth, profitabilityIndex,
+    WF, waterfallPV, drivers, tornadoDrivers, switchoverPoints, triU, monteCarloNPV, getP, setP };
   root.FBC = FBC;
   if (typeof module !== 'undefined' && module.exports) module.exports = FBC;
 })(typeof self !== 'undefined' ? self : this);

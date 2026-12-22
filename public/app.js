@@ -12,7 +12,7 @@
 
   let S = null, lastEval = null, prev = {}, pulseSrc = null, dl = null, smp = null, advWeb = false, editAct = null, raf = 0;
   const sim = { m: null, playing: false, speed: 1, t: 0 };
-  const ui = { help: {}, tab: 'chart', months: false, adv: null };
+  const ui = { help: {}, tab: 'chart', months: false, adv: null, side: 'p', cmpOpen: false };
 
   /* ---------- text and numbers ---------- */
   function t(k, ...a) {
@@ -45,7 +45,9 @@
   }
   function pbF(pb) {
     if (pb == null) return t('pb.none');
-    return t(pb === 1 ? 'n.mo1' : 'n.mos', pb); // always whole months ("27 meses"), never "2 a 3 m".
+    if (pb < 12) return t(pb === 1 ? 'n.mo1' : 'n.mos', pb);
+    const y = Math.floor(pb / 12), m = pb % 12; // V6: months first, then years and months, as "27m (2a 3m)"
+    return m ? t('pb.ym', pb, y, m) : t('pb.y', pb, y);
   }
   const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   function set(o, p, v) { const ks = p.split('.'), l = ks.pop(); ks.reduce((x, k) => x[k], o)[l] = v; }
@@ -112,9 +114,9 @@
   };
 
   /* ---------- data ---------- */
-  const blocks0 = () => ({ capex: { on: false, I: 0, Nd: 5, items: [] }, transit: { on: false, Da: 0, Dp: 0 }, tax: { on: false, lines: [] }, freight: { on: false, lines: [] },
+  const blocks0 = () => ({ capex: { on: false, I: 0, Nd: 5, items: [], res: { on: false, ct: 0, mr: 0 } }, transit: { on: false, Da: 0, Dp: 0 }, tax: { on: false, lines: [] }, freight: { on: false, lines: [] },
     fixed: { on: false, lines: [] }, wc: { on: false, Sa: 0, Sp: 0, Pa: 0, Pp: 0, Rc: 0 }, margin: { on: false, Vx: 0, P: 0, Cu: 0 }, sales: { on: false, P: 0, Vp: 0 },
-    market: { on: false, pop: 0, share: 0, freq: 0 }, subs: { on: false, items: [] },
+    market: { on: false, pop: 0, share: 0, freq: 0 }, subs: { on: false, items: [] }, subsA: { on: false, items: [] },
     pack: { on: false, lines: [] }, logi: { on: false, lines: [] }, qual: { on: false, lines: [] }, dev: { on: false, Dm: '', lines: [] } });
   /* Cases saved by an older version get the blocks added since then. */
   function fillBlocks(c) {
@@ -122,6 +124,9 @@
     const b0 = blocks0();
     for (const k in b0) if (!c.blocks[k] || typeof c.blocks[k] !== 'object') c.blocks[k] = b0[k];
     for (const k of E.OPQ.concat('dev')) if (!Array.isArray(c.blocks[k].lines)) c.blocks[k].lines = [];
+    for (const k of ['subs', 'subsA']) if (!Array.isArray(c.blocks[k].items)) c.blocks[k].items = [];
+    if (!c.blocks.capex.res || typeof c.blocks.capex.res !== 'object') c.blocks.capex.res = { on: false, ct: 0, mr: 0 };
+    if (c.core && (!c.core.pert || typeof c.core.pert !== 'object')) c.core.pert = { on: false, O: 0, M: 0, P: 0 };
     return c;
   }
   const cost = (name, kind, val, side) => ({ id: uid(), name, kind, val, side: side || 'a' });
@@ -418,7 +423,13 @@
       const sf = u === 'mos' ? (+v === 1 ? t('u.mo1') : t('u.mos')) : s;
       inner = `${pre ? `<i>${esc(pre)}</i>` : ''}<input id="${id}" data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}"${dis}>${sf ? `<i${u === 'mos' ? ' data-mos' : ''}>${esc(sf)}</i>` : ''}${per}`;
     }
-    return `<div class="fld${o.wide ? ' wide' : ''}${o.dis ? ' ro' : ''}"><div class="lb"><label for="${id}">${esc(label)}</label>${hk ? infoBtn(hk) : ''}</div><div class="in">${inner}</div>${hk ? helpP(hk) : ''}${o.note ? `<small>${o.note}</small>` : ''}</div>`;
+    return `<div class="fld${o.wide ? ' wide' : ''}${o.dis ? ' ro' : ''}"><div class="lb"><label for="${id}">${esc(label)}</label>${hk ? infoBtn(hk) : ''}</div><div class="in">${inner}</div>${o.src ? srcSel(c, path) : ''}${hk ? helpP(hk) : ''}${o.note ? `<small>${o.note}</small>` : ''}</div>`;
+  }
+  /* V6: where a value came from, and the usual spread of that kind of estimate. Optional; blank counts as not informed. */
+  function srcSel(c, p) {
+    const v = E.srcOf(c, p);
+    return `<select class="srcs${v ? ' s-' + v : ''}" data-src="${esc(p)}" aria-label="${esc(t('src.aria'))}"><option value="">${esc(t('src.none'))}</option>` +
+      E.SRCS.map((k) => `<option value="${k}"${v === k ? ' selected' : ''}>${esc(t('src.' + k))}</option>`).join('') + '</select>';
   }
   function fsel(c, path, opts, label, hk, o) {
     o = o || {};
@@ -435,7 +446,7 @@
     fixed: { swap: [['labor'], ['maint'], ['energy'], ['rent']], biz: [['rent'], ['staff'], ['energy'], ['acct'], ['mkt']] },
     capex: { swap: [['tool'], ['mach'], ['inst'], ['brk'], ['scrap']], biz: [['fryer'], ['case'], ['freezer'], ['reno']] },
     dev: { swap: [['engown', 'hrs', 'dev'], ['engsup', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']], biz: [['devown', 'hrs', 'dev'], ['devsvc', 'val', 'dev'], ['exttest', 'val', 'test'], ['valid', 'val', 'test']] },
-    subs: { swap: [], biz: [] },
+    subs: { swap: [], biz: [] }, subsA: { swap: [], biz: [] },
     pack: { swap: [['packu', 'unit', 0, 'p'], ['packmo', 'mo', 0, 'p'], ['packinv', 'inv', 0, 'p']], biz: [['packu', 'unit', 0], ['packmo', 'mo', 0], ['packinv', 'inv', 0]] },
     logi: { swap: [['recv', 'mo', 0, 'p'], ['asm', 'unit', 0, 'p'], ['move', 'unit', 0, 'p'], ['store', 'mo', 0, 'p'], ['rack', 'inv', 0, 'p']], biz: [['recv', 'mo', 0], ['asm', 'unit', 0], ['store', 'mo', 0], ['rack', 'inv', 0]] },
     qual: { swap: [['insp', 'unit', 0, 'p'], ['qc', 'mo', 0, 'p'], ['qinv', 'inv', 0, 'p']], biz: [['insp', 'unit', 0], ['qc', 'mo', 0], ['qinv', 'inv', 0]] }
@@ -477,62 +488,67 @@
     const chips = g.map((x) => `<button class="chip" data-a="edit" data-v="${x.step}">${esc(gapName(c, x.k))}</button>`).join('');
     return `<section class="${mini ? 'gapsm' : 'card gaps'}" id="${mini ? 'gaps-b' : 'gaps'}" aria-label="${esc(t('gap.t'))}"><h2>${ICON.flag}<span>${esc(t('gap.t'))}</span></h2><p class="sm mut">${esc(t('gap.d'))}</p><div class="wa-quick">${chips}</div></section>`;
   }
-  const arrOf = (c, k) => (k === 'capex' ? c.blocks.capex.items : k === 'subs' ? subsBlk(c).items : c.blocks[k].lines);
-  const arrPath = (k) => (k === 'capex' || k === 'subs' ? 'blocks.' + k + '.items' : 'blocks.' + k + '.lines');
+  const arrOf = (c, k) => (k === 'capex' ? c.blocks.capex.items : k === 'subs' ? subsBlk(c).items : k === 'subsA' ? c.blocks.subsA.items : c.blocks[k].lines);
+  const arrPath = (k) => (k === 'capex' || k === 'subs' || k === 'subsA' ? 'blocks.' + k + '.items' : 'blocks.' + k + '.lines');
   function numIn(c, path, v, u, label) {
     const pre = u[0] === '$' ? sym(c.cur) : '', s = suf(u);
     return `<div class="in">${pre ? `<i>${esc(pre)}</i>` : ''}<input data-k="${path}" type="number" inputmode="decimal" step="any" min="0" value="${esc(v)}" aria-label="${esc(label)}">${s ? `<i>${esc(s)}</i>` : ''}</div>`;
   }
-  function linesHTML(c, k) {
+  function linesHTML(c, k, sd) {
     const arr = arrOf(c, k), p0 = arrPath(k), B = biz(c);
+    const shown = (l) => !sd || k === 'fixed' || k === 'capex' || k === 'dev' || (isOpq(k) && l.kind === 'inv' ? sd === 'p' : onSd(l, sd));
     const rows = arr.map((l, i) => {
+      if (!shown(l)) return '';
       const p = p0 + '.' + i, nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(l.name)}" placeholder="${esc(t('ln.name'))}" aria-label="${esc(t('ln.name'))}"></div>`;
       let r = '';
       if (k === 'tax' || k === 'freight') {
         r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['pct', 'unit'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('kind.' + x + (B ? '.b' : '')))}</option>`).join('')}</select>` +
-          numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : '%', t('ln.val')) +
+          numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : '%', t('ln.val')) + srcSel(c, p + '.val') +
           (B ? '' : `<select class="sel" data-k="${p}.side" data-s="1" aria-label="${esc(t('ln.side'))}">${['a', 'p', 'both'].map((x) => `<option value="${x}"${l.side === x ? ' selected' : ''}>${esc(coreSide(c, x))}</option>`).join('')}</select>`);
       } else if (isOpq(k)) {
         r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['unit', 'mo', 'inv'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('opk.' + x))}</option>`).join('')}</select>` +
-          numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : l.kind === 'mo' ? '$mo' : '$', t('ln.val')) +
+          numIn(c, p + '.val', l.val, l.kind === 'unit' ? '$pc' : l.kind === 'mo' ? '$mo' : '$', t('ln.val')) + srcSel(c, p + '.val') +
           (B || l.kind === 'inv' ? '' : `<select class="sel" data-k="${p}.side" data-s="1" aria-label="${esc(t('ln.side'))}">${['a', 'p', 'both'].map((x) => `<option value="${x}"${l.side === x ? ' selected' : ''}>${esc(coreSide(c, x))}</option>`).join('')}</select>`);
       } else if (k === 'dev') {
         const lab = (x, inner) => `<label class="fld"><span class="sm mut">${esc(x)}</span>${inner}</label>`;
         r = `<select class="sel" data-k="${p}.kind" data-s="1" aria-label="${esc(t('ln.kind'))}">${['hrs', 'val'].map((x) => `<option value="${x}"${l.kind === x ? ' selected' : ''}>${esc(t('dk.' + x))}</option>`).join('')}</select>` +
           `<select class="sel" data-k="${p}.ph" data-s="1" aria-label="${esc(t('ln.ph'))}">${['dev', 'test'].map((x) => `<option value="${x}"${(l.ph || 'dev') === x ? ' selected' : ''}>${esc(t('dph.' + x))}</option>`).join('')}</select>` +
-          (l.kind === 'hrs' ? lab(t('ln.hrs'), numIn(c, p + '.h', l.h, 'h', t('ln.hrs'))) + lab(t('ln.rate'), numIn(c, p + '.val', l.val, '$', t('ln.rate'))) : numIn(c, p + '.val', l.val, '$', t('ln.val')));
+          (l.kind === 'hrs' ? lab(t('ln.hrs'), numIn(c, p + '.h', l.h, 'h', t('ln.hrs'))) + lab(t('ln.rate'), numIn(c, p + '.val', l.val, '$', t('ln.rate'))) : numIn(c, p + '.val', l.val, '$', t('ln.val'))) + srcSel(c, p + '.val');
       } else if (k === 'fixed') {
-        r = (B ? '' : `<label class="fld"><span class="sm mut">${esc(t('ln.amo'))}</span>${numIn(c, p + '.a', l.a, '$', t('ln.amo'))}</label>`) +
-          `<label class="fld"><span class="sm mut">${esc(B ? t('ln.mo') : t('ln.pmo'))}</span>${numIn(c, p + '.p', l.p, '$', B ? t('ln.mo') : t('ln.pmo'))}</label>`;
-      } else r = numIn(c, p + '.val', l.val, '$', t('ln.val'));
+        r = (B || sd === 'p' ? '' : `<label class="fld"><span class="sm mut">${esc(t('ln.amo'))}</span>${numIn(c, p + '.a', l.a, '$', t('ln.amo'))}${srcSel(c, p + '.a')}</label>`) +
+          (sd === 'a' ? '' : `<label class="fld"><span class="sm mut">${esc(B ? t('ln.mo') : t('ln.pmo'))}</span>${numIn(c, p + '.p', l.p, '$', B ? t('ln.mo') : t('ln.pmo'))}${srcSel(c, p + '.p')}</label>`);
+      } else r = numIn(c, p + '.val', l.val, '$', t('ln.val')) + srcSel(c, p + '.val');
       return `<div class="ln"><div class="lr">${nm}${r}</div><button class="x" data-a="ldel" data-v="${k}:${i}" aria-label="${esc(t('ln.del', l.name || ''))}">${ICON.x}</button></div>`;
     }).join('');
     const pre = PRE[k][B ? 'biz' : 'swap'].map(([key]) => `<button class="chip" data-a="ladd" data-v="${k}:${key}">${ICON.plus}<span>${esc(t('pl.' + key))}</span></button>`).join('');
-    return `<div class="lines">${rows || `<p class="mut sm">${esc(t('ln.none'))}</p>`}</div><div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}:">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
+    const other = sd && !rows && arr.length ? `<p class="mut sm">${esc(t(arr.length === 1 ? 'sd.ln1' : 'sd.lnn', arr.length, sdName(c, sd === 'a' ? 'p' : 'a')))}</p>` : '';
+    return `<div class="lines">${rows || other || `<p class="mut sm">${esc(t('ln.none'))}</p>`}</div><div class="adds">${pre}<button class="chip mk" data-a="ladd" data-v="${k}:">${ICON.plus}<span>${esc(t('ln.new'))}</span></button></div>`;
   }
   /* Subcomponents of the part: name, quantity per part, unit cost, one-off tooling, and where taxes and logistics go. */
-  function subsHTML(c) {
-    const arr = subsBlk(c).items, B = biz(c);
+  function subsHTML(c, side) {
+    const A = side === 'a', key = A ? 'subsA' : 'subs', arr = A ? c.blocks.subsA.items : subsBlk(c).items, B = biz(c);
     const lab = (txt, inner) => `<label class="fld"><span class="sm mut">${esc(txt)}</span>${inner}</label>`;
     const rows = arr.map((x, i) => {
-      const p = 'blocks.subs.items.' + i, own = x.mode === 'sub';
+      const p = 'blocks.' + key + '.items.' + i, own = x.mode === 'sub';
       const nm = `<div class="in nm"><input type="text" data-k="${p}.name" value="${esc(x.name)}" placeholder="${esc(t('sb.name'))}" aria-label="${esc(t('sb.name'))}"></div>`;
       const mode = `<label class="fld wide"><span class="sm mut">${esc(t('sb.mode'))}</span><select class="sel" data-k="${p}.mode" data-s="1" aria-label="${esc(t('sb.mode'))}">` +
         ['pai', 'sub'].map((m) => `<option value="${m}"${(x.mode || 'pai') === m ? ' selected' : ''}>${esc(t('sb.mode.' + m))}</option>`).join('') + '</select></label>';
       const ownF = own ? lab(t('sb.tax'), numIn(c, p + '.tax', x.tax, '%', t('sb.tax'))) + lab(t('sb.log'), numIn(c, p + '.log', x.log, '$', t('sb.log'))) : '';
-      return `<div class="ln sbl"><div class="sbw"><div class="lr">${nm}</div><div class="sbg">${lab(t('sb.q'), numIn(c, p + '.q', x.q, 'pcs', t('sb.q')))}${lab(t('sb.val'), numIn(c, p + '.val', x.val, '$', t('sb.val')))}` +
-        `${lab(t('sb.tool'), numIn(c, p + '.tool', x.tool, '$', t('sb.tool')))}${mode}${ownF}</div></div><button class="x" data-a="ldel" data-v="subs:${i}" aria-label="${esc(t('ln.del', x.name || ''))}">${ICON.x}</button></div>`;
+      return `<div class="ln sbl"><div class="sbw"><div class="lr">${nm}</div><div class="sbg">${lab(t('sb.q'), numIn(c, p + '.q', x.q, 'pcs', t('sb.q')))}${lab(t('sb.val'), numIn(c, p + '.val', x.val, '$', t('sb.val')) + srcSel(c, p + '.val'))}` +
+        `${A ? '' : lab(t('sb.tool'), numIn(c, p + '.tool', x.tool, '$', t('sb.tool')))}${mode}${ownF}</div></div><button class="x" data-a="ldel" data-v="${key}:${i}" aria-label="${esc(t('ln.del', x.name || ''))}">${ICON.x}</button></div>`;
     }).join('');
-    return `${arr.length ? `<p class="sm mut sbh">${esc(t('sb.toolh'))}</p>` : ''}<div class="lines">${rows || `<p class="mut sm">${esc(t('sb.none'))}</p>`}</div><div class="adds"><button class="chip mk" data-a="ladd" data-v="subs:">${ICON.plus}<span>${esc(t('sb.add'))}</span></button></div>` +
-      calc('calc-subc', t(B ? 'calc.subc.b' : 'calc.subc'), '') + calc('calc-subt', t('calc.subt'), '');
+    const oth = sidesOn(c) ? (A ? subsBlk(c).items : c.blocks.subsA.items) : [];
+    const copy = oth.length ? `<button class="chip" data-a="subs-copy" data-v="${A ? 'a' : 'p'}">${ICON.subs}<span>${esc(t('sb.copy'))}</span></button>` : '';
+    return `${arr.length && !A ? `<p class="sm mut sbh">${esc(t('sb.toolh'))}</p>` : ''}${A ? `<p class="sm mut sbh">${esc(t('sb.ah'))}</p>` : ''}<div class="lines">${rows || `<p class="mut sm">${esc(t('sb.none'))}</p>`}</div><div class="adds"><button class="chip mk" data-a="ladd" data-v="${key}:">${ICON.plus}<span>${esc(t('sb.add'))}</span></button>${copy}</div>` +
+      (A ? calc('calc-subc-a', t('calc.subc.a'), '') : calc('calc-subc', t(B ? 'calc.subc.b' : 'calc.subc'), '') + calc('calc-subt', t('calc.subt'), ''));
   }
   /* With subcomponents, the cost field holds only the other costs, and this line shows the full cost of one unit right under it. */
-  const hasSubs = (c) => E.subsOf(c).length > 0;
-  function ctotHTML(c) {
-    return hasSubs(c) ? `<div class="calc ctot" aria-live="polite"><span>${esc(t('calc.ctot'))}</span><b class="n" id="calc-ctot">${esc(ctotTxt(c))}</b></div>` : '';
+  const hasSubs = (c, sd) => E.subsOf(c, sd).length > 0;
+  function ctotHTML(c, sd) {
+    return hasSubs(c, sd) ? `<div class="calc ctot" aria-live="polite"><span>${esc(t('calc.ctot'))}</span><b class="n" id="calc-ctot${sd === 'a' ? '-a' : ''}">${esc(ctotTxt(c, sd))}</b></div>` : '';
   }
-  function ctotTxt(c) {
-    const sc = E.subCost(c), own = num(biz(c) ? c.core.Cu : c.core.Cp);
+  function ctotTxt(c, sd) {
+    const sc = E.subCost(c, sd), own = num(sd === 'a' ? c.core.Ca : biz(c) ? c.core.Cu : c.core.Cp);
     return t('calc.ctotv', money(own + sc.total, c, true), money(own, c, true), money(sc.total, c, true));
   }
   /* Packaging, logistics and quality totals: per unit (new option), per month (new option) and one-off. */
@@ -544,8 +560,87 @@
   function coreSide(c, x) { return x === 'both' ? t('side.both') : t('side.' + x + (has('side.' + x + '.' + c.tpl) ? '.' + c.tpl : '')); }
   function sub(c, k, title, q, body, hk) {
     const on = c.blocks[k].on, dis = isCh();
-    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="sub-h">${ICON[k] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
+    return `<section class="sub${on ? '' : ' off'}" id="blk-${k}"><div class="sub-h">${ICON[k] || ICON[k.replace(/A$/, '')] || ''}<h3>${esc(title)}</h3>${hk ? infoBtn(hk) : ''}</div>${hk ? helpP(hk) : ''}
       <p class="q">${esc(q)}</p><div class="yn" role="group" aria-label="${esc(title)}"><button data-a="bon" data-v="${k}:1" aria-pressed="${on}"${dis ? ' disabled' : ''}>${t('yes')}</button><button data-a="bon" data-v="${k}:0" aria-pressed="${!on}"${dis ? ' disabled' : ''}>${t('no')}</button></div>${body}</section>`;
+  }
+
+  /* ---------- V6: the two options as tabs. Each tab shows the same steps with that option's values; the new one opens first. ---------- */
+  const sidesOn = (c) => !!c && !biz(c) && !isCh();
+  const sideOf = (c) => (sidesOn(c) ? (ui.side === 'a' ? 'a' : 'p') : null);
+  function sdName(c, x) { const k = 'sd.' + x + '.' + c.tpl; return has(k) ? t(k) : t('sd.' + x); }
+  const sdCost = (c, x) => (x === 'a' ? E.landedA(c) : E.landedP(c, c.core.Cp));
+  function sideTabsHTML(c) {
+    if (!sidesOn(c)) return '';
+    const s = sideOf(c), tab = (x) => `<button class="sdt${s === x ? ' on' : ''}" data-a="side" data-v="${x}" aria-pressed="${s === x}"><span>${esc(sdName(c, x))}</span><b class="n" id="sd-${x}">${esc(money(sdCost(c, x), c, true) + t('u.pc'))}</b></button>`;
+    return `<div class="sdbar"><div class="sdtabs" role="group" aria-label="${esc(t('sd.aria'))}">${tab('a')}${tab('p')}</div><div class="sdd" id="sdd" aria-live="polite"></div></div>`;
+  }
+  function paintSides(c, e) {
+    const d = document.getElementById('sdd');
+    if (!d) return;
+    const a = sdCost(c, 'a'), p = sdCost(c, 'p'), dl = p - a, pc = a > 0 ? dl / a : 0;
+    txt('sd-a', money(a, c, true) + t('u.pc')); txt('sd-p', money(p, c, true) + t('u.pc'));
+    d.className = 'sdd' + (dl < -0.005 ? ' pos' : dl > 0.005 ? ' neg' : '');
+    d.innerHTML = `<span>Δ <b class="n">${esc((dl > 0 ? '+' : '') + money(dl, c, true) + t('u.pc'))}</b> (${esc((pc > 0 ? '+' : pc < 0 ? '−' : '') + pct(Math.abs(pc), 1))})</span><span>${esc(t('sd.yr'))} <b class="n">${esc(sgn(e.ann, c))}</b></span>` +
+      `<span>${esc(t('k.pb'))} <b class="n">${esc(pbF(e.base.pb))}</b></span><button class="chip" data-a="cmp-open">⇄ <span>${esc(t('sd.cmp'))}</span></button>`;
+  }
+  const sdNote = (c, key, to) => `<div class="sdnote"><p>${esc(t(key, sdName(c, to || 'p')))}</p>${to ? `<button class="btn sm" data-a="side" data-v="${to}">${esc(t('sd.go', sdName(c, to)))}</button>` : ''}</div>`;
+  const sdRef = (c) => `<p class="sdref">${esc(t('sd.ref', sdName(c, 'a'), money(E.landedA(c), c, true) + t('u.pc')))} <button class="lnk" data-a="side" data-v="a">${esc(t('sd.edit'))}</button></p>`;
+  function cmpModalHTML(c) {
+    if (!ui.cmpOpen || !sidesOn(c)) return '';
+    return `<div class="cmpm" id="cmpm" role="dialog" aria-modal="true" aria-label="${esc(t('sd.cmp'))}"><div class="cmpmi"><div class="ch-head"><h2>${esc(t('sd.cmp'))}</h2><button class="btn sm" data-a="cmp-close">${ICON.x}<span>${esc(t('rp.close'))}</span></button></div>
+      <p class="mut sm">${esc(t('sd.cmpd'))}</p>${cmpTable(c)}</div></div>`;
+  }
+  /* Lead time in three points: optimistic, most likely, pessimistic; the expected value (O + 4M + P) / 6 feeds the lead time. */
+  function pertHTML(c) {
+    const q = c.core.pert || {}, on = !!q.on;
+    return `<div class="pert"><div class="qrow tgl"><div class="lb">${esc(t('pert.t'))}${infoBtn('h.pert')}</div>${tg('core.pert.on', on, t('pert.t'))}</div>${helpP('h.pert')}` +
+      (on ? `<div class="g3">${fld(c, 'core.pert.O', 'mos', t('pert.O'))}${fld(c, 'core.pert.M', 'mos', t('pert.M'))}${fld(c, 'core.pert.P', 'mos', t('pert.P'))}</div>${calc('calc-pert', t('pert.e'), '')}` : '') + '</div>';
+  }
+  /* Budget ceiling with reserves: they do not change the NPV, they show the amount to approve. Off and at 0% by default. */
+  function resHTML(c) {
+    const r = c.blocks.capex.res;
+    return `<section class="sub${r.on ? '' : ' off'}" id="blk-res"><div class="sub-h">${ICON.capex}<h3>${esc(t('res.t'))}</h3>${infoBtn('h.res')}</div>${helpP('h.res')}
+      <div class="qrow tgl"><div class="lb">${esc(t('res.q'))}</div>${tg('blocks.capex.res.on', r.on, t('res.q'))}</div>` +
+      (r.on ? `<div class="g2">${fld(c, 'blocks.capex.res.ct', '%', t('res.ct'), null, { note: esc(t('res.ct.r')) })}${fld(c, 'blocks.capex.res.mr', '%', t('res.mr'), null, { note: esc(t('res.mr.r')) })}</div>${calc('calc-res', t('res.tot'), '')}` : '') + '</section>';
+  }
+  /* Revisions: Rev. 0 is the base; a counter-offer copies the case into Rev. 1, 2… The active one lives in the case itself, the others keep a copy. */
+  const REVF = ['core', 'blocks', 'r', 'H', 'src'];
+  const snapC = (c) => clone(REVF.reduce((o, k) => ((o[k] = c[k] == null ? null : c[k]), o), {}));
+  const revsOf = (c) => (c && Array.isArray(c.revs) ? c.revs : []);
+  function revLabel(c) { const R = revsOf(c); return R.length ? (R[c.rev] || R[0]).n || t('rv.n', c.rev || 0) : t('rv.base'); }
+  function revCase(c, i) { if (i === c.rev) return c; const r = revsOf(c)[i]; return r && r.d ? fillBlocks(Object.assign(clone(c), clone(r.d))) : c; }
+  function revAdd(c) {
+    const R = (c.revs = revsOf(c)), day = new Date().toISOString().slice(0, 10);
+    if (!R.length) { R.push({ id: uid(), n: t('rv.base'), d: null, dt: day }); c.rev = 0; }
+    R[c.rev].d = snapC(c);
+    R.push({ id: uid(), n: t('rv.n', R.length), d: snapC(c), dt: day });
+    c.rev = R.length - 1;
+  }
+  function revGo(c, i) {
+    const R = revsOf(c);
+    if (!R[i] || i === c.rev || !R[i].d) return;
+    R[c.rev].d = snapC(c);
+    Object.assign(c, clone(R[i].d)); fillBlocks(c); c.rev = i;
+  }
+  function revRows(c) {
+    return revsOf(c).map((r, i) => {
+      const x = revCase(c, i), e = blank(E.evalCase(x)), B = biz(x);
+      return { n: r.n || t('rv.n', i), dt: r.dt, I: e.It, a: B ? num(x.core.P) : E.landedA(x), p: B ? num(x.core.Cu) + E.subCost(x).total : E.landedP(x, x.core.Cp), npv: e.base.npv, pb: e.base.pb, v: e.v, cur: i === c.rev };
+    });
+  }
+  function revTable(c, cls) {
+    const B = biz(c), R = revRows(c);
+    return `<div class="cmpw"><table class="${cls || 'cmpt rvt'}"><thead><tr><th scope="col">${esc(t('rv.h.rev'))}</th><th scope="col">${esc(t('rv.h.I'))}</th><th scope="col">${esc(t(B ? 'rv.h.P' : 'rv.h.a'))}</th><th scope="col">${esc(t(B ? 'rv.h.Cu' : 'rv.h.p'))}</th><th scope="col">${esc(t('k.npv'))}</th><th scope="col">${esc(t('k.pb'))}</th><th scope="col">${esc(t('rv.h.v'))}</th></tr></thead><tbody>` +
+      R.map((r) => `<tr class="${r.cur ? 'cur' : ''}"><th scope="row">${esc(r.n)}</th><td>${esc(money(r.I, c))}</td><td>${esc(money(r.a, c, true))}</td><td>${esc(money(r.p, c, true))}</td><td>${esc(money(r.npv, c))}</td><td>${esc(pbF(r.pb))}</td><td class="v-${r.v}">${esc(t('v.' + r.v))}</td></tr>`).join('') + '</tbody></table></div>';
+  }
+  function revHTML(c, full) {
+    if (isCh()) return '';
+    const R = revsOf(c);
+    const pills = R.map((r, i) => `<button class="rvp${i === c.rev ? ' on' : ''}" data-a="rev-go" data-v="${i}" aria-pressed="${i === c.rev}">${esc(r.n || t('rv.n', i))}</button>`).join('');
+    const name = R.length ? `<label class="fld rvn"><span class="sm mut">${esc(t('rv.name'))}</span><div class="in nm"><input type="text" data-k="revs.${c.rev}.n" value="${esc(R[c.rev].n)}" aria-label="${esc(t('rv.name'))}"></div></label>` : '';
+    const head = `<div class="rvbar">${pills}<button class="chip mk" data-a="rev-add">${ICON.plus}<span>${esc(t('rv.add'))}</span></button></div>`;
+    if (!full) return `<div class="rvw">${head}${name}</div>`;
+    return `<section class="card rvc" id="revs"><div class="ch-head"><h2>${esc(t('rv.t'))}</h2></div><p class="mut sm">${esc(t(R.length > 1 ? 'rv.d2' : 'rv.d'))}</p>${head}${name}${R.length > 1 ? revTable(c) : ''}</section>`;
   }
 
   /* ---------- step bodies ---------- */
@@ -557,7 +652,17 @@
         return `<div class="g2">${fld(c, 'name', 'txt', B ? t('f.bname') : t('f.name'), B ? 'h.bname' : 'h.name', { wide: 1, ph: caseName(c) })}
           ${B ? fld(c, 'city', 'txt', t('f.city'), 'h.city', { wide: 1, ph: t('ph.city') }) : ''}
           ${fsel(c, 'cur', curs, t('f.cur'), 'h.cur')}${fsel(c, 'H', H, t('f.H'), 'h.H')}${fld(c, 'r', '%', t('f.r'), 'h.r')}</div>`;
-      case 'core':
+      case 'core': {
+        const sd = sideOf(c), ltDis = !!(c.core.pert && c.core.pert.on);
+        if (sd === 'a') return `<div class="g2">${fld(c, 'core.Ca', '$pc', hasSubs(c, 'a') ? coreLabel(c, 'Ca') + ' ' + t('f.own') : coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca', { src: 1 })}
+          ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V', { src: 1, note: esc(t('sd.shared')) })}</div>${ctotHTML(c, 'a')}
+          ${sub(c, 'subsA', t('b.subsA'), t('q.subsA'), subsHTML(c, 'a'), 'h.subsA')}${sdNote(c, 'sd.core.a', 'p')}`;
+        if (sd === 'p') return `${sdRef(c)}<div class="g2">${fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp', { src: 1 })}
+          ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V', { src: 1, note: esc(t('sd.shared')) })}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT', { src: 1, dis: ltDis })}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${pertHTML(c)}${ctotHTML(c)}
+          ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
+      }
+      // eslint-disable-next-line no-fallthrough
+      case 'core0':
         return `<div class="g2">${fld(c, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca')}${fld(c, 'core.Cp', '$pc', hasSubs(c) ? coreLabel(c, 'Cp') + ' ' + t('f.own') : coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp')}
           ${fld(c, 'core.V', 'pcs', t('f.V'), 'h.V')}${fld(c, 'core.LT', 'mos', t('f.LT'), 'h.LT')}${fld(c, 'core.R', 'mos', t('f.R'), 'h.R')}</div>${ctotHTML(c)}
           ${sub(c, 'subs', t('b.subs'), t('q.subs'), subsHTML(c), 'h.subs')}${calc('calc-sav', t('calc.sav'), '')}`;
@@ -566,35 +671,41 @@
         return sub(c, 'market', t('b.market'), t('q.market'),
           `<div class="g2">${fld(c, 'blocks.market.pop', 'ppl', t('f.market.pop'), 'h.market.pop')}${fld(c, 'blocks.market.share', '%', t('f.market.share'), 'h.market.share')}
            ${fld(c, 'blocks.market.freq', 'xmo', t('f.market.freq'), 'h.market.freq')}</div>${calc('calc-mkt', t('calc.mkt'), '')}`, 'h.market') +
-          (m.on ? '' : `<div class="g2" style="margin-top:14px">${fld(c, 'core.V', 'pcs', t('f.bV'), 'h.bV')}</div>`);
+          (m.on ? '' : `<div class="g2" style="margin-top:14px">${fld(c, 'core.V', 'pcs', t('f.bV'), 'h.bV', { src: 1 })}</div>`);
       }
       case 'bprod':
-        return `<div class="g2">${fld(c, 'core.P', '$pc', t('f.P'), 'h.P')}${fld(c, 'core.Cu', '$pc', hasSubs(c) ? t('f.Cu.s') : t('f.Cu'), 'h.Cu')}
-          ${fld(c, 'core.LT', 'mos', t('f.bLT'), 'h.bLT')}${fld(c, 'core.R', 'mos', t('f.bR'), 'h.bR')}</div>${ctotHTML(c)}${sub(c, 'subs', t('b.subs'), t('q.bsubs'), subsHTML(c), 'h.bsubs')}${calc('calc-mc', t('calc.mc'), '')}`;
+        return `<div class="g2">${fld(c, 'core.P', '$pc', t('f.P'), 'h.P', { src: 1 })}${fld(c, 'core.Cu', '$pc', hasSubs(c) ? t('f.Cu.s') : t('f.Cu'), 'h.Cu', { src: 1 })}
+          ${fld(c, 'core.LT', 'mos', t('f.bLT'), 'h.bLT', { src: 1, dis: !!(c.core.pert && c.core.pert.on) })}${fld(c, 'core.R', 'mos', t('f.bR'), 'h.bR')}</div>${pertHTML(c)}${ctotHTML(c)}${sub(c, 'subs', t('b.subs'), t('q.bsubs'), subsHTML(c), 'h.bsubs')}${calc('calc-mc', t('calc.mc'), '')}`;
       case 'tax': case 'btax':
         if (B) return sub(c, 'tax', t('b.btax'), t('q.btax'), linesHTML(c, 'tax'), 'h.btax') + sub(c, 'freight', t('b.bfreight'), t('q.bfreight'), linesHTML(c, 'freight'), 'h.bfreight');
-        return sub(c, 'freight', t('b.freight'), t('q.freight'), linesHTML(c, 'freight'), 'h.freight') +
-          sub(c, 'tax', t('b.tax'), t('q.tax'), (ui.taxHint === c.id ? `<p class="sm taxh">${esc(t('tax.auto'))}</p>` : '') + linesHTML(c, 'tax'), 'h.tax') +
+        return `<p class="sm mut opqh">${esc(t('sd.tax.' + sideOf(c), sdName(c, sideOf(c))))}</p>` + sub(c, 'freight', t('b.freight'), t('q.freight'), linesHTML(c, 'freight', sideOf(c)), 'h.freight') +
+          sub(c, 'tax', t('b.tax'), t('q.tax'), (ui.taxHint === c.id ? `<p class="sm taxh">${esc(t('tax.auto'))}</p>` : '') + linesHTML(c, 'tax', sideOf(c)), 'h.tax') +
           calc('calc-land', t('calc.land'), '');
       case 'opq':
-        return `<p class="sm mut opqh">${esc(t('opq.h'))}</p>` + E.OPQ.map((k) => sub(c, k, t('b.' + k), t((B ? 'q.b' : 'q.') + k), linesHTML(c, k), 'h.' + k)).join('') + calc('calc-opq', t('calc.opq'), '');
+        return `<p class="sm mut opqh">${esc(B ? t('opq.h') : t('sd.opq.' + sideOf(c), sdName(c, sideOf(c))))}</p>` + E.OPQ.map((k) => sub(c, k, t('b.' + k), t((B ? 'q.b' : 'q.') + k), linesHTML(c, k, sideOf(c)), 'h.' + k)).join('') + calc('calc-opq', t('calc.opq'), '');
       case 'capex':
+        if (sideOf(c) === 'a') return sdNote(c, 'sd.capex.a', 'p');
         return sub(c, 'capex', t(B ? 'b.bcapex' : 'b.capex'), t(B ? 'q.bcapex' : 'q.capex'),
-          (c.blocks.capex.items.length || !c.blocks.capex.I ? linesHTML(c, 'capex') : `<div class="g2">${fld(c, 'blocks.capex.I', '$', t('f.capex.I'), 'h.capex.I')}</div>`) +
+          (c.blocks.capex.items.length || !c.blocks.capex.I ? linesHTML(c, 'capex') : `<div class="g2">${fld(c, 'blocks.capex.I', '$', t('f.capex.I'), 'h.capex.I', { src: 1 })}</div>`) +
           `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.capex.Nd', 'yr', t('f.capex.Nd'), 'h.capex.Nd')}</div>${calc('calc-cap', t('calc.cap'), '')}${calc('calc-dep', t('calc.dep'), '')}`, 'h.capex') +
           (E.subTool(c) > 0 ? calc('calc-subt2', t('calc.subt2'), money(E.subTool(c), c, true)) : '') +
           (E.opqInv(c) > 0 ? calc('calc-opqi', t('calc.opqi'), money(E.opqInv(c), c, true)) : '') +
           sub(c, 'dev', t(B ? 'b.bdev' : 'b.dev'), t(B ? 'q.bdev' : 'q.dev'), linesHTML(c, 'dev') +
             `<div class="g2" style="margin-top:12px">${fld(c, 'blocks.dev.Dm', 'mos', t('f.dev.Dm'), 'h.dev.Dm')}</div>${calc('calc-dev', t('calc.dev'), '')}<p class="sm devlt" id="calc-devlt" hidden></p>`, 'h.dev') +
-          calc('calc-itot', t('calc.itot'), '');
+          calc('calc-itot', t('calc.itot'), '') + resHTML(c);
       case 'fixed':
-        return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed') + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), ''), B ? 'h.bfixed' : 'h.fixed');
+        return sub(c, 'fixed', t(B ? 'b.bfixed' : 'b.fixed'), t(B ? 'q.bfixed' : 'q.fixed'), linesHTML(c, 'fixed', sideOf(c)) + calc('calc-fix', t(B ? 'calc.bfix' : 'calc.fix'), ''), B ? 'h.bfixed' : 'h.fixed');
       case 'wc':
+        if (!B) { const sd = sideOf(c), ow = (x) => !sd || sd === x;
+          return sub(c, 'transit', t('b.transit'), t('q.transit'), `<div class="g2">${ow('a') ? fld(c, 'blocks.transit.Da', 'd', t('f.transit.Da'), 'h.transit.Da') : ''}${ow('p') ? fld(c, 'blocks.transit.Dp', 'd', t('f.transit.Dp'), 'h.transit.Dp') : ''}</div>`, 'h.transit') +
+            sub(c, 'wc', t('b.wc'), t('q.wc'), `<div class="g2">${ow('a') ? fld(c, 'blocks.wc.Sa', 'd', t('f.wc.Sa'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pa', 'd', t('f.wc.Pa'), 'h.wc.Pp') : ''}${ow('p') ? fld(c, 'blocks.wc.Sp', 'd', t('f.wc.Sp'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pp', 'd', t('f.wc.Pp'), 'h.wc.Pp') : ''}</div>${calc('calc-wc', t('calc.wc'), '')}`, 'h.wc');
+        }
         return (B ? '' : sub(c, 'transit', t('b.transit'), t('q.transit'), `<div class="g2">${fld(c, 'blocks.transit.Da', 'd', t('f.transit.Da'), 'h.transit.Da')}${fld(c, 'blocks.transit.Dp', 'd', t('f.transit.Dp'), 'h.transit.Dp')}</div>`, 'h.transit')) +
           sub(c, 'wc', t('b.wc'), t(B ? 'q.bwc' : 'q.wc'), `<div class="g2">${B
             ? fld(c, 'blocks.wc.Sp', 'd', t('f.wc.bSp'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pp', 'd', t('f.wc.bPp'), 'h.wc.Pp') + fld(c, 'blocks.wc.Rc', 'd', t('f.wc.Rc'), 'h.wc.Rc')
             : fld(c, 'blocks.wc.Sa', 'd', t('f.wc.Sa'), 'h.wc.Sp') + fld(c, 'blocks.wc.Sp', 'd', t('f.wc.Sp'), 'h.wc.Sp') + fld(c, 'blocks.wc.Pa', 'd', t('f.wc.Pa'), 'h.wc.Pp') + fld(c, 'blocks.wc.Pp', 'd', t('f.wc.Pp'), 'h.wc.Pp')}</div>${calc('calc-wc', t('calc.wc'), '')}`, 'h.wc');
       case 'rev':
+        if (sideOf(c) === 'a') return sdNote(c, 'sd.rev.a', 'p');
         return sub(c, 'margin', t('b.margin'), t('q.margin'), `<div class="g2">${fld(c, 'blocks.margin.Vx', 'pcs', t('f.margin.Vx'), 'h.margin.Vx').replace(/<select[\s\S]*?<\/select>/, `<i>${esc(t('u.pcsyr'))}</i>`)}${fld(c, 'blocks.margin.P', '$pc', t('f.margin.P'), 'h.margin.P')}${fld(c, 'blocks.margin.Cu', '$pc', t('f.margin.Cu'), 'h.margin.Cu')}</div>`, 'h.margin') +
           sub(c, 'sales', t('b.sales'), t('q.sales'), `<div class="g2">${fld(c, 'blocks.sales.P', '$pc', t('f.sales.P'), 'h.sales.P')}${fld(c, 'blocks.sales.Vp', 'pcs', t('f.sales.Vp'), 'h.sales.Vp').replace(/<select[\s\S]*?<\/select>/, `<i>${esc(t('u.pcsyr'))}</i>`)}</div>`, 'h.sales');
     }
@@ -606,13 +717,17 @@
     if (mk1) mk1.innerHTML = `<span class="nw">${esc(nf(vm) + ' ' + t('u.permo'))}</span> · <span class="nw">${esc(nf(vm * 12) + '\u00a0' + t('u.peryr'))}</span>`;
     if (B) { const u = E.unit(c); txt('calc-mc', `${money(u.net, c, true)} − ${money(u.cost, c, true)} = ${money(u.mc, c, true)}`); }
     else {
-      txt('calc-land', `${money(E.landed(c, 'a', c.core.Ca), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
+      txt('calc-land', `${money(E.landedA(c), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
       txt('calc-sav', t('calc.savv', sgn(E.benefit(c), c)));
     }
     { const sc = E.subCost(c), own = num(B ? c.core.Cu : c.core.Cp);
       txt('calc-subc', `${money(own, c, true)} + ${money(sc.total, c, true)} = ${money(own + sc.total, c, true)}`);
       txt('calc-subt', money(E.subTool(c), c, true));
-      if (hasSubs(c)) txt('calc-ctot', ctotTxt(c)); }
+      if (hasSubs(c)) txt('calc-ctot', ctotTxt(c));
+      const sa = E.subCost(c, 'a'); txt('calc-subc-a', `${money(c.core.Ca, c, true)} + ${money(sa.total, c, true)} = ${money(num(c.core.Ca) + sa.total, c, true)}`);
+      if (hasSubs(c, 'a')) txt('calc-ctot-a', ctotTxt(c, 'a')); }
+    if (E.pertOf(c)) { const q = c.core.pert; txt('calc-pert', t('pert.ev', nf(E.pertExp(c), 1), nf(q.O), nf(q.M), nf(q.P))); }
+    { const rs = E.reserves(c); if (rs.on) txt('calc-res', `${money(rs.capexBase, c)} + ${money(rs.contingencyAmount, c)} + ${money(rs.managementReserveAmount, c)} = ${money(rs.capexCeilingTotal, c)}`); }
     { const o = opqTot(c); txt('calc-opq', t('calc.opqv', money(o.u, c, true), money(o.m, c), money(o.i, c))); }
     txt('calc-cap', money(E.capex(c), c, true));
     { const D = E.devMonths(c), a = E.devSum(c, 'dev'), ts = E.devSum(c, 'test');
@@ -670,6 +785,7 @@
     const track = steps.map((s, k) => `<li class="${k < i ? 'done' : ''}${k === i ? ' cur' : ''}"><button data-a="goto" data-v="${k}" aria-current="${k === i ? 'step' : 'false'}" aria-label="${esc(t('step.n', k + 1, steps.length) + ': ' + t('st.' + s + '.t'))}"><span class="nd">${k < i ? ICON.check : k + 1}</span><span class="tl">${esc(t('st.' + s + '.s'))}</span></button></li>`).join('');
     return `<div class="bar2 wz-h"><button class="back" data-a="${c.done ? 'tocase' : 'home'}">${ICON.back}<span>${c.done ? t('wz.toresult') : t('menu')}</span></button><span class="grow"></span>
       ${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
+      ${revHTML(c)}${sideTabsHTML(c)}
       <ol class="track" style="--n:${steps.length}" aria-label="${esc(t('wz.track'))}">${track}</ol>
       ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
@@ -677,7 +793,7 @@
       ${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
       <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
-      <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>`;
+      <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>${cmpModalHTML(c)}`;
   }
   function hudHTML() {
     const m = (k, idb, ids, hk) => `<div class="hm" id="${idb}w"><span class="hl"><span class="hlt">${t(k)}</span>${infoBtn(hk)}</span><b class="n" id="${idb}"></b><em id="${ids}"></em></div>`;
@@ -777,7 +893,7 @@
       <input type="range" id="s-r" min="0" max="30" step="0.5" value="${c.r}" data-k="r"${isCh() ? ' disabled' : ''}></section>`;
   }
   function tilesHTML(c) {
-    const k = [['k-roi', 'k.roi', 'h.k.roi'], ['k-net', 'k.net', 'h.k.net'], ['k-ann', biz(c) ? 'k.bann' : 'k.ann', 'h.k.ann'], ['k-bev', 'k.bev', 'h.k.bev']];
+    const k = [['k-irr', 'k.irr', 'h.k.irr'], ['k-dpb', 'k.dpb', 'h.k.dpb'], ['k-pi', 'k.pi', 'h.k.pi'], ['k-roi', 'k.roi', 'h.k.roi'], ['k-net', 'k.net', 'h.k.net'], ['k-ann', biz(c) ? 'k.bann' : 'k.ann', 'h.k.ann'], ['k-bev', 'k.bev', 'h.k.bev']];
     if (c.blocks.capex.on) k.push(['k-dep', 'k.dep', 'h.k.dep']);
     if (c.blocks.wc.on) k.push(['k-wc', 'k.wc', 'h.k.wc']);
     if (biz(c) || c.blocks.sales.on) k.push(['k-ros', 'k.ros', 'h.k.ros']);
@@ -839,7 +955,7 @@
       ${ch ? '' : `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
       ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}
-      <div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
+      ${ch ? '' : revHTML(c, true)}<div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : robustHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
       <div class="c2">${ch ? '' : opinionsHTML(c)}${quickHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
       <nav class="bbar">${bar}</nav>`;
   }
@@ -895,6 +1011,7 @@
     if (S.view === 'setup') {
       refreshCalcs(c, e);
       const pv = $('#pv');
+      paintSides(c, e);
       if (pv) pv.innerHTML = `<span>${t('pv')}</span><span class="pill badge v-${e.v}" style="background:color-mix(in srgb,currentColor 16%,transparent)">${t('v.' + e.v)}</span><span>${t('k.npv')} <b class="n">${esc(money(e.base.npv, c))}</b></span><span>${t('k.pb')} <b class="n">${esc(pbF(e.base.pb))}</b></span>`;
       return;
     }
@@ -910,6 +1027,11 @@
     txt('k-roi', e.roi == null ? t('noinv') : pct(e.roi)); txt('k-net', money(e.base.net, c)); txt('k-ann', money(e.ann, c));
     txt('k-bev', nf(e.beV) + '\u00a0' + t('u.peryr')); txt('k-ros', e.ros == null ? '—' : pct(e.ros));
     txt('k-dep', money(e.dep, c) + ' ' + t('u.peryr2')); txt('k-wc', money(e.wc, c));
+    if (e.base && Array.isArray(e.base.f)) {
+      const irr = E.irrAnnual(e.base.f), dpb = E.discountedPaybackMonth(e.base.f, c.r, e.Dv > 0), pi = E.profitabilityIndex(e.base.npv, e.It);
+      txt('k-irr', irr == null ? t('na') : pct(irr, 1)); txt('k-dpb', pbF(dpb)); txt('k-pi', pi == null ? t('noinv') : nf(pi, 2));
+    }
+    paintRobust(c);
     txt('v-drop', drop ? '−' + Math.round(drop * 100) + '%' : '0%'); txt('v-r', c.r + '%');
     $$('[data-a="drop"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === Math.round(drop * 100))));
     qlist(c).forEach((q) => txt(fid('qv.' + q.p), qFmt(c, q.p, num(pget(c, q.p)))));
@@ -931,6 +1053,28 @@
     if (e.s) liveUpdate(c, e);
     updateSim();
     if (e.s) save();
+  }
+  /* V6: how sure the decision is. Monte Carlo of the NPV (1,000 draws, fixed seed) and the share of the money with a known origin. */
+  const mcMemo = { k: '', v: null };
+  let robT = 0;
+  function mcOf(c) {
+    const k = JSON.stringify([c.core, c.blocks, c.r, c.H, c.src || null, c.tpl]);
+    if (mcMemo.k !== k) { mcMemo.k = k; mcMemo.v = E.monteCarloNPV(c, { n: 1000, seed: 20261222 }); }
+    return mcMemo.v;
+  }
+  function robustHTML(c) {
+    return `<section class="card rob" id="rob"><div class="ch-head"><h2>${esc(t('rb.t'))}</h2>${infoBtn('h.rb')}</div>${helpP('h.rb')}<div class="tiles">
+      <div class="kt"><span class="hl">${esc(t('rb.prob'))}</span><b class="n" id="rb-prob"></b></div><div class="kt"><span class="hl">${esc(t('rb.p50'))}</span><b class="n" id="rb-p50"></b></div>
+      <div class="kt"><span class="hl">${esc(t('rb.p1090'))}</span><b class="n" id="rb-p1090"></b></div><div class="kt"><span class="hl">${esc(t('rb.cls'))}</span><b class="n" id="rb-cls"></b></div></div><p class="sm mut" id="rb-note"></p></section>`;
+  }
+  function paintRobust(c) {
+    if (!document.getElementById('rob')) return;
+    clearTimeout(robT);
+    robT = setTimeout(() => {
+      const m = mcOf(c), q = E.estimateQualitySummary(c);
+      txt('rb-prob', nf(m.probPositivePct) + '%'); txt('rb-p50', money(m.p50, c)); txt('rb-p1090', `${money(m.p10, c)} … ${money(m.p90, c)}`);
+      txt('rb-cls', t('q.' + q.cls)); txt('rb-note', t('rb.note', pct(q.share.none || 0), pct((q.share.quote || 0) + (q.share.hist || 0))));
+    }, 120);
   }
   function lockResult(c) {
     const r = E.solve(c, c.lock), lab = t('sv.' + c.lock.solve);
@@ -1218,7 +1362,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   function compactCase(c) {
     const b = c.blocks, o = { tpl: c.tpl, name: c.name, city: c.city, cur: c.cur, H: c.H, r: c.r, sens: c.sens || 0, core: {} };
-    for (const k in c.core) if (c.core[k] && k !== 'per') o.core[k] = c.core[k];
+    for (const k in c.core) if (c.core[k] && k !== 'per' && k !== 'pert') o.core[k] = c.core[k];
+    if (c.core.pert && c.core.pert.on) o.core.leadTimeThreePoint = { optimistic: c.core.pert.O, likely: c.core.pert.M, pessimistic: c.core.pert.P };
     if (c.core.V) o.core.per = c.core.per;
     if (b.market.on) o.market = { pop: b.market.pop, share: b.market.share, freq: b.market.freq };
     if (b.capex.on && E.capex(c)) o.capex = { items: b.capex.items.length ? b.capex.items.map((x) => ({ name: x.name, val: x.val })) : [{ name: t('b.capex'), val: b.capex.I }], Nd: b.capex.Nd };
@@ -1231,6 +1376,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     { const A = c.ans || {}, no = Object.keys(A).filter((k) => b[k] && !b[k].on); if (no.length) o.userSaidNone = no;
       const g = gapsOf(c).map((x) => x.k); if (g.length) o.notAnsweredYet = g; }
     if (E.subsOf(c).length) o.subcomponents = E.subsOf(c).map((x) => ({ name: x.name, qty: x.q, unitCost: x.val, tooling: x.tool, taxesAndLogistics: x.mode === 'sub' ? { taxPct: x.tax, logisticsPerPiece: x.log } : 'with parent part' }));
+    if (E.subsOf(c, 'a').length) o.todaySubcomponents = E.subsOf(c, 'a').map((x) => ({ name: x.name, qty: x.q, unitCost: x.val, taxesAndLogistics: x.mode === 'sub' ? { taxPct: x.tax, logisticsPerPiece: x.log } : 'with parent part' }));
     return o;
   }
   const sameName = (arr, nm) => arr.findIndex((x) => String(x.name || '').trim().toLowerCase() === String(nm || '').trim().toLowerCase());
@@ -1238,6 +1384,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   /* Applies the AI's extraction. Only whitelisted fields; the engine does all the math. */
   function applyPatch(c, p) {
+    const keys = () => E.costItems(c).map((x) => x.p).concat(['core.V', 'core.LT']), before = {};
+    for (const k of keys()) before[k] = get(c, k);
+    applyPatch0(c, p);
+    for (const k of keys()) if (get(c, k) !== before[k] && num(get(c, k)) > 0 && !E.srcOf(c, k)) E.setSrc(c, k, 'ai');
+  }
+  function applyPatch0(c, p) {
     if (!p || typeof p !== 'object') return;
     const b = c.blocks;
     if (typeof p.name === 'string' && p.name.trim()) c.name = p.name.trim().slice(0, 80);
@@ -1981,63 +2133,187 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
 
   /* ---------- report ---------- */
-  function reportHTML(c) {
-    const e = blank(E.evalCase(c));
-    const sens = [0, 0.2, 0.3].map((d) => { const x = E.evalCase(c, d).at; return [d ? '−' + d * 100 + '%' : t('rp.base'), money(x.npv, c), pbF(x.pb), x.npv >= 0 ? t('rp.viable') : t('rp.not')]; });
-    let rec = e.v === 'none' ? t('vs.none') + '.' : e.v === 'green' ? t('rec.green', pbF(e.base.pb)) : e.v === 'amber' ? t('rec.amber', pct(e.be, 1)) : t('rec.red', vSub(e) + '.');
-    if (e.v !== 'green' && e.v !== 'none') {
-      const k1 = biz(c) ? 'P' : 'Cp', a = E.solve(c, { kpi: 'green', solve: k1 }), b = c.blocks.capex.on ? E.solve(c, { kpi: 'green', solve: 'I' }) : { value: null };
-      const parts = [];
-      if (a.value != null) parts.push(`${t('sv.' + k1)} ${biz(c) ? '≥' : '≤'} ${money(a.value, c, true)}`);
-      if (b.value != null) parts.push(`${t('sv.I')} ≤ ${money(b.value, c, true)}`);
-      rec += ' ' + (parts.length ? `${t('rec.reach')} ${parts.join(' · ')}.` : t('rec.none'));
-    }
-    const sum = [[t('k.npv'), money(e.base.npv, c, true)], [t('k.pb'), e.base.pb != null ? `${pbF(e.base.pb)} (${t('mo.m', e.base.pb)})` : t('pb.none')],
-      [t('sv.I'), money(e.I, c, true)]].concat(e.Dv ? [[t('b.dev'), money(e.Dv, c, true)], [t('calc.itot'), money(e.It, c, true)]] : []).concat([[t('f.r'), c.r + '%'], [t('f.H'), `${c.H} ${t('years')} (${e.N} ${t('u.mos')})`],
-      [t('k.be'), `${pct(e.be, 1)} · ${nf(e.beV)}\u00a0${t('u.peryr')}`], [t('k.roi'), e.roi == null ? t('noinv') : pct(e.roi)], [t(biz(c) ? 'k.bann' : 'k.ann'), money(e.ann, c, true)]]);
-    if (e.wc) sum.push([t('k.wc'), money(e.wc, c, true)]);
-    if (e.ros != null) sum.push([t('k.ros'), pct(e.ros)]);
-    const prem = [];
-    for (const s of stepsOf(c)) prem.push([t('st.' + s + '.t'), summary(c, s)]);
-    for (const k of ['tax', 'freight', 'fixed']) if (c.blocks[k].on) c.blocks[k].lines.forEach((l) => prem.push(['', `${l.name || t('b.' + k)}: ${k === 'fixed' ? (biz(c) ? '' : money(l.a, c) + ' → ') + money(l.p, c) + t('u.mo') : l.kind === 'unit' ? money(l.val, c, true) + t('u.pc') : nf(l.val, 2) + '%'}${k !== 'fixed' && !biz(c) ? ' · ' + coreSide(c, l.side) : ''}`]));
-    if (c.blocks.capex.on) c.blocks.capex.items.forEach((x) => prem.push(['', `${x.name || t('b.capex')}: ${money(x.val, c, true)}`]));
-    for (const k of E.OPQ) if (c.blocks[k] && c.blocks[k].on) c.blocks[k].lines.forEach((l) => prem.push(['', `${t('b.' + k)} · ${l.name || '—'}: ${l.kind === 'unit' ? money(l.val, c, true) + t('u.pc') : l.kind === 'mo' ? money(l.val, c) + t('u.mo') : money(l.val, c) + ' (' + t('opk.inv') + ')'}${!biz(c) && l.kind !== 'inv' ? ' · ' + coreSide(c, l.side) : ''}`]));
-    if (c.blocks.dev && c.blocks.dev.on) c.blocks.dev.lines.forEach((l) => prem.push(['', `${t('b.dev')} · ${l.name || '—'}: ${l.kind === 'hrs' ? nf(l.h) + ' h × ' + money(l.val, c, true) + ' = ' + money(E.devCost(l), c) : money(l.val, c)} · ${t('dph.' + (l.ph === 'test' ? 'test' : 'dev'))}`]));
-    if (E.devTot(c)) prem.push(['', `${t('f.dev.Dm')}: ${mos(E.devMonths(c))}`]);
-    E.subsOf(c).forEach((x) => prem.push(['', `${t('b.subs')} · ${x.name || '—'}: ${nf(x.q === '' || x.q == null ? 1 : x.q)} × ${money(x.val, c, true)}` +
-      (num(x.tool) ? ` · ${t('sb.tool')} ${money(x.tool, c, true)}` : '') + ` · ${x.mode === 'sub' ? `${nf(x.tax, 2)}% + ${money(x.log, c, true)}${t('u.pc')}` : t('sb.mode.pai')}`]));
-    const r = chartSVG({ w: 680, h: 330, N: e.N, LT: e.LT, R: e.R, cum: e.base.cum, f: e.base.f, upto: e.N, pb: e.base.pb, I: e.I, id: 'r', fmt: (v) => money(v, c),
-      lab: Object.assign(chartLabels(c, Object.assign({}, e, { at: e.base }), e.N)), aria: t('rp.chart') });
-    const date = new Date().toLocaleDateString(loc(), { day: '2-digit', month: 'long', year: 'numeric' });
-    const tbl = cashTable(c, Object.assign({}, e, { at: e.base, d: E.detail(c, 0) })).replace('class="cf"', 'class="cft"');
-    return `<header class="rph"><div><p class="rpk"><span class="rpe">${brandEmblem(22, { mono: true })}</span>${t('rp.title')}</p><h1>${esc(caseName(c))}</h1><p class="rpm">${t('rp.tpl')}: ${t('tpl.' + c.tpl)}${cityOf(c) ? ' · ' + esc(cityOf(c)) : ''} · ${t('rp.date')} ${esc(date)} · ${c.cur}</p></div>
-      <div class="seal v-${e.v}"><b>${t('v.' + e.v)}</b><small>${vSub(e)}</small></div></header>
-      <div class="rgrid"><section><h2>${t('rp.sum')}</h2><table class="kv"><tbody>${sum.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></section>
-      <section><h2>${t('rp.rec')}</h2><p class="rec">${esc(rec)}</p><h2>${t('rp.sens')}</h2><table class="tb"><thead><tr><th>${t('rp.scn')}</th><th>${t('k.npv')}</th><th>${t('k.pb')}</th><th>${t('rp.status')}</th></tr></thead>
-      <tbody>${sens.map((x) => `<tr>${x.map((y) => `<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></section></div>
-      ${gapsOf(c).length ? `<section class="rgap"><h2>${t('gap.t')}</h2><p>${esc(t('gap.d'))}</p><ul>${gapsOf(c).map((x) => `<li>${esc(gapName(c, x.k))}</li>`).join('')}</ul></section>` : ''}
-      ${reportOpinions(c, e)}
-      <section><h2>${t('rp.chart')}</h2><div class="rchart">${r.svg}</div></section>
-      <section><h2>${t('rp.cash')}</h2><div class="tw">${tbl}</div></section>
-      <section><h2>${t('rp.prem')}</h2><table class="tb prem"><tbody>${prem.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table></section>
-      <footer class="rpf">${t('rp.foot', c.cur)}</footer>`;
+  /* ---------- V6: decision memo & basis of estimate. Three A4 pages, vector charts from report.js, every section titled by its conclusion. ---------- */
+  const SVGR = self.FBCSVG;
+  const SRC_COL = { quote: '#0F766E', hist: '#0E7490', analog: '#B45309', expert: '#B91C1C', ai: '#6D28D9', none: '#94A3B8' };
+  const confCol = (r) => (r <= 0.1 ? '#0F766E' : r <= 0.25 ? '#334155' : r <= 0.35 ? '#B45309' : '#B91C1C');
+  function decisionOf(e, mc) {
+    if (e.v === 'none') return 'wait';
+    const p = mc ? mc.probPositivePct : 0;
+    if (e.v === 'green') return p >= 70 ? 'go' : 'cond';
+    if (e.v === 'amber') return 'cond';
+    return p >= 30 ? 'wait' : 'no';
   }
+  const DEC_COL = { go: 'pos', cond: 'att', wait: 'att', no: 'neg' };
+  function l2Of(c) {
+    const d = { to: '', from: '', esg: { peo: '', pla: '', pro: '' }, radar: { on: false, v: [0, 0, 0, 0, 0] }, stk: [], cmp: [], raci: [] };
+    c.l2 = Object.assign(d, c.l2 || {});
+    c.l2.esg = Object.assign({ peo: '', pla: '', pro: '' }, c.l2.esg || {});
+    c.l2.radar = Object.assign({ on: false, v: [0, 0, 0, 0, 0] }, c.l2.radar || {});
+    for (const k of ['stk', 'cmp', 'raci']) if (!Array.isArray(c.l2[k])) c.l2[k] = [];
+    return c.l2;
+  }
+  function itemLabel(c, x) {
+    const bk = { sub: 'subs', tool: 'subs', fixa: 'fixed', fixp: 'fixed' }[x.k] || x.k;
+    let n = x.k === 'Ca' || x.k === 'Cp' ? coreLabel(c, x.k) : x.k === 'Cu' ? t('f.Cu') : x.name ? x.name : t('b.' + bk);
+    if (x.k === 'tool') n = t('sb.tool') + ' · ' + (x.name || t('b.subs'));
+    else if (x.k === 'sub' && x.name) n = t('b.subs') + ' · ' + x.name;
+    if (!biz(c) && sidesOn(c) && (x.k === 'sub' || x.k === 'fixa' || x.k === 'fixp' || x.k === 'tax' || x.k === 'freight') && x.side !== 'both') n += ' (' + t(x.side === 'a' ? 'mm.sa' : 'mm.sp') + ')';
+    return n;
+  }
+  function drvLabel(c, k) {
+    if (k === 'Ca' || k === 'Cp') return coreLabel(c, k);
+    return t({ P: 'f.P', Cu: 'f.Cu', V: biz(c) ? 'f.bV' : 'f.V', capex: 'sv.I', LT: biz(c) ? 'f.bLT' : 'f.LT' }[k] || 'mm.dr.' + k);
+  }
+  function drvVal(c, k, v) {
+    if (v == null) return t('mm.sw.none');
+    if (k === 'V') return nf(v) + '\u00a0' + t('u.peryr');
+    if (k === 'LT') return mos(Math.round(v));
+    if (k === 'capex') return money(v, c);
+    return money(v, c, true) + (k === 'fixp' || k === 'fixa' ? t('u.mo') : t('u.pc'));
+  }
+  function memoData(c) {
+    const e = blank(E.evalCase(c)), f = e.base.f, mc = e.v === 'none' ? null : mcOf(c);
+    const irr = E.irrAnnual(f), dpb = E.discountedPaybackMonth(f, c.r, e.Dv > 0), pi = E.profitabilityIndex(e.base.npv, e.It);
+    const i = Math.pow(1 + num(c.r) / 100, 1 / 12) - 1, disc = [];
+    let s = 0;
+    f.forEach((v, m) => { s += v / Math.pow(1 + i, m); disc.push(s); });
+    return { e, mc, irr, dpb, pi, disc, dec: decisionOf(e, mc), q: E.estimateQualitySummary(c), wf: E.waterfallPV(c), tor: E.tornadoDrivers(c, 5), sw: E.switchoverPoints(c), res: E.reserves(c), pert: E.pertOf(c) };
+  }
+  const atT = (s) => `<h2 class="at">${esc(s)}</h2>`;
+  const pbMemo = (pb) => (pb == null ? t('pb.none') : `${t('mo.m', pb)} · ${pbF(pb)}`);
+  function reportHTML(c) {
+    const D = memoData(c), e = D.e, L = l2Of(c), B = biz(c), q = D.q, N = e.N, fmt = (v) => money(v, c);
+    const date = new Date().toLocaleDateString(loc(), { day: '2-digit', month: 'long', year: 'numeric' });
+    const rev = revLabel(c), cls = t('q.' + q.cls), band = '±' + Math.round(q.band * 100) + '%';
+    const decT = t('mm.d.' + D.dec), col = DEC_COL[D.dec];
+    /* page 1 */
+    const strip = [[t('mm.to'), L.to], [t('mm.from'), L.from], [t('mm.date'), date], [t('mm.base'), `${c.cur} · ${t('f.r')} ${c.r}% · ${c.H} ${t('years')}`], [t('mm.prec'), `${cls} (${band})`]].filter(([, v]) => String(v || '').trim());
+    const kp = [[t('k.npv'), money(e.base.npv, c, true), e.base.npv >= 0 ? 'pos' : 'neg'], [t('k.irr'), D.irr == null ? t('na') : pct(D.irr, 1), ''], [t('mm.pbs'), pbMemo(e.base.pb), ''],
+      [t('k.dpb'), pbMemo(D.dpb), ''], [t('k.pi'), D.pi == null ? t('noinv') : nf(D.pi, 2), ''], [t('k.be'), e.v === 'none' ? '—' : `${pct(e.be, 1)} · ${nf(e.beV)}\u00a0${t('u.peryr')}`, e.be >= 0.3 ? 'pos' : e.be >= 0.1 ? 'att' : 'neg'],
+      [t('mm.capex0'), money(e.It, c, true) + (D.res.on ? ` · ${t('mm.ceil')} ${money(D.res.capexCeilingTotal, c, true)}` : ''), '']];
+    const kpis = `<div class="mk">${kp.map(([k, v, cc]) => `<div class="mkc"><span>${esc(k)}</span><b class="${cc}">${esc(v)}</b></div>`).join('')}</div>`;
+    let sq = '';
+    if (!B) {
+      const a = E.landedA(c), p = E.landedP(c, c.core.Cp), V = num(c.core.per === 'm' ? num(c.core.V) * 12 : c.core.V) || 0;
+      const rows = [[t('mm.sq.pc'), money(a, c, true), money(p, c, true), money(p - a, c, true)], [t('mm.sq.yr'), money(a * e.ann / Math.max(1e-9, a - p) || 0, c), '', ''].slice(0, 0)];
+      rows.push([t('mm.sq.ann'), '', '', sgn(e.ann, c)]);
+      const fa = E.fixedSum ? E.fixedSum(c, 'a') : 0, fp = E.fixedSum ? E.fixedSum(c, 'p') : 0;
+      if (fa || fp) rows.push([t('mm.sq.fix'), money(fa, c) + t('u.mo'), money(fp, c) + t('u.mo'), money(fp - fa, c) + t('u.mo')]);
+      if (e.It) rows.push([t('mm.capex0'), '—', money(e.It, c), money(e.It, c)]);
+      sq = atT(t(p < a ? 'mm.sq.at' : 'mm.sq.at2', money(Math.abs(p - a), c, true), money(Math.abs(e.ann), c))) +
+        `<table class="tb mt"><thead><tr><th></th><th>${esc(sdName(c, 'a'))}</th><th>${esc(sdName(c, 'p'))}</th><th>Δ</th></tr></thead><tbody>${rows.map((r) => `<tr><th>${esc(r[0])}</th>${r.slice(1).map((x) => `<td>${esc(x || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      void V;
+    } else {
+      const u = num(c.core.Cu) + E.subCost(c).total, pr = num(c.core.P);
+      sq = atT(t('mm.sq.biz', money(pr - u, c, true), pr > 0 ? pct((pr - u) / pr, 1) : '—')) +
+        `<table class="tb mt"><tbody><tr><th>${esc(t('f.P'))}</th><td>${esc(money(pr, c, true))}</td></tr><tr><th>${esc(t('f.Cu'))}</th><td>${esc(money(u, c, true))}</td></tr><tr><th>${esc(t('k.bann'))}</th><td>${esc(money(e.ann, c))}</td></tr></tbody></table>`;
+    }
+    const revs = revsOf(c).length > 1 ? `<div class="mrev">${revTable(c, 'tb mt')}</div>` : '';
+    const wfItems = D.wf.items.map((x) => ({ label: t('wf.' + x.k), v: x.v }));
+    const big = D.wf.items.slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
+    const wf = wfItems.length ? atT(t('mm.wf.at', money(e.base.npv, c), big ? t('wf.' + big.k) : '')) + SVGR.waterfall({ items: wfItems, total: { label: t('k.npv'), v: e.base.npv }, fmt, aria: t('mm.wf.t') }) : '';
+    const cc = atT(e.base.pb != null ? t('mm.cc.at', pbF(e.base.pb), D.dpb != null ? pbF(D.dpb) : t('pb.none')) : t('mm.cc.at0')) +
+      SVGR.cumCash({ nom: e.base.cum, disc: D.disc, lt: e.LT, ltLabel: t('mm.lt'), pb: e.base.pb, pbLabel: t('mm.pbs'), dpb: D.dpb, dpbLabel: t('k.dpb'), fmt, xl: (m) => (m ? t('cf.y', m / 12) : 'M0'), aria: t('mm.cc.t') }) +
+      `<p class="lg"><i class="k1"></i>${esc(t('mm.nom'))}<i class="k2"></i>${esc(t('mm.disc'))}<i class="k3"></i>${esc(t('mm.lt'))}</p>`;
+    const p1 = `<section class="pg"><header class="mh"><div class="mhl"><span class="rpe">${brandEmblem(26, { mono: true })}</span><div><p class="rpk">${esc(t('mm.title'))} · ${esc(rev)}</p><h1>${esc(caseName(c))}</h1>
+        <p class="rpm">${esc(t('tpl.' + c.tpl))}${cityOf(c) ? ' · ' + esc(cityOf(c)) : ''}</p></div></div><div class="mseal ${col}"><b>${esc(decT)}</b><small>${esc(t('v.' + e.v))}</small></div></header>
+      ${strip.length ? `<div class="mstrip">${strip.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+      ${atT(t('mm.at', decT, money(e.base.npv, c), e.base.pb != null ? pbF(e.base.pb) : t('pb.none'), D.mc ? nf(D.mc.probPositivePct) + '%' : '—'))}${kpis}
+      <div class="mblk">${sq}${revs}</div><div class="mblk">${wf}</div><div class="mblk">${cc}</div></section>`;
+    /* page 2 */
+    const tor = D.tor.rows.length ? `<div class="mblk">${atT(t('mm.tor.at', drvLabel(c, D.tor.rows[0].k), money(D.tor.rows[0].swing, c)))}${SVGR.tornado({ rows: D.tor.rows.map((r) => ({ label: `${drvLabel(c, r.k)} ±${Math.round(r.r * 100)}%`, lo: r.lo, hi: r.hi })), base: e.base.npv, baseL: t('mm.base0'), lowL: t('mm.low'), highL: t('mm.high'), fmt, aria: t('mm.tor.t') })}</div>` : '';
+    const sws = D.sw.filter((x) => x.value != null);
+    const swT = D.sw.length ? `<div class="mblk">${atT(sws.length ? t('mm.sw.at', drvLabel(c, sws.slice().sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta))[0].k), pct(Math.abs(sws.slice().sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta))[0].delta), 1)) : t('mm.sw.at0'))}
+      <table class="tb mt"><thead><tr><th>${esc(t('mm.sw.item'))}</th><th>${esc(t('mm.sw.base'))}</th><th>${esc(t('mm.sw.zero'))}</th><th>${esc(t('mm.sw.room'))}</th></tr></thead><tbody>${D.sw.map((x) => `<tr><th>${esc(drvLabel(c, x.k))}</th><td>${esc(drvVal(c, x.k, x.base))}</td><td>${esc(drvVal(c, x.k, x.value))}</td><td class="${x.delta == null ? '' : Math.abs(x.delta) < 0.1 ? 'neg' : Math.abs(x.delta) < 0.3 ? 'att' : 'pos'}">${x.delta == null ? '—' : esc((x.delta > 0 ? '+' : '−') + pct(Math.abs(x.delta), 1))}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const scn = [[-0.3, '−30%'], [-0.2, '−20%'], [0, t('rp.base')], [0.15, '+15%']].map(([d, l]) => { const x = d ? E.evalCase(c, -d).at : e.base; return [l, money(x.npv, c), x.pb == null ? t('pb.none') : pbF(x.pb), x.npv >= 0 ? t('rp.viable') : t('rp.not'), x.npv >= 0]; });
+    const neg = scn.filter((x) => !x[4]).map((x) => x[0]);
+    const scT = `<div class="mblk">${atT(neg.length ? t('mm.sc.at', neg.join(', ')) : t('mm.sc.at0'))}<table class="tb mt"><thead><tr><th>${esc(t('mm.sc.v'))}</th><th>${esc(t('k.npv'))}</th><th>${esc(t('k.pb'))}</th><th>${esc(t('rp.status'))}</th></tr></thead><tbody>${scn.map((x) => `<tr><th>${esc(x[0])}</th><td class="${x[4] ? 'pos' : 'neg'}">${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td></tr>`).join('')}</tbody></table></div>`;
+    const I0 = e.It, cone = I0 > 0 ? `<div class="mblk">${atT(t('mm.cone.at', cls, money(I0 * (1 - q.band), c), money(I0 * (1 + q.band), c)))}${SVGR.cone({ stages: [['rom', 0.5], ['bud', 0.25], ['def', 0.1]].map(([k, b]) => ({ label: `${t('q.' + k)} ±${b * 100}%`, lo: I0 * (1 - b), hi: I0 * (1 + b), cur: k === q.cls })), mid: I0, fmt, aria: t('mm.cone.t') })}</div>` : '';
+    const parts = E.SRCS.concat('none').map((k) => ({ label: t('src.' + k), share: q.share[k] || 0, color: SRC_COL[k] }));
+    const qual = q.total > 0 ? `<div class="mblk">${atT(t('mm.q.at', pct((q.share.quote || 0) + (q.share.hist || 0)), pct(q.share.none || 0), cls))}${SVGR.stackBar({ parts, aria: t('mm.q.t') })}
+      ${SVGR.pareto({ items: q.pareto.slice(0, 8).map((x) => ({ label: itemLabel(c, x), v: x.v, color: confCol(x.r), cum: x.cum })), fmt, aria: t('mm.q.p') })}<p class="lg sm">${esc(t('mm.q.lg'))}</p></div>` : '';
+    const mc = D.mc ? `<div class="mblk">${atT(t('mm.mc.at', nf(D.mc.probPositivePct) + '%', money(D.mc.p50, c), money(D.mc.p10, c), money(D.mc.p90, c)))}${SVGR.histogram({ bins: D.mc.bins, p10: D.mc.p10, p50: D.mc.p50, p90: D.mc.p90, fmt, aria: t('mm.mc.t') })}<p class="lg sm">${esc(t('mm.mc.lg', nf(D.mc.n)))}</p></div>` : '';
+    const resB = D.res.on ? `<div class="mblk">${atT(t('mm.res.at', money(D.res.capexCeilingTotal, c), money(D.res.capexBase, c)))}${SVGR.waterfall({ items: [{ label: t('mm.res.b'), v: D.res.capexBase, c: '#334155' }, { label: t('res.ct'), v: D.res.contingencyAmount, c: '#B45309' }, { label: t('res.mr'), v: D.res.managementReserveAmount, c: '#B91C1C' }], total: { label: t('mm.ceil'), v: D.res.capexCeilingTotal }, fmt, h: 200, aria: t('res.t') })}</div>` : '';
+    const pq = D.pert ? `<div class="mblk">${atT(t('mm.pert.at', nf(E.pertExp(c), 1), nf(D.pert.O), nf(D.pert.P)))}${SVGR.dumbbell({ rows: [{ label: t(B ? 'f.bLT' : 'f.LT'), O: num(D.pert.O), M: num(D.pert.M), P: num(D.pert.P), E: E.pertExp(c) }], unit: ' ' + t('u.mos'), eL: 'E', aria: t('pert.t') })}</div>` : '';
+    const p2 = `<section class="pg">${tor}${swT}${scT}${cone}${qual}${mc}${resB}${pq}</section>`;
+    /* page 3 */
+    const LT = e.LT || 0, ms = [{ label: t('mm.ms.ap'), m: 0, sub: 'M0' }];
+    if (!B && LT >= 3) ms.push({ label: t('mm.ms.sup'), m: Math.round(LT * 0.4), sub: t('mo.m', Math.round(LT * 0.4)) });
+    if (LT >= 2) ms.push({ label: t('mm.ms.val'), m: LT - 1, sub: t('mo.m', LT - 1) });
+    ms.push({ label: t(B ? 'mm.ms.open' : 'mm.ms.sop'), m: LT, sub: t('mo.m', LT), c: '#B45309' });
+    if (e.base.pb != null) ms.push({ label: t('mm.pbs'), m: e.base.pb, sub: t('mo.m', e.base.pb), c: '#0F766E' });
+    const tl = `<div class="mblk">${atT(e.base.pb != null ? t('mm.tl.at', t('mo.m', LT), t('mo.m', e.base.pb)) : t('mm.tl.at0', t('mo.m', LT)))}${SVGR.timeline({ ms, N: Math.max(N, e.base.pb || 0) })}</div>`;
+    const esgK = ['peo', 'pla', 'pro'].filter((k) => String(L.esg[k] || '').trim());
+    const esg = esgK.length ? `<div class="mesg">${esgK.map((k) => `<div class="mes ${k}"><b>${esc(t('mm.esg.' + k))}</b><span>${esc(L.esg[k])}</span></div>`).join('')}</div>` : '';
+    const al = alertsOf(c).filter((a) => a.sev !== 'info'), PI = { red: t('mm.pi.hi'), amber: t('mm.pi.md') };
+    const rk = `<div class="mblk">${atT(al.length ? (() => { const hi = al.filter((a) => a.sev === 'red').length; return t((al.length === 1 ? 'mm.rk.at1' : 'mm.rk.at') + (hi ? '' : 'n'), al.length, hi); })() : t('mm.rk.at0'))}${al.length ? `<table class="tb mt rk"><thead><tr><th>${esc(t('mm.rk.r'))}</th><th>${esc(t('mm.rk.pi'))}</th><th>${esc(t('mm.rk.m'))}</th><th>${esc(t('mm.rk.a'))}</th></tr></thead><tbody>` +
+      al.map((a) => `<tr><td>${esc(alertText(a))}</td><td class="${a.sev === 'red' ? 'neg' : 'att'}">${esc(PI[a.sev] || PI.amber)}</td><td>${esc(has('crm.' + a.id) ? t('crm.' + a.id) : t('crm.def'))}</td><td>${esc(t('seat.' + (a.kind === 'risk' ? 'risk' : a.role)))}</td></tr>`).join('') + '</tbody></table>' : ''}</div>`;
+    const AX = ['mm.rd.0', 'mm.rd.1', 'mm.rd.2', 'mm.rd.3', 'mm.rd.4'];
+    const opt = [];
+    if (L.radar.on && L.radar.v.some((v) => num(v) > 0)) opt.push(`<div>${atT(t('mm.rd.at', nf(L.radar.v.reduce((s, v) => s + num(v), 0) / 5, 1)))}${SVGR.radar({ axes: AX.map((k, i) => ({ label: t(k), v: num(L.radar.v[i]) })), max: 5, aria: t('mm.rd.t') })}</div>`);
+    const stk = L.stk.filter((x) => String(x.n || '').trim());
+    if (stk.length) opt.push(`<div>${atT(t('mm.stk.at', stk.filter((x) => num(x.p) >= 3 && num(x.i) >= 3).length))}${SVGR.matrix2x2({ pts: stk.map((x) => ({ label: x.n, x: num(x.i), y: num(x.p) })), xl: t('mm.stk.i'), yl: t('mm.stk.p'), q: [t('mm.stk.q0'), t('mm.stk.q1'), t('mm.stk.q2'), t('mm.stk.q3')], aria: t('mm.stk.t') })}</div>`);
+    const cmp = L.cmp.filter((x) => String(x.n || '').trim());
+    if (cmp.length) opt.push(`<div>${atT(t('mm.cmp.at'))}${SVGR.matrix2x2({ pts: cmp.map((x, i) => ({ label: x.n, x: num(x.x), y: num(x.y), c: i === 0 ? '#0F766E' : '#334155' })), xl: t('mm.cmp.x'), yl: t('mm.cmp.y'), q: [t('mm.cmp.q0'), t('mm.cmp.q1'), t('mm.cmp.q2'), t('mm.cmp.q3')], aria: t('mm.cmp.t') })}</div>`);
+    const raci = L.raci.filter((x) => String(x.t || '').trim());
+    const raT = raci.length ? `<div class="mblk">${atT(t('mm.raci.at', raci.length))}<table class="tb mt"><thead><tr><th>${esc(t('mm.raci.t0'))}</th><th>R</th><th>A</th><th>C</th><th>I</th></tr></thead><tbody>${raci.map((x) => `<tr><th>${esc(x.t)}</th><td>${esc(x.r || '')}</td><td>${esc(x.a || '')}</td><td>${esc(x.c || '')}</td><td>${esc(x.i || '')}</td></tr>`).join('')}</tbody></table></div>` : '';
+    /* audit annex */
+    const lvl = (s) => (s === 'none' ? t('src.none') : s === 'ai' ? t('src.ai') : t('src.' + s));
+    const au = q.pareto.map((x) => [itemLabel(c, x), x.k === 'capex' || x.k === 'tool' || x.k === 'dev' ? money(num(get(c, x.p)), c) : x.k === 'fixa' || x.k === 'fixp' ? money(num(get(c, x.p)), c) + t('u.mo') : x.k === 'tax' || x.k === 'freight' ? (String(get(c, x.p.replace(/\.val$/, '.kind'))) === 'pct' ? nf(get(c, x.p), 2) + '%' : money(num(get(c, x.p)), c, true) + t('u.pc')) : money(num(get(c, x.p)), c, true) + t('u.pc'), x.src]);
+    for (const o of q.other) if (o.src) au.push([o.p === 'core.V' ? drvLabel(c, 'V') : drvLabel(c, 'LT'), o.p === 'core.V' ? nf(o.v) + '\u00a0' + t('u.peryr') : mos(o.v) + (o.pert ? ' · PERT' : ''), o.src]);
+    const auT = `<table class="tb mt au"><thead><tr><th>${esc(t('mm.au.p'))}</th><th>${esc(t('mm.au.v'))}</th><th>${esc(t('mm.au.o'))}</th><th>${esc(t('mm.au.r'))}</th></tr></thead><tbody>${au.map(([a, b, s]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td><td><span class="sb" style="--sc:${SRC_COL[s] || '#94A3B8'}"></span>${esc(s === 'none' ? t('mm.au.none') : lvl(s))}</td><td>±${Math.round((E.SRC[s] || 0.4) * 100)}%</td></tr>`).join('')}</tbody></table>`;
+    const m0 = ui.months; ui.months = false;
+    const cf = cashTable(c, Object.assign({}, e, { at: e.base, d: E.detail(c, 0) })).replace('class="cf"', 'class="cft"');
+    ui.months = m0;
+    const ap = `<table class="tb mt apr"><thead><tr><th>${esc(t('mm.ap.role'))}</th><th>${esc(t('mm.ap.name'))}</th><th>${esc(t('mm.ap.date'))}</th><th>${esc(t('mm.ap.sig'))}</th></tr></thead><tbody>${['mm.ap.r0', 'mm.ap.r1', 'mm.ap.r2'].map((k) => `<tr><th>${esc(t(k))}</th><td></td><td></td><td></td></tr>`).join('')}</tbody></table>`;
+    const vr = (revsOf(c).length ? revsOf(c) : [{ n: t('rv.base'), dt: new Date().toISOString().slice(0, 10) }]).map((r, i) => `<tr><th>${esc(r.n || t('rv.n', i))}</th><td>${esc(r.dt || '')}</td><td>${esc(i === (c.rev || 0) ? t('mm.vc.cur') : '')}</td></tr>`).join('');
+    const p3 = `<section class="pg">${tl}${esg}${rk}${opt.length ? `<div class="mblk mopt">${opt.join('')}</div>` : ''}${raT}
+      <div class="mblk ann"><h2 class="at">${esc(t('mm.au.t'))}</h2><h3>${esc(t('mm.au.h1'))}</h3>${auT}<h3>${esc(t('mm.au.h2'))}</h3><div class="tw">${cf}</div>
+      <h3>${esc(t('mm.au.h3'))}</h3>${ap}<h3>${esc(t('mm.au.h4'))}</h3><table class="tb mt"><thead><tr><th>${esc(t('rv.h.rev'))}</th><th>${esc(t('mm.ap.date'))}</th><th></th></tr></thead><tbody>${vr}</tbody></table></div>
+      <footer class="rpf mft">${esc(t('mm.foot'))}</footer></section>`;
+    return p1 + p2 + p3;
+  }
+  /* Clean text for WhatsApp or e-mail. */
   function reportText(c) {
-    const e = blank(E.evalCase(c));
-    return [`${t('rp.title')}: ${caseName(c)}`, `${t('v.' + e.v)}: ${vSub(e)}`, `${t('k.npv')}: ${money(e.base.npv, c, true)}`,
-      `${t('k.pb')}: ${pbF(e.base.pb)}`, `${t('sv.I')}: ${money(e.I, c, true)}`].concat(e.Dv ? [`${t('b.dev')}: ${money(e.Dv, c, true)}`] : []).concat([`${t('f.r')}: ${c.r}%`, `${t('f.H')}: ${c.H} ${t('years')}`,
-      `${t('k.be')}: ${pct(e.be, 1)} (${nf(e.beV)}\u00a0${t('u.peryr')})`, `${t('k.roi')}: ${e.roi == null ? t('noinv') : pct(e.roi)}`])
-      .concat(gapsOf(c).length ? [`${t('gap.t')}: ${gapsOf(c).map((x) => gapName(c, x.k)).join(', ')}`] : []).join('\n');
+    const D = memoData(c), e = D.e, al = alertsOf(c).filter((a) => a.sev !== 'info').sort((a, b) => (a.sev === 'red' ? -1 : 0) - (b.sev === 'red' ? -1 : 0));
+    const L = [`${t('mm.title')}: ${caseName(c)} (${revLabel(c)})`, `${t('mm.dec')}: ${t('mm.d.' + D.dec)}`, `${t('k.npv')}: ${money(e.base.npv, c, true)}`,
+      `${t('k.irr')}: ${D.irr == null ? t('na') : pct(D.irr, 1)}`, `${t('k.pb')}: ${pbMemo(e.base.pb)}`];
+    if (D.mc) L.push(`${t('mm.p50')}: ${money(D.mc.p50, c)} · ${t('rb.prob')}: ${nf(D.mc.probPositivePct)}%`);
+    if (al.length) L.push(`${t('mm.mrisk')}: ${alertText(al[0])}`);
+    L.push(`${t('mm.prec')}: ${t('q.' + D.q.cls)} (±${Math.round(D.q.band * 100)}%)`);
+    return L.join('\n');
+  }
+  /* Optional blocks, edited beside the memo; they never print. */
+  function drawerHTML(c) {
+    const L = l2Of(c), inp = (k, v, ph, ty) => `<input type="${ty || 'text'}" data-l2="${k}" value="${esc(v == null ? '' : v)}"${ph ? ` placeholder="${esc(ph)}"` : ''}${ty === 'number' ? ' min="0" max="5" step="1" inputmode="numeric"' : ''} aria-label="${esc(ph || k)}">`;
+    const list = (k, cols, add) => `<div class="dl">${L[k].map((x, i) => `<div class="dr">${cols.map(([f, ph, ty]) => inp(`${k}.${i}.${f}`, x[f], ph, ty)).join('')}<button class="x" data-a="l2-del" data-v="${k}:${i}" aria-label="${esc(t('ln.del', ''))}">${ICON.x}</button></div>`).join('')}<button class="chip mk" data-a="l2-add" data-v="${k}">${ICON.plus}<span>${esc(t(add))}</span></button></div>`;
+    return `<aside class="rdraw" aria-label="${esc(t('mm.dw.t'))}"><details${ui.drawer ? ' open' : ''} id="rdw"><summary>${esc(t('mm.dw.t'))}</summary><p class="sm mut">${esc(t('mm.dw.d'))}</p>
+      <h4>${esc(t('mm.dw.h0'))}</h4><div class="dg">${inp('to', L.to, t('mm.to'))}${inp('from', L.from, t('mm.from'))}</div>
+      <h4>${esc(t('mm.dw.esg'))}</h4><div class="dg">${['peo', 'pla', 'pro'].map((k) => inp('esg.' + k, L.esg[k], t('mm.esg.' + k))).join('')}</div>
+      <h4>${esc(t('mm.rd.t'))}</h4><label class="dck"><input type="checkbox" data-l2="radar.on"${L.radar.on ? ' checked' : ''}> ${esc(t('mm.dw.on'))}</label>${L.radar.on ? `<div class="dg">${[0, 1, 2, 3, 4].map((i) => `<label>${esc(t('mm.rd.' + i))} (0–5)${inp('radar.v.' + i, L.radar.v[i], '', 'number')}</label>`).join('')}</div>` : ''}
+      <h4>${esc(t('mm.stk.t'))}</h4>${list('stk', [['n', t('mm.dw.name')], ['p', t('mm.stk.p') + ' 1–5', 'number'], ['i', t('mm.stk.i') + ' 1–5', 'number']], 'mm.dw.add')}
+      <h4>${esc(t('mm.cmp.t'))}</h4>${list('cmp', [['n', t('mm.dw.name')], ['x', t('mm.cmp.x') + ' 1–5', 'number'], ['y', t('mm.cmp.y') + ' 1–5', 'number']], 'mm.dw.add')}
+      <h4>${esc(t('mm.raci.t'))}</h4>${list('raci', [['t', t('mm.raci.t0')], ['r', 'R'], ['a', 'A'], ['c', 'C'], ['i', 'I']], 'mm.dw.add')}</details></aside>`;
   }
   function openReport() {
     const c = curCase();
     if (!c) return;
-    rep.innerHTML = `<div class="rtool"><button class="btn" data-a="rclose">${t('rp.close')}</button><span class="grow"></span><button class="btn" data-a="rcopy" id="rcopy">${t('rp.copy')}</button>
-      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn pri" data-a="rprint">${t('rp.print')}</button></div>
-      <p class="rnote" id="rnote" hidden>${t('rp.pnote')}</p><article class="rp" id="rp">${reportHTML(c)}</article>`;
+    rep.innerHTML = `<div class="rtool"><button class="btn" data-a="rclose">${t('rp.close')}</button><span class="grow"></span><button class="btn" data-a="rcopy" id="rcopy">${t('mm.copy')}</button>
+      <button class="btn" data-a="rdl">${t('rp.dl')}</button><button class="btn pri" data-a="rprint">${t('mm.print')}</button></div>
+      <p class="rnote" id="rnote" hidden>${t('rp.pnote')}</p>${drawerHTML(c)}<article class="rp mm" id="rp">${reportHTML(c)}</article>`;
     rep.hidden = false;
     document.body.classList.add('rp-open');
     rep.scrollTop = 0;
+  }
+  let repT = 0;
+  function repaintMemo(c, drawer) {
+    clearTimeout(repT);
+    repT = setTimeout(() => {
+      const a = document.getElementById('rp');
+      if (a) a.innerHTML = reportHTML(c);
+      if (drawer) { const d = rep.querySelector('.rdraw'), f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.l2 : null; if (d) { d.outerHTML = drawerHTML(c); if (f) { const n = rep.querySelector(`[data-l2="${f}"]`); if (n) n.focus(); } } }
+    }, drawer ? 0 : 250);
   }
   function closeReport() { rep.hidden = true; rep.innerHTML = ''; document.body.classList.remove('rp-open'); }
 
@@ -2052,7 +2328,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function go(view) { S.view = view; resetSim(); render(); if (view === 'agent') scrollChat(); else window.scrollTo(0, 0); }
   function openCase(id) {
     const c = S.cases.find((x) => x.id === id);
-    S.cid = id; editAct = null; resetSim();
+    S.cid = id; editAct = null; resetSim(); ui.side = 'p'; ui.cmpOpen = false;
     if (c && !c.done) { S.step = S.step || 0; go('setup'); } else go('case');
   }
   function addCase(c) { c.id = uid(); S.cases.unshift(c); return c; }
@@ -2062,22 +2338,23 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     render(); window.scrollTo(0, 0);
   }
   function addLine(c, k, key) {
-    const B = biz(c), pre = PRE[k][B ? 'biz' : 'swap'].find((x) => x[0] === key), arr = arrOf(c, k);
+    const B = biz(c), pre = PRE[k][B ? 'biz' : 'swap'].find((x) => x[0] === key), arr = arrOf(c, k), sd = sideOf(c);
+    const sdOf = (ps) => (ps === 'both' ? 'both' : sd || ps || 'a');
     c.blocks[k].on = true; markAns(c, k);
     const name = key ? t('pl.' + key) : '';
     if (k === 'capex') { if (!arr.length && c.blocks.capex.I) arr.push(item(t('b.capex'), c.blocks.capex.I)); arr.push(item(name, 0)); }
-    else if (k === 'subs') arr.push({ id: uid(), name: '', q: 1, val: 0, tool: 0, mode: 'pai', tax: 0, log: 0 });
+    else if (k === 'subs' || k === 'subsA') arr.push({ id: uid(), name: '', q: 1, val: 0, tool: 0, mode: 'pai', tax: 0, log: 0 });
     else if (k === 'freight' && !B && (key === 'sea' || key === 'air')) {
-      arr.push(cost(name, pre[1], pre[2], pre[3] || 'a'));
+      arr.push(cost(name, pre[1], pre[2], sdOf(pre[3])));
       const tb = c.blocks.tax;
-      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], pre[3] || 'a')); ui.taxHint = c.id; }
+      if (!tb.on || !tb.lines.length) { const ii = PRE.tax.swap[0]; tb.on = true; if (!tb.lines.length) tb.lines.push(cost(t('pl.' + ii[0]), ii[1], ii[2], sdOf(pre[3]))); ui.taxHint = c.id; }
       render(true); flash(document.getElementById('blk-tax'), 'snap');
       return;
     }
     else if (k === 'fixed') arr.push(fixl(name, 0, 0));
-    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, 'p'));
+    else if (isOpq(k)) arr.push(cost(name, pre ? pre[1] : 'unit', 0, B ? 'p' : sdOf(pre ? pre[3] : 'p')));
     else if (k === 'dev') arr.push({ id: uid(), name, kind: pre ? pre[1] : 'val', ph: pre ? pre[2] : 'dev', h: 0, val: 0 });
-    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, pre ? pre[3] || 'a' : 'a'));
+    else arr.push(cost(name, pre ? pre[1] : 'pct', pre ? pre[2] : 0, B ? 'a' : sdOf(pre ? pre[3] : null)));
     render(true);
     const ins = $$(`[data-k^="${arrPath(k)}.${arr.length - 1}."]`).filter((x) => x.type !== 'text' && x.tagName === 'INPUT');
     const target = key ? ins[ins.length - 1] : $(`[data-k="${arrPath(k)}.${arr.length - 1}.name"]`);
@@ -2091,29 +2368,32 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const onSd = (l, s) => !l.side || l.side === 'both' || l.side === s;
   const blkLines = (c, k) => { const b = c.blocks && c.blocks[k]; return b && b.on && Array.isArray(b.lines) ? b.lines : []; };
   function cmpRows(c) {
-    const a0 = num(c.core.Ca), p0 = num(c.core.Cp), sc = E.subCost(c), pb = p0 + sc.pai;
-    const pc = [{ n: t('cmp.base'), a: a0, p: p0, ga: 'core:core.Ca', gp: 'core:core.Cp' }];
-    if (sc.total > 0) pc.push({ n: t('b.subs'), a: null, p: sc.total, gp: 'core:' });
+    const a0 = num(c.core.Ca), p0 = num(c.core.Cp), sc = E.subCost(c), sa = E.subCost(c, 'a'), pb = p0 + sc.pai, ab = a0 + sa.pai;
+    const pc = [{ n: t('cmp.base'), a: a0, p: p0, ga: 'a|core:core.Ca', gp: 'p|core:core.Cp' }];
+    if (sc.total > 0 || sa.total > 0) pc.push({ n: t('b.subs'), a: sa.total > 0 ? sa.total : null, p: sc.total > 0 ? sc.total : null, ga: 'a|core:', gp: 'p|core:' });
     const add = (k, step, l, i) => {
       const amt = (s2, base) => (onSd(l, s2) ? (l.kind === 'unit' ? num(l.val) : (base * num(l.val)) / 100) : null);
       const g = `${step}:blocks.${k}.lines.${i}.val`;
-      pc.push({ n: l.name || t('b.' + k), a: amt('a', a0), p: amt('p', pb), ga: g, gp: g });
+      pc.push({ n: l.name || t('b.' + k), a: amt('a', ab), p: amt('p', pb), ga: 'a|' + g, gp: 'p|' + g });
     };
     for (const k of ['freight', 'tax']) blkLines(c, k).forEach((l, i) => add(k, 'tax', l, i));
     for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => { if (l.kind === 'unit') add(k, 'opq', l, i); });
-    pc.push({ n: t('cmp.tot'), a: E.landed(c, 'a', a0), p: E.landedP(c, p0), tot: 1 });
+    pc.push({ n: t('cmp.tot'), a: E.landedA(c), p: E.landedP(c, p0), tot: 1 });
     const mo = [];
-    blkLines(c, 'fixed').forEach((l, i) => mo.push({ n: l.name || t('b.fixed'), a: num(l.a), p: num(l.p), ga: `fixed:blocks.fixed.lines.${i}.a`, gp: `fixed:blocks.fixed.lines.${i}.p` }));
+    blkLines(c, 'fixed').forEach((l, i) => mo.push({ n: l.name || t('b.fixed'), a: num(l.a), p: num(l.p), ga: `a|fixed:blocks.fixed.lines.${i}.a`, gp: `p|fixed:blocks.fixed.lines.${i}.p` }));
     for (const k of E.OPQ) blkLines(c, k).forEach((l, i) => {
       if (l.kind !== 'mo') return;
       const g = `opq:blocks.${k}.lines.${i}.val`;
-      mo.push({ n: l.name || t('b.' + k), a: onSd(l, 'a') ? num(l.val) : null, p: onSd(l, 'p') ? num(l.val) : null, ga: g, gp: g });
+      mo.push({ n: l.name || t('b.' + k), a: onSd(l, 'a') ? num(l.val) : null, p: onSd(l, 'p') ? num(l.val) : null, ga: 'a|' + g, gp: 'p|' + g });
     });
     if (mo.length) mo.push({ n: t('cmp.tmo'), a: E.fixedSum(c, 'a'), p: E.fixedSum(c, 'p'), tot: 1 });
     return { pc, mo };
   }
   function cmpHTML(c) {
     if (biz(c)) return '';
+    return `<section class="card cmp" id="cmp"><div class="ch-head"><h2>${esc(t('cmp.t'))}</h2></div><p class="mut sm">${esc(t('cmp.d'))}</p>${cmpTable(c)}</section>`;
+  }
+  function cmpTable(c) {
     const { pc, mo } = cmpRows(c);
     const cell = (v, g) => (v == null ? `<span class="mut">—</span>` : g ? `<button class="cmpv" data-a="cmp-go" data-v="${esc(g)}" aria-label="${esc(t('cmp.edit'))}">${esc(money(v, c, true))}</button>` : `<b>${esc(money(v, c, true))}</b>`);
     const diff = (r) => {
@@ -2123,9 +2403,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     };
     const row = (r) => `<tr class="${r.tot ? 'tot' : ''}"><th scope="row">${esc(r.n)}</th><td>${cell(r.a, r.ga)}</td><td>${cell(r.p, r.gp)}</td>${diff(r)}</tr>`;
     const sec = (x) => `<tr class="sec"><th colspan="4" scope="colgroup">${esc(x)}</th></tr>`;
-    return `<section class="card cmp" id="cmp"><div class="ch-head"><h2>${esc(t('cmp.t'))}</h2></div><p class="mut sm">${esc(t('cmp.d'))}</p>
-      <div class="cmpw"><table class="cmpt"><thead><tr><th scope="col">${esc(t('cmp.item'))}</th><th scope="col">${esc(coreSide(c, 'a'))}</th><th scope="col">${esc(coreSide(c, 'p'))}</th><th scope="col">${esc(t('cmp.diff'))}</th></tr></thead>
-      <tbody>${sec(t('cmp.pc'))}${pc.map(row).join('')}${mo.length ? sec(t('cmp.mo')) + mo.map(row).join('') : ''}</tbody></table></div></section>`;
+    return `<div class="cmpw"><table class="cmpt"><thead><tr><th scope="col">${esc(t('cmp.item'))}</th><th scope="col">${esc(sdName(c, 'a'))}</th><th scope="col">${esc(sdName(c, 'p'))}</th><th scope="col">${esc(t('cmp.diff'))}</th></tr></thead>
+      <tbody>${sec(t('cmp.pc'))}${pc.map(row).join('')}${mo.length ? sec(t('cmp.mo')) + mo.map(row).join('') : ''}</tbody></table></div>`;
   }
   const FKINDS = ['save', 'warn', 'good'];
   const findsOf = (c) => (Array.isArray(c.finds) ? c.finds : (c.finds = []));
@@ -2514,7 +2793,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         $$('#' + hid(v)).forEach((x) => (x.hidden = !ui.help[v]));
         break;
       }
-      case 'tpl': { const n = addCase(PRESET[v]()); S.cid = n.id; S.step = 0; ui.adv = null; go('setup'); break; }
+      case 'tpl': { const n = addCase(PRESET[v]()); S.cid = n.id; S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); break; }
+      case 'side': ui.side = v === 'a' ? 'a' : 'p'; ui.adv = null; render(true); { const tb = $(`.sdt[data-v="${ui.side}"]`); if (tb) tb.focus(); } break;
+      case 'cmp-open': ui.cmpOpen = true; render(true); { const x = $('#cmpm [data-a="cmp-close"]'); if (x) x.focus(); } break;
+      case 'cmp-close': ui.cmpOpen = false; render(true); break;
+      case 'rev-add': revAdd(c); ui.side = 'p'; render(true); { const f = $('.rvn input'); if (f) { f.focus(); if (f.select) f.select(); } } break;
+      case 'rev-go': revGo(c, +v); ui.adv = null; resetSim(); render(true); break;
+      case 'subs-copy': {
+        const toA = v === 'a', from = toA ? subsBlk(c).items : c.blocks.subsA.items, to = toA ? c.blocks.subsA : subsBlk(c);
+        to.on = true; markAns(c, toA ? 'subsA' : 'subs');
+        from.forEach((x) => to.items.push(Object.assign(clone(x), { id: uid(), tool: toA ? 0 : num(x.tool) })));
+        render(true); break;
+      }
       case 'open': openCase(v); break;
       case 'train': ui.learnTab = 'train'; go('learn'); break;
       case 'learn': ui.menu = false; ui.learnTab = ui.learnTab || 'guides'; go('learn'); break;
@@ -2544,12 +2834,14 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'next': c.example = c.example; stepTo((S.step || 0) + 1); break;
       case 'prev': stepTo((S.step || 0) - 1); break;
       case 'goto': stepTo(+v); break;
-      case 'edit': S.step = +v || 0; ui.adv = null; go('setup'); break;
+      case 'edit': S.step = +v || 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); break;
       case 'finish': case 'tocase': c.done = true; go('case'); break;
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
       case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
       case 'cmp-go': {
+        if (/^[ap]\|/.test(v)) { ui.side = v[0]; v = v.slice(2); }
+        ui.cmpOpen = false;
         const j = v.indexOf(':'), stp = v.slice(0, j), key = v.slice(j + 1), k2 = stepsOf(c).indexOf(stp);
         S.step = k2 >= 0 ? k2 : 0; ui.adv = null; go('setup');
         const f = key && document.querySelector(`[data-k="${key}"]`);
@@ -2569,7 +2861,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'sreset': sim.playing = false; cancelAnimationFrame(raf); sim.m = 0; updateSim(); break;
       case 'speed': sim.speed = +v; updateSim(); break;
       case 'drop': c.sens = +v; $('#s-drop').value = v; update(true); save(); break;
-      case 'toggle': set(c, v, !get(c, v)); pulseSrc = null; render(true); break;
+      case 'toggle': {
+        set(c, v, !get(c, v)); pulseSrc = null;
+        const q = c.core && c.core.pert;
+        if (v === 'core.pert.on' && q && q.on && !num(q.O) && !num(q.M) && !num(q.P)) { const L = num(c.core.LT); q.O = Math.max(0, Math.round(L * 0.8)); q.M = L; q.P = Math.round(L * 1.5); c.core.LT = Math.round(E.pertExp(c)); }
+        render(true); break;
+      }
       case 'clear': {
         const B = biz(c), b = c.blocks;
         c.core = { Ca: 0, Cp: 0, V: 0, per: c.core.per, LT: 0, R: 0, P: 0, Cu: 0 };
@@ -2592,6 +2889,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'report': openReport(); break;
       case 'rclose': closeReport(); break;
       case 'rprint': $('#rnote').hidden = false; try { window.print(); } catch (err) { /* blocked in this frame */ } break;
+      case 'l2-add': { const L = l2Of(c), row = { stk: { n: '', p: 3, i: 3 }, cmp: { n: '', x: 3, y: 3 }, raci: { t: '', r: '', a: '', c: '', i: '' } }[v]; if (row) { L[v].push(row); ui.drawer = true; save(); repaintMemo(c, true); } break; }
+      case 'l2-del': { const [k, i] = v.split(':'), L = l2Of(c); if (L[k]) { L[k].splice(+i, 1); ui.drawer = true; save(); repaintMemo(c, true); } break; }
       case 'rcopy':
         try { navigator.clipboard.writeText(reportText(c)).then(() => { b.textContent = t('rp.copied'); }, () => {}); } catch (err) { /* refused */ }
         break;
@@ -2705,6 +3004,15 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (ev.key === 'Enter' && ev.target.id === 'ag-in' && (ev.ctrlKey || ev.metaKey || (!ev.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches))) { ev.preventDefault(); act('ag-send'); }
   });
   document.addEventListener('submit', (ev) => { if (ev.target && ev.target.id === 'lg-form') { ev.preventDefault(); loginGo(); } });
+  rep.addEventListener('input', (ev) => {
+    const el = ev.target, k = el.dataset && el.dataset.l2, c = curCase();
+    if (!k || !c) return;
+    l2Of(c);
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.max(0, Math.min(5, +el.value || 0)) : el.value;
+    set(c.l2, k, v); ui.drawer = true; save();
+    repaintMemo(c, el.type === 'checkbox');
+  });
+  rep.addEventListener('toggle', (ev) => { if (ev.target && ev.target.id === 'rdw') ui.drawer = ev.target.open; }, true);
   app.addEventListener('input', (ev) => {
     const el = ev.target, c = curCase();
     if (el.id === 'xr-in') { syncInput(el); if (micOn(el.id)) micS.base = el.value; return; }
@@ -2735,6 +3043,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const def = isCh() && chDef(S.chid), lev = def && def.lev[k];
     if (lev) v = Math.min(lev[1], Math.max(lev[0], v));
     pset(c, k, v);
+    if (/^core\.pert\.[OMP]$/.test(k)) { c.core.LT = Math.round(E.pertExp(c)); const lt = document.getElementById('f-core-LT'); if (lt) lt.value = c.core.LT; }
     if (k.startsWith('finds.')) paintFinds(c);
     if (c.example && el.type !== 'text') c.example = c.example;
     $$(`[data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== 'range') x.value = v; else if (x !== el) x.value = v; });
@@ -2754,8 +3063,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (S.view === 'setup' && el.dataset.k && !(ui.xr && ui.xr.open)) setTimeout(paintXR, 0);
     if (el.id === 'evtog') { const s = sess(c); if (s) { s.ev = el.checked; save(); } return; }
     if (el.id === 'cfm') { ui.months = el.checked; update(false); return; }
+    if (el.dataset.src) { E.setSrc(c, el.dataset.src, el.value); el.className = 'srcs' + (el.value ? ' s-' + el.value : ''); save(); if (S.view === 'case') paintRobust(c); return; }
     const k = el.dataset.k;
     if (!k) return;
+    if (/^revs\.\d+\.n$/.test(k)) { const i = +k.split('.')[1], pl = $(`.rvp[data-v="${i}"]`); if (pl) pl.textContent = el.value || t('rv.n', i); save(); return; }
     if (el.tagName === 'SELECT') {
       set(c, k, k === 'H' ? +el.value : el.value);
       if (k === 'H') resetSim();
@@ -2774,6 +3085,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (ev.key !== 'Escape') return;
     if (ui.login) { closeLogin(); return; }
     if (ui.menu) { ui.menu = false; paintUser(); const u = $('#userb'); if (u) u.focus(); return; }
+    if (ui.cmpOpen) { ui.cmpOpen = false; render(true); return; }
     if (briefState) closeBrief(); else if (!rep.hidden) closeReport();
   });
   setInterval(() => {
