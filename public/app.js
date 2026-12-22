@@ -729,7 +729,7 @@
     txt('sd-a', money(a, c, true) + t('u.pc')); txt('sd-p', money(p, c, true) + t('u.pc'));
     d.className = 'sdd' + (dl < -0.005 ? ' pos' : dl > 0.005 ? ' neg' : '');
     d.innerHTML = `<span>Δ <b class="n">${esc((dl > 0 ? '+' : '') + money(dl, c, true) + t('u.pc'))}</b> (${esc((pc > 0 ? '+' : pc < 0 ? '−' : '') + pct(Math.abs(pc), 1))})</span><span>${esc(t('sd.yr'))} <b class="n">${esc(sgn(e.ann, c))}</b></span>` +
-      `<span>${esc(t('k.pb'))} <b class="n">${esc(pbF(e.base.pb))}</b></span><button class="chip" data-a="cmp-open">⇄ <span>${esc(t('sd.cmp'))}</span></button>`;
+      `<span>${esc(t('k.pb'))} <b class="n">${esc(pbF(e.base.pb))}</b></span><button class="chip cmpb" data-a="cmp-open">⇄ <span>${esc(t('sd.cmp'))}</span></button>`;
   }
   const sdNote = (c, key, to) => `<div class="sdnote"><p>${esc(t(key, sdName(c, to || 'p')))}</p>${to ? `<button class="btn sm" data-a="side" data-v="${to}">${esc(t('sd.go', sdName(c, to)))}</button>` : ''}</div>`;
   const sdRef = (c) => `<p class="sdref">${esc(t('sd.ref', sdName(c, 'a'), money(E.landedA(c), c, true) + t('u.pc')))} <button class="lnk" data-a="side" data-v="a">${esc(t('sd.edit'))}</button></p>`;
@@ -1949,7 +1949,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const VS = self.FBCSTT;
   const inClaudeV = !!(window.claude && window.claude.use);
   let stt = null, sttNs = null, ttsNs = null, voiceChecked = !inClaudeV, pendingVoice = false, sayKey = null;
-  const micS = { for: null, state: 'idle', base: '', orig: '', discard: false, note: null, noteFor: null, voice: {}, sheet: null, t0: 0, awake: false, lively: false, sendAfter: false };
+  const micS = { for: null, state: 'idle', base: '', orig: '', discard: false, note: null, noteFor: null, voice: {}, sheet: null, t0: 0, awake: false, lively: false, sendAfter: false, sid: 0 };
   let wakeL = null, recTick = 0, livelyT = 0;
   // Keeps the screen on while recording, where the browser allows it (Screen Wake Lock).
   function wakeOn() {
@@ -2028,9 +2028,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (micOn(id)) { if (stt) stt.stop(); return; }
     if (!stt || !stt.available) { micSheet(id); paintMic(); return; }
     if (micS.state !== 'idle') stt.stop();
+    const sid = ++micS.sid; // a new recording; anything from an older one is ignored
     const p = stt.start({ // straight from the click: nothing is awaited before it
-      onPartial: (tx) => { const e2 = $('#' + micS.for); if (!e2 || micS.discard) return; e2.value = joinTxt(micS.base, tx ? ' ' + tx : ''); syncInput(e2); liveBump(); },
-      onFinal: (tx) => { if (micS.discard) return; const e2 = $('#' + micS.for); micS.base = joinTxt(micS.base, tx); micS.voice[micS.for] = true; if (e2) { e2.value = micS.base; syncInput(e2); } liveBump(); },
+      onPartial: (tx) => { const e2 = $('#' + micS.for); if (!e2 || micS.discard || sid !== micS.sid) return; e2.value = joinTxt(micS.base, tx ? ' ' + tx : ''); syncInput(e2); liveBump(); },
+      onFinal: (tx) => { if (micS.discard || sid !== micS.sid) return; const e2 = $('#' + micS.for); micS.base = joinTxt(micS.base, tx); micS.voice[micS.for] = true; if (e2) { e2.value = micS.base; syncInput(e2); } liveBump(); },
       onState: (st, reason) => {
         const who = micS.for, was = micS.state;
         micS.state = st;
@@ -2064,6 +2065,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     });
   }
   function micHalt() { if (stt && micS.state !== 'idle') { micS.discard = true; stt.stop(); } }
+  /* After a send: stop listening, drop what was heard, and start from an empty box. The mic only comes back on a new tap. */
+  function micDrop(id) { if (micS.for === id) { micS.sid++; micHalt(); micS.base = ''; micS.orig = ''; } micS.voice[id] = false; }
   // Read aloud
   function sayBtn(key) {
     const on = sayKey === key;
@@ -2082,6 +2085,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   function sayTextOf(key) {
     if (key === 'adv') return ui.adv && ui.adv.res ? ui.adv.res.answer : '';
+    if (/^eng:/.test(key)) { const m = S.eng && S.eng.msgs && S.eng.msgs[+key.slice(4)]; return m && m.role === 'engineer' ? m.text : ''; }
     const c = curCase(), m = c && c.chat && c.chat[+key.split(':')[1]];
     if (!m) return '';
     return [m.text].concat((m.q || []).map((q, i) => `${i + 1}. ${q}`)).join(' ');
@@ -3341,7 +3345,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   });
   app.addEventListener('toggle', (ev) => {
     const el = ev.target;
-    if (S && S.view === 'fcr' && el && el.classList) { if (el.classList.contains('fcr-pa')) fcrS().paOpen = el.open; if (el.classList.contains('fcr-more')) fcrS().moreOpen = el.open; if (el.classList.contains('fcr-op')) fcrS().opOpen = el.open; }
+    if (S && S.view === 'fcr' && el && el.classList) { if (el.classList.contains('fcr-adv')) fcrS().advOpen = el.open; if (el.classList.contains('fcr-more')) fcrS().moreOpen = el.open; if (el.classList.contains('fcr-op')) fcrS().opOpen = el.open; }
   }, true);
   app.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.id === 'adv-q') { ev.preventDefault(); act('advask'); }
@@ -3561,6 +3565,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function fcrHTML() {
     if (!FC) return `<div class="bar2"><button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button></div><p class="mut">${t('fcr.noeng')}</p>`;
     const st = fcrS(), f = st.cur, cu = f.cur, sy = fcrSopY(f), yph = sy ? String(sy) : '';
+    const advOpen = st.advOpen === true || (st.advOpen !== false && !!(f.why || f.img || f.extra.length));
     const yrF = (k, v, lab) => fcrField(k, t('fcr.pay.y'), v, { min: 2026, max: 2100, step: 1, ph: yph, cls: 'fcr-yr', hint: lab });
     const costRow = (k, label, extra) => `<div class="fcr-cr"><span class="fcr-cn">${esc(label)}</span>${fcrField(k + '.val', t('fcr.c.val', cu), f[k].val, { unit: cu })}${yrF(k + '.year', f[k].year)}${extra || ''}</div>`;
     const c = fcrCosts(f);
@@ -3579,9 +3584,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         ${fcrField('confidence', t('fcr.conf'), f.confidence, { sel: [['', t('fcr.conf.ph')], ['Low', t('fcr.conf.Low')], ['Med', t('fcr.conf.Med')], ['High', t('fcr.conf.High')]] })}
         ${fcrField('part', t('fcr.part'), f.part, { type: 'text', ph: t('fcr.part.ph') })}</div>
         ${fcrField('note', t('fcr.note'), f.note, { area: 1, ph: t('fcr.note.ph') })}
-        ${fcrField('why', t('fcr.why'), f.why, { area: 1, ph: t('fcr.why.ph') })}
-        <div class="fcr-img">${f.img ? `<img src="${esc(f.img)}" alt="${esc(t('fcr.img.alt'))}"><button class="btn sm ghost" data-a="fcr-imgdel">${ICON.trash}<span>${t('fcr.img.del')}</span></button>` : ''}
-          <label class="btn sm"><input type="file" id="fcr-img" accept="image/*" hidden>${ICON.plus}<span>${t(f.img ? 'fcr.img.chg' : 'fcr.img.add')}</span></label><small class="mut">${t('fcr.img.h')}</small></div></section>
+        </section>
       <section class="card fcr-b"><h2 class="fcr-h"><span>02</span>${t('fcr.s2')}</h2><div class="fcr-g2">
         ${fcrField('current', t('fcr.cur', cu), f.current, { req: 1, unit: cu })}${fcrField('future', t('fcr.fut', cu), f.future, { req: 1, unit: cu })}
         ${fcrField('qty', t('fcr.qty'), f.qty, { req: 1, unit: t('fcr.qty.u') })}${fcrField('cur', t('fcr.ccy'), cu, { sel: FCR_CURS.map((k) => [k, k]) })}</div>
@@ -3590,12 +3593,19 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <section class="card fcr-b"><h2 class="fcr-h"><span>03</span>${t('fcr.s3')}</h2>
         <div class="fcr-cr"><span class="fcr-cn">${t('fcr.c.dev')}</span>${fcrField('dev.h', t('fcr.c.h'), f.dev.h, { unit: 'h' })}${fcrField('dev.rate', t('fcr.c.rate', cu), f.dev.rate, { unit: cu + '/h' })}
           <div class="fld"><span class="sm mut">${t('fcr.c.tot')}</span><b class="fcr-dt" id="fcr-dt">${esc(fMo(c.dev, f))}</b></div>${yrF('dev.year', f.dev.year)}</div>
-        ${costRow('sup', t('fcr.c.sup'))}${costRow('tool', t('fcr.c.tool'))}${costRow('mfg', t('fcr.c.mfg'))}${xs}
-        <button class="btn sm" data-a="fcr-xadd">${ICON.plus}<span>${t('fcr.x.add')}</span></button>
+        ${costRow('sup', t('fcr.c.sup'))}${costRow('tool', t('fcr.c.tool'))}${costRow('mfg', t('fcr.c.mfg'))}
+        <p class="sm mut">${f.extra.length ? t('fcr.adv.x', f.extra.length) : t('fcr.adv.x0')}</p>
         <p class="fcr-tot" id="fcr-tot"></p>
         <div class="fcr-g2">${fcrField('sop', t('fcr.sop'), f.sop, { type: 'month', req: 1 })}</div>
         <p class="sm mut">${t('fcr.s3.h')}</p></section>
-      <details class="card fcr-b fcr-pa"${st.paOpen === false ? '' : ' open'}><summary>${t('fcr.pa')}</summary><div class="fcr-g2">
+      <details class="card fcr-b fcr-adv"${advOpen ? ' open' : ''}><summary>${t('fcr.adv')}</summary><p class="sm mut">${t('fcr.adv.h')}</p>
+        <h3 class="fcr-h3">${t('fcr.adv.why')}</h3>
+        ${fcrField('why', t('fcr.why'), f.why, { area: 1, ph: t('fcr.why.ph') })}
+        <div class="fcr-img">${f.img ? `<img src="${esc(f.img)}" alt="${esc(t('fcr.img.alt'))}"><button class="btn sm ghost" data-a="fcr-imgdel">${ICON.trash}<span>${t('fcr.img.del')}</span></button>` : ''}
+          <label class="btn sm"><input type="file" id="fcr-img" accept="image/*" hidden>${ICON.plus}<span>${t(f.img ? 'fcr.img.chg' : 'fcr.img.add')}</span></label><small class="mut">${t('fcr.img.h')}</small></div>
+        <h3 class="fcr-h3">${t('fcr.adv.xt')}</h3>${xs}
+        <button class="btn sm" data-a="fcr-xadd">${ICON.plus}<span>${t('fcr.x.add')}</span></button>
+        <h3 class="fcr-h3">${t('fcr.pa')}</h3><div class="fcr-g2">
         ${fcrField('limit', t('fcr.limit'), f.limit, { req: 1, min: 1, step: 1, unit: t('fcr.mo') })}${fcrField('hz', t('fcr.hz'), f.hz, { sel: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [String(n), t(n === 1 ? 'fcr.hz.1' : 'fcr.hz.n', n)]) })}
         ${fcrField('market', t('fcr.mkt'), f.market, { sel: [['app', t('fcr.mkt.app', FCR_APP_RATE)], ['custom', t('fcr.mkt.cus')]] })}
         ${fcrField('rate', t('fcr.rate'), f.rate, { req: 1, min: 0, max: 100, step: 0.1, unit: t('fcr.pa.yr'), ro: f.market === 'app' })}</div>
@@ -3655,9 +3665,9 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const reason = t('fcr.why.' + r.reason, fcrPb(r), fx(r.limit, 0));
     const flows = v ? `<table class="tb fcr-ft"><thead><tr><th>${t('fcr.ft.y')}</th><th>${t('fcr.ft.s')}</th><th>${t('fcr.ft.p')}</th><th>${t('fcr.ft.n')}</th></tr></thead><tbody>${r.flows.map((x) => `<tr><th>${x.year}</th><td>${esc(fMo(x.saving, f))}</td><td>${x.payment ? esc(fMo(-x.payment, f)) : '—'}</td><td class="${x.net < 0 ? 'neg' : ''}">${esc(fMo(x.net, f))}</td></tr>`).join('')}</tbody></table><p class="sm mut">${t('fcr.ft.h', r.baseYear - 1)}</p>` : '';
     out.innerHTML = `<section class="card fcr-b"><h2 class="fcr-h">${t('fcr.pv.t')}</h2>
-      ${kp(t('fcr.k.unit', cu), v ? fx(r.unitSaving, 2) + ' ' + cu : '—', 1)}
+      ${kp(t('fcr.k.unit2'), v ? minus(new Intl.NumberFormat(loc(), { style: 'currency', currency: cu, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(r.unitSaving)) : '—', 1)}
       <div class="fcr-ks">${kp(t('fcr.k.ann'), v ? fMo(r.annualSaving, f) : '—')}${kp(t('fcr.k.cost'), v ? fMo(r.totalCost, f) : '—')}${kp(t('fcr.k.pb'), v ? fcrPb(r) + (Number.isFinite(r.payback) ? ' ' + t('fcr.mo') : '') : '—')}</div>
-      <p class="sm mut">${r.immediate ? t('fcr.k.pb0') : t('fcr.k.pbh')}</p>
+      ${r.immediate ? `<p class="sm mut">${t('fcr.k.pb0')}</p>` : ''}<p class="sm mut">${t('fcr.k.simp')}</p>
       <details class="fcr-more"${st.moreOpen ? ' open' : ''}><summary>${t('fcr.more')}</summary>
         <div class="fcr-ks">${kp(t('fcr.k.hz', tt.years), v ? fMo(tt.sav, f) : '—')}${kp(t('fcr.k.net'), v ? fMo(tt.net, f) : '—')}${kp(t('fcr.k.npv', fx(num(f.rate), 1)), v ? fMo(r.npv, f) : '—')}${kp(t('fcr.k.irr'), v ? (Number.isFinite(r.irr) ? fx(r.irr * 100, 1) + '%' : 'N/A') : '—')}</div>
         ${v && !Number.isFinite(r.irr) ? `<p class="sm mut">${t(r.signChanges === 1 ? 'fcr.irr.nb' : r.signChanges === 0 ? 'fcr.irr.n0' : 'fcr.irr.na', r.signChanges)}</p>` : ''}${flows}</details></section>
@@ -3853,7 +3863,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const st = fcrS(), f = st.cur;
     const refocus = (sel) => { const el = $(sel); if (el) el.focus(); };
     switch (a) {
-      case 'fcr-xadd': f.extra.push({ kind: 'test', name: '', val: '', year: '' }); render(true); refocus(`[data-fk="extra.${f.extra.length - 1}.val"]`); break;
+      case 'fcr-xadd': fcrS().advOpen = true; f.extra.push({ kind: 'test', name: '', val: '', year: '' }); render(true); refocus(`[data-fk="extra.${f.extra.length - 1}.val"]`); break;
       case 'fcr-xdel': f.extra.splice(+v, 1); render(true); refocus('[data-a="fcr-xadd"]'); break;
       case 'fcr-imgdel': f.img = ''; render(true); break;
       case 'fcr-ask': fcrAsk(); break;
@@ -3904,7 +3914,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const orgLabel = (o) => t('org.' + Math.max(0, IDX ? IDX.ORIGINS.indexOf(o) : 0));
   const dt = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(fLoc()) + ' ' + d.toLocaleTimeString(fLoc(), { hour: '2-digit', minute: '2-digit' }); };
   const moneyI = (v, cur) => (v == null || !isFinite(v) ? '—' : money(v, { cur: cur || 'BRL' }, Math.abs(v) < 1000));
-  const repoNote = () => (repo && repo.mode === 'netlify' ? '' : `<p class="sm mut op-note">${t(repo && repo.cfg === 'missing' ? 'idea.n.cfg' : 'idea.n.local')}</p>`);
+  const repoNote = () => `<p class="sm mut op-note">${t(repo && repo.mode === 'netlify' ? 'idea.n.srv' : repo && repo.cfg === 'missing' ? 'idea.n.cfg' : 'idea.n.local')}</p>`;
 
   /* The entrance: two doors. */
   function gateHTML() {
@@ -4011,18 +4021,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const E2 = engS(), a = E2.ans, st = E2.step, txt = String(E2.draft || '').trim();
     if (st === 'idea') a.idea = txt; else if (NOTE_OF[st]) a[NOTE_OF[st]] = txt;
     if (!IDX.stepDone(st, a)) { E2.err = t('eng.need.' + st); render(true); return; }
-    E2.err = ''; E2.draft = '';
+    micDrop('eng-in'); E2.err = ''; E2.draft = '';
     E2.msgs.push({ role: 'user', text: engEcho(st, a) });
     if (E2.fixing) { E2.fixing = false; const nx = IDX.firstOpen(a); if (nx === 'review') { E2.phase = 'review'; E2.step = 'review'; E2.msgs.push({ role: 'engineer', text: t('eng.done2') }); } else engAsk(E2, nx); }
     else { const nx = IDX.firstOpen(a); if (nx !== 'review') E2.msgs.push({ role: 'engineer', text: t('eng.ack') }); engAsk(E2, nx); }
-    save(); render(true); engFocus();
+    save(); render(true); engFocus(); engAutoSay();
   }
   /* AI mode: Claude reads the message and fills the same fields; on any failure the guided questions take over. */
   let engCtl = null;
   async function engSendAI() {
     const E2 = engS(), txt = String(E2.draft || '').trim();
     if (!txt || ui.engBusy) { if (!txt) { E2.err = t('eng.need.idea'); render(true); } return; }
-    E2.err = ''; E2.msgs.push({ role: 'user', text: txt }); E2.draft = ''; ui.engBusy = true; render(true);
+    micDrop('eng-in'); E2.err = ''; E2.msgs.push({ role: 'user', text: txt }); E2.draft = ''; ui.engBusy = true; render(true);
     try {
       engCtl = new AbortController();
       const turn = await agent.engineer({ lang: S.lang, cur: E2.ans.cur, history: E2.msgs.slice(0, -1).slice(-24), message: txt, known: E2.ans }, engCtl.signal);
@@ -4037,9 +4047,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       engAsk(E2, IDX.firstOpen(E2.ans));
     }
     ui.engBusy = false; engCtl = null; save();
-    if (S.view === 'eng') { render(true); engFocus(); }
+    if (S.view === 'eng') { render(true); engFocus(); engAutoSay(); }
   }
   function engFocus() { const l = $('#eng-log'); if (l) l.scrollTop = l.scrollHeight; }
+  /* "Ouvir respostas": off unless they turn it on; reads the Engineer's newest message, and stays quiet where there is no voice. */
+  function engAutoSay() {
+    if (!S.engRead || S.view !== 'eng') return;
+    const E2 = engS(), T = getTTS();
+    if (!T || !T.canSpeak || (micS.state !== 'idle' && !micS.discard)) return;
+    let i = E2.msgs.length - 1; while (i >= 0 && E2.msgs[i].role !== 'engineer') i--;
+    if (i < 0 || sayKey === 'eng:' + i) return;
+    try { say('eng:' + i); } catch (err) { /* no voice: stay quiet */ }
+  }
   function engSetOrigin(o) {
     const E2 = engS();
     if (!IDX.ORIGINS.includes(o)) return;
@@ -4138,10 +4157,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function engHTML() {
     if (!IDX || !repo) return `${fcrBackH()}<p class="mut">${t('fcr.noeng')}</p>`;
     const E2 = engS();
-    const log = `<div class="eng-log" id="eng-log" aria-live="polite">${E2.msgs.map((m) => `<div class="eng-m ${m.role === 'engineer' ? 'e' : 'u'}">${m.role === 'engineer' ? HAT('xs') : ''}<p>${esc(m.text)}</p></div>`).join('')}${ui.engBusy && E2.phase === 'chat' ? `<div class="eng-m e">${HAT('xs')}<p><span class="spin"></span>${t('eng.think')}</p></div>` : ''}</div>`;
+    const log = `<div class="eng-log" id="eng-log" aria-live="polite">${E2.msgs.map((m, i) => m.role === 'engineer' ? `<div class="eng-m e">${HAT('xs')}<div class="eng-mt"><p>${esc(m.text)}</p>${sayBtn('eng:' + i)}</div></div>` : `<div class="eng-m u"><p>${esc(m.text)}</p></div>`).join('')}${ui.engBusy && E2.phase === 'chat' ? `<div class="eng-m e">${HAT('xs')}<p><span class="spin"></span>${t('eng.think')}</p></div>` : ''}</div>`;
     const body = E2.phase === 'sent' ? engSentHTML(E2) : E2.phase === 'ident' ? engReviewMini(E2) + engIdentHTML(E2) : E2.phase === 'review' ? (E2.msgs.length ? log : '') + engReviewHTML(E2) : log + engInputHTML(E2);
     return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' ? `<button class="chip" data-a="eng-new">${t('eng.restart')}</button>` : ''}</div>
-      <section class="eng-hd">${HAT()}<div><h1 class="ttl1">${t('eng.t')}</h1><p class="sm mut">${E2.pre ? t('eng.m.form') : t(E2.ai ? 'eng.m.ai' : 'eng.m.guided')}</p></div></section>
+      <section class="eng-hd">${HAT()}<div class="grow"><h1 class="ttl1">${t('eng.t')}</h1><p class="sm mut">${E2.pre ? t('eng.m.form') : t(E2.ai ? 'eng.m.ai' : 'eng.m.guided')}</p></div>${E2.phase === 'sent' ? '' : `<button class="chip eng-rd${S.engRead ? ' on' : ''}" data-a="eng-read" aria-pressed="${!!S.engRead}">${ICON.speaker}<span>${t('eng.read')}</span></button>`}</section>
       <div class="eng">${body}</div>`;
   }
   function engReviewMini(E2) {
@@ -4201,7 +4220,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <span class="kbc-o${i.estimateOrigin === 'Estimativa informal' && !F.validated ? ' inf' : ''}">${esc(orgLabel(i.estimateOrigin))}${F.validated ? ' · ' + t('kb.ok') : ''}</span>
       <b class="kbc-s">${esc(sv)}</b>
       <label class="kbc-st"><span class="sm mut">${t('kb.st')}</span><select class="sel" data-kk="st" data-p="${esc(i.protocol)}" aria-label="${esc(t('kb.st.of', i.protocol))}">${IDX.STATUSES.map((s) => `<option value="${s}"${s === i.status ? ' selected' : ''}>${esc(stLabel(s))}</option>`).join('')}</select></label>
-      ${i.linkedBusinessCaseId ? `<small class="kbc-l">${t('kb.linked')}</small>` : ''}</article>`;
+      ${i.linkedBusinessCaseId ? `<small class="kbc-l">${t('kb.linked')}</small>` : ''}
+      <button class="kbc-go" data-a="kb-open" data-v="${esc(i.protocol)}" aria-label="${esc(t('kb.go.of', i.protocol))}">${t('kb.go')}</button></article>`;
   }
   function kanbanHTML() {
     const K = kbS();
@@ -4344,9 +4364,15 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'resp-tab': if (ui.resp) { ui.resp.tab = ui.resp.tab === 'up' ? 'in' : 'up'; ui.resp.err = ''; } render(true); return true;
       case 'fcr-form': ui.fcrErr = false; go('fcr'); window.scrollTo(0, 0); return true;
       case 'eng': if (!S.eng || S.eng.phase === 'sent' || S.eng.pre) engReset(); go('eng'); engFocus(); return true;
-      case 'eng-new': micHalt(); if (engCtl) engCtl.abort(); ui.engBusy = false; engReset(); render(); return true;
+      case 'eng-new': micHalt(); if (tts && /^eng:/.test(sayKey || '')) { tts.stop(); sayKey = null; } if (engCtl) engCtl.abort(); ui.engBusy = false; engReset(); render(); return true;
       case 'eng-guided': { const E2 = engS(); E2.ai = false; E2.msgs.push({ role: 'engineer', text: t('eng.guided.on') }); engAsk(E2, IDX.firstOpen(E2.ans)); save(); render(true); engFocus(); return true; }
       case 'eng-send': engSendAI(); return true;
+      case 'eng-read': {
+        S.engRead = !S.engRead; save();
+        const bb = $('[data-a=eng-read]'); if (bb) { bb.classList.toggle('on', S.engRead); bb.setAttribute('aria-pressed', String(S.engRead)); }
+        if (!S.engRead) { if (tts && /^eng:/.test(sayKey || '')) { tts.stop(); sayKey = null; paintSay(); } } else engAutoSay();
+        return true;
+      }
       case 'eng-next': engNext(); return true;
       case 'eng-waste': { const w = engS().ans.waste, i = w.indexOf(v); if (i >= 0) w.splice(i, 1); else w.push(v); save(); render(true); return true; }
       case 'eng-unk': { const A = engS().ans; A.freqUnknown = !A.freqUnknown; if (A.freqUnknown) A.freqN = null; save(); render(true); return true; }

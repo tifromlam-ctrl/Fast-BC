@@ -1484,3 +1484,35 @@ Object.assign(self.FBC_T.pt, {
   'stt.bysec': 'Ideias por setor', 'stt.byst': 'Ideias por status', 'stt.rk': 'Quem mais contribui', 'stt.rk.c': 'Por ideias enviadas', 'stt.rk.i': 'Por ideias implantadas',
   'stt.rk.n': '{0} ideias · {1} implantadas', 'stt.rk.none': 'Ainda não há contribuidores com nome.', 'stt.rk.h': 'Ideias anônimas ficam fora do ranking.',
 });
+
+/* V7.3: engineer voice, fast-path form, preview and board texts */
+Object.assign(self.FBC_T.en, {
+  'brd.hi': 'The board is seated. Tell us about your case however you like: write the story, paste an e-mail or record a voice note.',
+  'eng.read': 'Listen to replies',
+  'fcr.k.unit2': 'Saving per unit',
+  'fcr.k.simp': 'Simplified preview: it leaves out taxes, payment terms and the cost of capital (WACC).',
+  'fcr.adv': 'Advanced details / Engineering',
+  'fcr.adv.h': 'Optional. Fill in only if you have it: the preview already works without these fields.',
+  'fcr.adv.why': 'Strategic rationale and picture',
+  'fcr.adv.xt': 'Other one-time costs',
+  'fcr.adv.x': '{0} more one-time cost(s) under Advanced details.',
+  'fcr.adv.x0': 'Other one-time costs and the targets go under Advanced details.',
+  'kb.go': 'Open and review →', 'kb.go.of': 'Open and review idea {0}',
+  'idea.n.local': 'Local demo mode: ideas are saved on this device and browser only. No server is set up yet.',
+  'idea.n.srv': 'Ideas are saved on the server, and the manager sees them from any device.',
+});
+Object.assign(self.FBC_T.pt, {
+  'brd.hi': 'A diretoria está reunida. Conte o seu caso do jeito que preferir: escreva a história, cole um e-mail ou grave um áudio.',
+  'eng.read': 'Ouvir respostas',
+  'fcr.k.unit2': 'Saving por unidade',
+  'fcr.k.simp': 'Prévia simplificada: não inclui impostos, prazo de pagamento nem custo de capital (WACC).',
+  'fcr.adv': 'Detalhes avançados / Engenharia',
+  'fcr.adv.h': 'Opcional. Preencha só se tiver: a prévia já funciona sem estes campos.',
+  'fcr.adv.why': 'Racional estratégico e imagem',
+  'fcr.adv.xt': 'Outros custos únicos',
+  'fcr.adv.x': 'Mais {0} custo(s) único(s) em Detalhes avançados.',
+  'fcr.adv.x0': 'Outros custos únicos e as metas ficam em Detalhes avançados.',
+  'kb.go': 'Abrir e avaliar →', 'kb.go.of': 'Abrir e avaliar a ideia {0}',
+  'idea.n.local': 'Modo local de demonstração: as ideias ficam salvas só neste aparelho e navegador. Ainda não há servidor configurado.',
+  'idea.n.srv': 'As ideias ficam salvas no servidor, e o Responsável vê de qualquer aparelho.',
+});

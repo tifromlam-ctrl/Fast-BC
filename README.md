@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.2
+# Fast BC (Fast Business Case) · V7.3
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -33,6 +33,16 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## Ajustes do teste gravado (V7.3)
+
+- **Microfone no Fale com o Engenheiro:** ao Enviar (ou Enter), a gravação é encerrada, o texto guardado da sessão é limpo e qualquer resultado que chegue depois é ignorado (cada gravação tem um número de sessão). Para gravar de novo, é preciso tocar no microfone.
+- **Ouvir respostas:** chave no cabeçalho do Engenheiro, desligada por padrão, e botão Ouvir em cada balão. Usa a voz do navegador (pt-BR) ou a do app do Claude; sem voz disponível, fica em silêncio. Começar a gravar cancela a fala.
+- **Textos:** boas-vindas da Sala da Diretoria reescritas; prévia do Fast Redução de Custo mostra o saving por unidade em moeda (R$ 5,00) e a nota "Prévia simplificada: não inclui impostos, prazo de pagamento nem custo de capital (WACC)."; botões do bloco de ações quebram linha em vez de cortar.
+- **Já tenho os números:** racional estratégico, imagem, outros custos únicos e metas/WACC ficam em "Detalhes avançados / Engenharia", fechado por padrão (abre sozinho se já tiver dados).
+- **Kanban:** cada card mostra "Abrir e avaliar →"; o aviso de armazenamento diz modo local quando não há servidor, e só fala do servidor quando ele existe.
+- **Make or Buy:** o botão "Comparar lado a lado" na barra fixa ganhou cor de destaque.
+- Motor financeiro e memorando PDF de 4 páginas não mudaram.
 
 ## Portaria das ideias, Fale com o Engenheiro, Kanban e Estatísticas (V7.2)
 
