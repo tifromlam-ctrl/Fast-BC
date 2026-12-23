@@ -1652,22 +1652,26 @@ Object.assign(self.FBC_T.pt, {
 Object.assign(self.FBC_T.en, {
   'vol.day': '≈ {0} a day',
   'vol.t': 'Check the case numbers',
-  'vol.w.mkt': 'The case counts on {0} sales a day ({1} a month). That is a lot for a single location. If "People in the area" holds a whole city\'s population, change it to the people your location really serves.',
+  'vol.w.mkt': 'The case counts on {0} sales a day ({1} a month), from {2} people × {3}% × {4} purchases a month. That is a lot for a single location. If "People in the area" holds a whole city\'s population, change it to the people your location really serves.',
   'vol.w.v': 'The case counts on {0} sales a day ({1} a month). That is a lot for a single location. Check that the volume counts sales (meals, customers) and not revenue.',
   'vol.btn': 'Review the volume',
   'vol.w.u': 'Each sale costs {0} and brings in {1}, so every sale loses money. If a monthly cost went in as a cost per unit, move it to the fixed costs.',
   'vol.btn.u': 'Review price and cost',
   'k.bes0': 'no break-even at any volume',
+  'vol.w.off': 'The case is using {0} sales a month, not your market study. Your answers, {1} people × {2}% × {3} purchases a month, give {4} sales a month.',
+  'vol.btn.mk': 'Use my market study',
   'adv.auto': 'I put the numbers you gave into the boxes. Change them there if needed.',
 });
 Object.assign(self.FBC_T.pt, {
   'vol.day': '≈ {0} por dia',
   'vol.t': 'Confira os números do caso',
-  'vol.w.mkt': 'O caso conta com {0} vendas por dia ({1} por mês). Para um único ponto isso é muito. Se em "Pessoas na região" está a população da cidade inteira, troque pelas pessoas que o seu ponto realmente atende.',
+  'vol.w.mkt': 'O caso conta com {0} vendas por dia ({1} por mês), que vêm de {2} pessoas × {3}% × {4} compras por mês. Para um único ponto isso é muito. Se em "Pessoas na região" está a população da cidade inteira, troque pelas pessoas que o seu ponto realmente atende.',
   'vol.w.v': 'O caso conta com {0} vendas por dia ({1} por mês). Para um único ponto isso é muito. Confira se o volume conta vendas (refeições, clientes) e não o faturamento.',
   'vol.btn': 'Revisar o volume',
   'vol.w.u': 'Cada venda custa {0} e traz {1}, então toda venda dá prejuízo. Se um custo do mês entrou como custo por unidade, mova para os custos fixos.',
   'vol.btn.u': 'Revisar preço e custo',
   'k.bes0': 'não chega ao equilíbrio',
+  'vol.w.off': 'O caso está usando {0} vendas por mês, e não o seu estudo de mercado. As suas respostas, {1} pessoas × {2}% × {3} compras por mês, dão {4} vendas por mês.',
+  'vol.btn.mk': 'Usar meu estudo de mercado',
   'adv.auto': 'Coloquei nas caixinhas os valores que você informou. Se precisar, é só mudar lá.',
 });

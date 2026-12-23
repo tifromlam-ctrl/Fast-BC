@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.4.1
+# Fast BC (Fast Business Case) · V7.4.2
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -34,6 +34,13 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## Estudo de mercado sempre visível na conta (V7.4.2)
+
+- A conta do estudo de mercado é pessoas × % que vira cliente × compras por mês. Com 35.000 pessoas, 1,5% e 8 compras dá 4.200 vendas por mês, e o app mostra isso na própria etapa.
+- Se o caso estiver usando um volume digitado no lugar do estudo de mercado, a etapa e o resultado mostram os dois números e o botão "Usar meu estudo de mercado" volta para a conta.
+- A IA não desliga mais o estudo de mercado que a pessoa preencheu quando a conversa traz um volume solto.
+- O aviso de volume alto passa a mostrar os três números da conta.
 
 ## Consultor e volume do caso (V7.4.1)
 

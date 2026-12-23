@@ -490,28 +490,34 @@
   const gapName = (c, k) => (biz(c) && has('b.b' + k) ? t('b.b' + k) : t('b.' + k));
   /* V7.4.1: a single shop or restaurant rarely sells more than a few hundred a day. A volume far above that is
      usually a whole city's population typed in "People in the area", or revenue typed as units. Only a check. */
+  function mktFull(m) { return !!(m && num(m.pop) > 0 && num(m.share) > 0 && num(m.freq) > 0); }
   function volCheck(c) {
     if (!biz(c)) return null;
     const yr = E.annV(c), day = yr / 365, m = c.blocks.market, pop = m && m.on ? num(m.pop) : 0, u = E.unit(c);
+    const mkMo = mktFull(m) ? num(m.pop) * (num(m.share) / 100) * num(m.freq) : 0;
+    /* The market answers are filled in but switched off, and the volume in use is a different number. */
+    const off = !!(m && !m.on && mkMo > 0 && Math.abs(yr / 12 - mkMo) > Math.max(1, mkMo * 0.1));
     const vol = day > 1000 || pop > 300000, loss = u.cost > 0 && u.cost > u.net;
-    if (!vol && !loss) return null;
-    return { vol, loss, day, mo: yr / 12, pop, mkt: !!(m && m.on), u };
+    if (!vol && !loss && !off) return null;
+    return { vol, loss, off, day, mo: yr / 12, pop, mkt: !!(m && m.on), mkMo, m, u };
   }
   function volLines(c, v) {
-    const o = [];
-    if (v.vol) o.push(t(v.mkt ? 'vol.w.mkt' : 'vol.w.v', nf(Math.round(v.day)), nf(Math.round(v.mo))));
+    const o = [], m = v.m || {};
+    if (v.off) o.push(t('vol.w.off', nf(Math.round(v.mo)), nf(num(m.pop)), nf(num(m.share), 1), nf(num(m.freq), 1), nf(Math.round(v.mkMo))));
+    else if (v.vol) o.push(v.mkt ? t('vol.w.mkt', nf(Math.round(v.day)), nf(Math.round(v.mo)), nf(num(m.pop)), nf(num(m.share), 1), nf(num(m.freq), 1)) : t('vol.w.v', nf(Math.round(v.day)), nf(Math.round(v.mo))));
     if (v.loss) o.push(t('vol.w.u', money(v.u.cost, c, true), money(v.u.net, c, true)));
     return o;
   }
   function volWarnHTML(c, inStep) {
-    const v = volCheck(c), only = inStep ? v && v.vol && Object.assign({}, v, { loss: false }) : v;
-    if (!only) return inStep ? '<p class="volw" id="volw" hidden></p>' : '';
+    const v = volCheck(c), only = inStep ? v && (v.vol || v.off) && Object.assign({}, v, { loss: false }) : v;
+    if (!only) return inStep ? '<div class="volw" id="volw" hidden></div>' : '';
     const L = volLines(c, only).map((x) => `<span>${esc(x)}</span>`).join('');
-    if (inStep) return `<p class="volw" id="volw" role="status">${ICON.flag}${L}</p>`;
+    const useMk = v.off ? `<button class="btn sm" data-a="volmkt">${esc(t('vol.btn.mk'))}</button>` : '';
+    if (inStep) return `<div class="volw" id="volw" role="status">${ICON.flag}<div>${L}${useMk ? `<div class="wa-quick">${useMk}</div>` : ''}</div></div>`;
     const sm = stepsOf(c).indexOf('market'), sp = stepsOf(c).indexOf('bprod');
     const btn = (st, k) => (st >= 0 ? `<button class="btn sm" data-a="edit" data-v="${st}">${esc(t(k))}</button>` : '');
     return `<section class="card volw-c" role="status"><h2>${ICON.flag}<span>${esc(t('vol.t'))}</span></h2>${volLines(c, only).map((x) => `<p class="sm">${esc(x)}</p>`).join('')}
-      <div class="wa-quick">${v.vol ? btn(sm, 'vol.btn') : ''}${v.loss ? btn(sp, 'vol.btn.u') : ''}</div></section>`;
+      <div class="wa-quick">${useMk}${v.vol || v.off ? btn(sm, 'vol.btn') : ''}${v.loss ? btn(sp, 'vol.btn.u') : ''}</div></section>`;
   }
   function gapsHTML(c, mini) {
     const g = gapsOf(c);
@@ -1624,7 +1630,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (p.market && typeof p.market === 'object') {
       b.market.on = true;
       for (const k of ['pop', 'share', 'freq']) if (n0(p.market[k], 0, 1e9) != null) b.market[k] = k === 'share' ? Math.min(100, +p.market[k]) : +p.market[k];
-    } else if (core.V != null && biz(c)) b.market.on = false;
+    } else if (core.V != null && biz(c) && (c.example || !mktFull(b.market))) b.market.on = false; /* V7.4.2: the user's own market answers keep driving the volume */
     if (p.capex && typeof p.capex === 'object') {
       b.capex.on = true;
       if (!b.capex.items.length && b.capex.I) b.capex.items.push(item(t('b.capex'), b.capex.I));
@@ -3261,6 +3267,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'goto': stepTo(+v); break;
       case 'edit': S.step = +v || 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); break;
       case 'finish': case 'tocase': if (a === 'finish' && advGuard()) break; c.done = true; go('case'); break;
+      case 'volmkt': { c.blocks.market.on = true; c.example = false; render(true); break; }
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
       case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
