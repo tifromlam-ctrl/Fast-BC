@@ -412,12 +412,17 @@ Per case type:
 - imp (import vs local): core.Ca = imported unit price (today's option), core.Cp = local unit price (new option). Import duties and sea/air freight usually go on side "a" as "pct" of Ca. transit.Da = sea/air transit days. If the story is the reverse (today local, wants to import), still keep Ca = today's option and Cp = the new option, and put duties/freight on the side of the imported option.
 - roi (improvement / automation): core.Ca = cost per unit today, core.Cp = cost per unit after the project. fixed a/p = monthly fixed cost before/after (e.g. operators).`;
 
+/** V7.4.3: how Brazilian Portuguese writes and says numbers; added to every prompt that reads numbers from the user. */
+const NUM_WORDS = 'Numbers in Brazilian Portuguese: "mil" is a THOUSAND (35 mil = 35000; R$ 2 mil = 2000), never a million; "milhão"/"milhões"/"mi" is a million; "bilhão"/"bi" is a billion. A comma is the decimal mark and a dot groups thousands: "1,5" = 1.5 and "35.000" = 35000. Return plain JSON numbers with no grouping (35000, 1.5).';
+
 export function buildInterviewPrompt(input: InterviewInput): string {
   const hist = input.history.slice(-LIMITS.history).map((h) => `${h.role === 'user' ? 'USER' : 'ASSISTANT'}: ${h.text.slice(0, LIMITS.line)}`).join('\n');
   const langName = input.lang === 'pt' ? 'Brazilian Portuguese' : 'English';
   return `You are the interviewer agent of Fast Business Case (Fast BC), an app that judges business decisions (open a business, make or buy, import vs local, improvement ROI) with a deterministic financial engine.
 
 Your job: read the user's story and extract the numbers into a JSON patch. The app's engine computes NPV, payback and the verdict; you NEVER compute or state NPV, payback, IRR or a verdict yourself, and you never invent numbers.
+
+${NUM_WORDS}
 
 Rules:
 1. Read everything first. Capture every value the user stated or clearly implied (e.g. "R$ 7 cada" -> P 7; "vendo umas 300 por mês" -> V 300 per "m"; "a reforma fica 9 mil" -> capex item). Convert written numbers ("mil", "k", "milhão") to plain numbers.
@@ -557,6 +562,7 @@ export function buildAdvisorPrompt(i: AdvisorInput): string {
 Context: business or project: "${i.name}". Location: "${i.city || 'not given'}". Currency: ${i.cur}. Current step: ${i.step}.
 If the business is an app, website or online service, do not assume a physical store, rent or street location unless the user says so; give ranges that fit a digital service.
 Case data already in the app: ${i.ctx}
+${NUM_WORDS}
 Question from the user: "${i.q}"
 ${i.thread.length ? `Details the user already gave you when you asked:\n${i.thread.map((x) => `- You asked: "${x.q}" The user answered: "${x.a}"`).join('\n')}\n` : ''}Be sharp, like a senior specialist, not a generic chatbot. ${canAsk ? `First check whether a precise answer depends on a detail you do not have, neither in the case data, the question nor the details above. Examples: import duties and taxes depend on the product (what it is, its material, ideally its HS/NCM code), the country of origin, the destination country and the transport mode; freight depends on origin, destination, mode and size or weight of the shipment; rent and salaries depend on the city and the area; a tooling cost depends on the process (injection, stamping, machining) and the part size. If such a detail is missing, do NOT answer yet: return {"need": {"question": one short question about the single most important missing detail, "options": up to 4 short likely answers, max 40 characters each}} and nothing else.` : 'Do not ask anything else now: answer with what you have and say which assumption you made.'}
 Write sharp: no greetings, no praise, no restating the question; each sentence at most 20 words; a question of yours at most 15 words and each option at most 4 words.
@@ -708,7 +714,7 @@ You collect four things, ONE question per reply, in this order, skipping what is
 2. how often or how many: "freqN" (a number), "freqPer" ("day", "week", "month" or "year"), "freqWhat" ("times" or "parts"). If the person does not know, set "freqUnknown": true.
 3. adaptation: "adapt" is "none" (can be tried right on the line), "tool" (needs a tool or fixture), "design" (needs a drawing or part change) or "unknown". If they give a cost for it, "investment" (a number in ${i.cur}).
 4. cost reference: "current" and "future" are the cost per time or per part, today and after the idea, in ${i.cur}, only if the person gave them (or gave a saving per part: then current = that saving and future = 0). "originChoice" says where the numbers come from: "guess" when the person says it is a guess or their own estimate, "unknown" when they do not know, "system" when they saw it on a label, in a system or a report, "quote" when there is a supplier quote, "history" when it happened before and was measured.
-Never invent a number the person did not say. Do not convert units yourself beyond what they said. If something is unclear, ask about it in your one question.
+Never invent a number the person did not say. Do not convert units yourself beyond what they said. ${NUM_WORDS} If something is unclear, ask about it in your one question.
 When all four are known, set "step" to "review", and in "reply" thank them in one short sentence and say you prepared a summary to check before sending. Also give "title": a short name for the idea, at most 8 words, from their words.
 Otherwise "step" is the item you are asking about now ("idea", "freq", "adapt" or "cost") and "reply" is at most 2 short sentences: one brief acknowledgement of what they said, then the one question.
 Known so far: ${known}

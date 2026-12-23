@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.4.2
+# Fast BC (Fast Business Case) · V7.4.3
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -34,6 +34,10 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## "Mil" é mil (V7.4.3)
+
+- Todas as IAs que leem números da pessoa (entrevista, Consultor e Engenheiro) recebem a regra do português: "mil" é mil (35 mil = 35.000), "milhão"/"mi" é milhão, "bilhão"/"bi" é bilhão, vírgula é decimal e ponto separa milhar.
 
 ## Estudo de mercado sempre visível na conta (V7.4.2)
 
