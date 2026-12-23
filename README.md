@@ -1,4 +1,4 @@
-# Fast BC (Fast Business Case) · V7.4
+# Fast BC (Fast Business Case) · V7.4.1
 
 App de decisão (abrir um negócio, make or buy, importar vs local, ROI) com motor financeiro determinístico, entrevistador de IA real e Briefing Narrado.
 
@@ -34,6 +34,14 @@ netlify/functions/
   stt.ts                transcrição do microfone por API (opcional)
 netlify.toml
 ```
+
+## Consultor e volume do caso (V7.4.1)
+
+- **Perguntar não muda de etapa:** no celular, o teclado fechava ao tocar em Perguntar e o toque caía em Próximo. Agora a barra de navegação some enquanto se escreve no Consultor, o campo não reabre o teclado depois do ditado, e Próximo e Concluir ignoram toques logo depois de usar o Consultor.
+- **Número dito vai para a caixinha:** quando a pessoa diz um valor dela ("aluguel de 2.000"), a IA marca a sugestão como `stated` e o app preenche o campo sozinho, com um aviso na conversa. Estimativas do Consultor continuam como sugestões para tocar. Quem decide o que é número da pessoa é a IA, não uma busca de palavras.
+- **Conferência do volume e da margem (abrir negócio):** a etapa de mercado mostra as vendas por dia e avisa quando passam de 1.000 por dia ou quando "Pessoas na região" passa de 300 mil (provável população da cidade inteira). O resultado também avisa quando cada venda custa mais do que traz (provável custo do mês digitado como custo por unidade), com botões para revisar.
+- **Equilíbrio:** quando o caso não se paga em nenhum volume, o painel diz "não chega ao equilíbrio" em vez de repetir o volume atual.
+- O motor financeiro e o memorando de 4 páginas não mudaram.
 
 ## One page da ideia em 4 faixas, vetorial (V7.4)
 

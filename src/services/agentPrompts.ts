@@ -407,7 +407,7 @@ const FIELDS = `Field meanings (all money in the case currency; numbers only, no
 - wc: working capital in DAYS. Sa/Pa = stock days / supplier payment days of the current option; Sp/Pp = of the new option; Rc = days customers take to pay (business only).
 - transit: days of stock in transit. Da = current option, Dp = new option.
 Per case type:
-- biz (open a business): core.P = sale price per unit, core.Cu = variable cost per unit (ingredients, packaging, commission per sale), core.V+per = units sold, OR market {pop: people in reach, share: % who buy, freq: purchases per buyer per month}. core.LT = months until it starts selling. capex = equipment, renovation, setup, development. fixed uses only "p" (monthly costs once open, e.g. rent, salaries, software, ads). tax = % of the price (e.g. Simples 6%), freight = card fees / delivery app commission (% of price). wc: Sp, Pp, Rc.
+- biz (open a business): core.P = sale price per unit, core.Cu = variable cost of ONE sale (ingredients, packaging, commission of one meal or order; usually a fraction of P; a monthly total such as "R$ 30 mil de insumos por mês" never goes in Cu: divide it by the monthly sales or put it in fixed), core.V+per = units sold (meals, customers, orders; never a revenue amount: if only revenue is given, V = revenue / price), OR market {pop: people one location really serves (its neighbourhood or catchment, usually thousands or tens of thousands for a shop or restaurant; never a whole city's population), share: % who buy, freq: purchases per buyer per month}. core.LT = months until it starts selling. capex = equipment, renovation, setup, development. fixed uses only "p" (monthly costs once open, e.g. rent, salaries, software, ads). tax = % of the price (e.g. Simples 6%), freight = card fees / delivery app commission (% of price). wc: Sp, Pp, Rc.
 - mob (make or buy): core.Ca = cost per part BUYING today, core.Cp = cost per part MAKING in-house. capex = machines/tooling to make it.
 - imp (import vs local): core.Ca = imported unit price (today's option), core.Cp = local unit price (new option). Import duties and sea/air freight usually go on side "a" as "pct" of Ca. transit.Da = sea/air transit days. If the story is the reverse (today local, wants to import), still keep Ca = today's option and Cp = the new option, and put duties/freight on the side of the imported option.
 - roi (improvement / automation): core.Ca = cost per unit today, core.Cp = cost per unit after the project. fixed a/p = monthly fixed cost before/after (e.g. operators).`;
@@ -524,7 +524,7 @@ export interface AdvisorInput {
 export interface AdvisorAnswer {
   answer: string;
   need: { question: string; options: string[] } | null;
-  suggestions: { field: string; value: number; label: string }[];
+  suggestions: { field: string; value: number; label: string; stated?: boolean }[];
   sources: { title: string; url: string }[];
 }
 
@@ -539,7 +539,7 @@ export function advisorInput(raw: unknown): AdvisorInput | null {
   }).filter((x) => x.q && x.a) : [];
   const fields = Array.isArray(r.fields) ? r.fields.slice(0, 12).map((x) => {
     const o = (x || {}) as Record<string, unknown>;
-    return { key: str(o.key, 30).replace(/[^A-Za-z0-9_.-]/g, ''), desc: str(o.desc, 120), unit: str(o.unit, 40) };
+    return { key: str(o.key, 30).replace(/[^A-Za-z0-9_.-]/g, ''), desc: str(o.desc, 120), unit: str(o.unit, 220) };
   }).filter((x) => x.key) : [];
   if (!fields.length) return null;
   return {
@@ -562,7 +562,8 @@ ${i.thread.length ? `Details the user already gave you when you asked:\n${i.thre
 Write sharp: no greetings, no praise, no restating the question; each sentence at most 20 words; a question of yours at most 15 words and each option at most 4 words.
 When you answer: at most 2 short sentences, specific to those details (name the actual rates, ranges or values that apply, e.g. the duty rate for that product from that origin), no generic lists of possibilities, and say they are estimates to check. Then suggest values the user may copy into the app, using only these fields:
 ${desc}
-For an answer return only JSON of this shape: {"answer": string, "suggestions": [{"field": one of the field keys above, "value": number, "label": short name}], "sources": [{"title": string, "url": string}]}. Use at most 5 suggestions. Numbers only in "value", no units.`;
+When the user gave a number of their own for one of these fields (in the question or in the details above), always include it as a suggestion in that field's unit with "stated": true, because the app fills it in for them; a plain unit change (per day to per month, "2 mil" to 2000) still counts as their number. "stated" is false for your own estimates and for anything that reinterprets their number (a city population is not the people one location serves; a monthly total is not a cost per unit).
+For an answer return only JSON of this shape: {"answer": string, "suggestions": [{"field": one of the field keys above, "value": number, "label": short name, "stated": boolean}], "sources": [{"title": string, "url": string}]}. Use at most 5 suggestions, the user's own numbers first. Numbers only in "value", no units.`;
 }
 
 export function sanitizeAdvisor(raw: unknown, fieldKeys: string[]): AdvisorAnswer {
@@ -572,7 +573,7 @@ export function sanitizeAdvisor(raw: unknown, fieldKeys: string[]): AdvisorAnswe
   const suggestions: AdvisorAnswer['suggestions'] = [];
   for (const s of (Array.isArray(v.suggestions) ? v.suggestions : []).slice(0, 5)) {
     const o = (s || {}) as Record<string, unknown>, val = fin(o.value);
-    if (fieldKeys.includes(o.field as string) && val != null && val >= 0) suggestions.push({ field: o.field as string, value: val, label: str(o.label, 50) });
+    if (fieldKeys.includes(o.field as string) && val != null && val >= 0) suggestions.push({ field: o.field as string, value: val, label: str(o.label, 50), stated: o.stated === true });
   }
   return { answer: str(v.answer, 600), need, suggestions, sources: sourceList(v.sources).slice(0, 4) };
 }

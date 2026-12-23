@@ -488,6 +488,31 @@
     return Array.isArray(b.lines) && b.lines.some((l) => nz(l.val) || nz(l.a) || nz(l.p));
   }
   const gapName = (c, k) => (biz(c) && has('b.b' + k) ? t('b.b' + k) : t('b.' + k));
+  /* V7.4.1: a single shop or restaurant rarely sells more than a few hundred a day. A volume far above that is
+     usually a whole city's population typed in "People in the area", or revenue typed as units. Only a check. */
+  function volCheck(c) {
+    if (!biz(c)) return null;
+    const yr = E.annV(c), day = yr / 365, m = c.blocks.market, pop = m && m.on ? num(m.pop) : 0, u = E.unit(c);
+    const vol = day > 1000 || pop > 300000, loss = u.cost > 0 && u.cost > u.net;
+    if (!vol && !loss) return null;
+    return { vol, loss, day, mo: yr / 12, pop, mkt: !!(m && m.on), u };
+  }
+  function volLines(c, v) {
+    const o = [];
+    if (v.vol) o.push(t(v.mkt ? 'vol.w.mkt' : 'vol.w.v', nf(Math.round(v.day)), nf(Math.round(v.mo))));
+    if (v.loss) o.push(t('vol.w.u', money(v.u.cost, c, true), money(v.u.net, c, true)));
+    return o;
+  }
+  function volWarnHTML(c, inStep) {
+    const v = volCheck(c), only = inStep ? v && v.vol && Object.assign({}, v, { loss: false }) : v;
+    if (!only) return inStep ? '<p class="volw" id="volw" hidden></p>' : '';
+    const L = volLines(c, only).map((x) => `<span>${esc(x)}</span>`).join('');
+    if (inStep) return `<p class="volw" id="volw" role="status">${ICON.flag}${L}</p>`;
+    const sm = stepsOf(c).indexOf('market'), sp = stepsOf(c).indexOf('bprod');
+    const btn = (st, k) => (st >= 0 ? `<button class="btn sm" data-a="edit" data-v="${st}">${esc(t(k))}</button>` : '');
+    return `<section class="card volw-c" role="status"><h2>${ICON.flag}<span>${esc(t('vol.t'))}</span></h2>${volLines(c, only).map((x) => `<p class="sm">${esc(x)}</p>`).join('')}
+      <div class="wa-quick">${v.vol ? btn(sm, 'vol.btn') : ''}${v.loss ? btn(sp, 'vol.btn.u') : ''}</div></section>`;
+  }
   function gapsHTML(c, mini) {
     const g = gapsOf(c);
     if (!g.length) return '';
@@ -820,7 +845,7 @@
         return sub(c, 'market', t('b.market'), t('q.market'),
           `<div class="g2">${fld(c, 'blocks.market.pop', 'ppl', t('f.market.pop'), 'h.market.pop')}${fld(c, 'blocks.market.share', '%', t('f.market.share'), 'h.market.share')}
            ${fld(c, 'blocks.market.freq', 'xmo', t('f.market.freq'), 'h.market.freq')}</div>${calc('calc-mkt', t('calc.mkt'), '')}`, 'h.market') +
-          (m.on ? '' : `<div class="g2" style="margin-top:14px">${fld(c, 'core.V', 'pcs', t('f.bV'), 'h.bV', { src: 1 })}</div>`);
+          (m.on ? '' : `<div class="g2" style="margin-top:14px">${fld(c, 'core.V', 'pcs', t('f.bV'), 'h.bV', { src: 1 })}</div>`) + volWarnHTML(c, true);
       }
       case 'bprod':
         return `<div class="g2">${fld(c, 'core.P', '$pc', t('f.P'), 'h.P', { src: 1 })}${fld(c, 'core.Cu', '$pc', hasSubs(c) ? t('f.Cu.s') : t('f.Cu'), 'h.Cu', { src: 1 })}
@@ -865,7 +890,8 @@
   function refreshCalcs(c, e) {
     const B = biz(c), vm = E.annV(c) / 12;
     const mk1 = document.getElementById('calc-mkt');
-    if (mk1) mk1.innerHTML = `<span class="nw">${esc(nf(vm) + ' ' + t('u.permo'))}</span> · <span class="nw">${esc(nf(vm * 12) + '\u00a0' + t('u.peryr'))}</span>`;
+    if (mk1) mk1.innerHTML = `<span class="nw">${esc(nf(vm) + ' ' + t('u.permo'))}</span> · <span class="nw">${esc(t('vol.day', nf(Math.round(vm * 12 / 365))))}</span>`;
+    { const vw = document.getElementById('volw'); if (vw) { const h = volWarnHTML(c, true), tmp = document.createElement('div'); tmp.innerHTML = h; const n = tmp.firstElementChild; vw.hidden = n.hidden; vw.innerHTML = n.innerHTML; } }
     if (B) { const u = E.unit(c); txt('calc-mc', `${money(u.net, c, true)} − ${money(u.cost, c, true)} = ${money(u.mc, c, true)}`); }
     else {
       txt('calc-land', `${money(E.landedA(c), c, true)} → ${money(E.landedP(c, c.core.Cp), c, true)}`);
@@ -1111,7 +1137,7 @@
     return `<div class="bar2"><button class="back" data-a="${ch ? 'train' : 'home'}">${ICON.back}<span>${ch ? t('m.train') : t('menu')}</span></button><span class="ttl">${esc(caseName(c))}</span>${live ? `<span class="livepill">${t('live')}</span>` : ''}<span class="grow"></span>
       ${ch ? '' : `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
       ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
-      ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}
+      ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}${ch ? '' : volWarnHTML(c)}
       ${ch ? '' : revHTML(c, true)}<div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : robustHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
       <div class="c2">${ch ? '' : opinionsHTML(c)}${quickHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
       <nav class="bbar">${bar}</nav>`;
@@ -1200,9 +1226,9 @@
     }
     txt('h-npv', money(e.at.npv, c)); txt('h-npvs', drop ? t('k.at', pct(drop)) : t('k.today'));
     txt('h-pb', pbF(e.at.pb)); txt('h-pbs', e.at.pb != null ? t('mo.m', e.at.pb) : '');
-    txt('h-be', e.v === 'none' ? '—' : pct(e.be, 1)); txt('h-bes', t('k.bes', nf(e.beV)));
+    txt('h-be', e.v === 'none' ? '—' : pct(e.be, 1)); txt('h-bes', e.base.npv < 0 && !e.be ? t('k.bes0') : t('k.bes', nf(e.beV)));
     txt('k-roi', e.roi == null ? t('noinv') : pct(e.roi)); txt('k-net', money(e.base.net, c)); txt('k-ann', money(e.ann, c));
-    txt('k-bev', nf(e.beV) + '\u00a0' + t('u.peryr')); txt('k-ros', e.ros == null ? '—' : pct(e.ros));
+    txt('k-bev', e.base.npv < 0 && !e.be ? '—' : nf(e.beV) + '\u00a0' + t('u.peryr')); txt('k-ros', e.ros == null ? '—' : pct(e.ros));
     txt('k-dep', money(e.dep, c) + ' ' + t('u.peryr2')); txt('k-wc', money(e.wc, c));
     if (e.base && Array.isArray(e.base.f)) {
       const irr = E.irrAnnual(e.base.f), dpb = E.discountedPaybackMonth(e.base.f, c.r, e.Dv > 0), pi = E.profitabilityIndex(e.base.npv, e.It);
@@ -1366,7 +1392,8 @@
   /* ---------- AI advisor ---------- */
   function advFieldDesc(c, f) {
     const map = {
-      'market.pop': [t('f.market.pop'), t('u.ppl')], 'market.share': [t('f.market.share'), '%'], 'market.freq': [t('f.market.freq'), t('u.xmo')],
+      'market.pop': [t('f.market.pop'), t('u.ppl') + ' (people one location really serves: its neighbourhood or catchment, usually thousands or tens of thousands for a shop or restaurant; never the whole city population)'],
+      'market.share': [t('f.market.share'), '% (of those people who become customers)'], 'market.freq': [t('f.market.freq'), t('u.xmo') + ' (purchases per customer per month)'],
       'core.P': [t('f.P'), c.cur + ' ' + t('u.pc')], 'core.Cu': [t('f.Cu'), c.cur + ' ' + t('u.pc')], 'core.Ca': [coreLabel(c, 'Ca'), c.cur + ' ' + t('u.pc')], 'core.Cp': [coreLabel(c, 'Cp'), c.cur + ' ' + t('u.pc')],
       'tax.add': [t(biz(c) ? 'b.btax' : 'b.tax'), '% (label = name)'], 'freight.add': [t(biz(c) ? 'b.bfreight' : 'b.freight'), '% (label = name)'],
       'capex.add': [t(biz(c) ? 'b.bcapex' : 'b.capex'), c.cur + ' (label = item)'], 'fixed.add': [t(biz(c) ? 'b.bfixed' : 'b.fixed'), c.cur + ' / month (label = name)'],
@@ -1392,6 +1419,11 @@
   function advFields(c, id) { return (ADV[id] || []).filter((f) => (biz(c) ? f !== 'transit.Da' : !/^wc\.Rc$/.test(f))); }
   /* The Project Manager (the Business Consultant for a new business) sits in each step like a director in the board room:
      one question in a chat bubble, ready answers inside it, the user's answer on the right. It looks up market references on request. */
+  /* A tap on Perguntar can close the phone keyboard and move the page under the finger, so the same tap
+     lands on Próximo. Asking the Advisor never changes the step: a step change right after it is ignored. */
+  const finePtr = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { return true; } };
+  function advTouch() { ui.advT = Date.now(); }
+  function advGuard() { return !!ui.advT && Date.now() - ui.advT < 900; }
   function renderAdv() {
     const box = $('#advbox'), c = curCase();
     if (!box || !c) return;
@@ -1414,7 +1446,7 @@
       const r = a.res;
       const sug = r.suggestions.map((sg) => { const d = advFieldDesc(c, sg.field); return (sg.used ? ICON.check : ICON.plus) + `<span>${esc(`${sg.label || (d && d[0])}: ${nf(sg.value, 2)} ${d ? d[1].replace(/\s*\(.*\)/, '') : ''}`.trim())}</span>`; });
       const src = r.sources.length ? `<div class="wa-src">${r.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || x.url)}</a>`).join('')}</div>` : '';
-      h += bub(`<p>${esc(r.answer)}</p>`, (sug.length ? chips(sug, 'advuse', r.suggestions.map((x) => x.used)) : '') + src + `<div class="bubact">${sayBtn('adv')}</div>`);
+      h += bub(`<p>${esc(r.answer)}</p>${r.auto ? `<p class="sm advauto">${ICON.check}<span>${esc(t('adv.auto'))}</span></p>` : ''}`, (sug.length ? chips(sug, 'advuse', r.suggestions.map((x) => x.used)) : '') + src + `<div class="bubact">${sayBtn('adv')}</div>`);
     }
     const ph = t(a && a.need ? 'adv.ph2' : 'adv.ph');
     box.innerHTML = `<section class="adv advchat"><div class="wa-list">${h}</div>
@@ -1469,12 +1501,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       }
       const r = { answer: String((v && v.answer) || '').slice(0, 600), suggestions: [], sources: [] };
       for (const s of (v && Array.isArray(v.suggestions) ? v.suggestions : []).slice(0, 5)) {
-        if (s && fields.includes(s.field) && isFinite(+s.value) && +s.value >= 0) r.suggestions.push({ field: s.field, value: +s.value, label: String(s.label || '').slice(0, 50) });
+        if (s && fields.includes(s.field) && isFinite(+s.value) && +s.value >= 0) r.suggestions.push({ field: s.field, value: +s.value, label: String(s.label || '').slice(0, 50), stated: s.stated === true });
       }
       for (const s of (v && Array.isArray(v.sources) ? v.sources : []).slice(0, 4)) {
         if (s && typeof s.url === 'string' && /^https:\/\//i.test(s.url)) r.sources.push({ url: s.url, title: String(s.title || '').slice(0, 90) });
       }
       ui.adv = { step: id, res: r, q0, thread };
+      /* V7.4.1: a number the user said goes straight into its box; the AI marks it as theirs. */
+      const own = r.suggestions.filter((x) => x.stated);
+      if (own.length && curCase() === c && S.view === 'setup' && stepsOf(c)[S.step || 0] === id) {
+        for (const x of own) { advApply(c, x); x.used = true; }
+        r.auto = own.length; c.example = false; render(true); return;
+      }
     } catch (err) {
       const code = err && err.code;
       if (code === 'not_granted') { smp = null; if (agent && agent.mode === 'artifact') agent = null; }
@@ -1486,6 +1524,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function advUse(i) {
     const c = curCase(), r = ui.adv && ui.adv.res, s = r && r.suggestions[i];
     if (!c || !s || s.used) return;
+    advApply(c, s);
+    s.used = true; c.example = false;
+    render(true);
+  }
+  function advApply(c, s) {
     const b = c.blocks, v = s.value, nm = s.label || '';
     const same = (arr) => (nm ? arr.find((x) => String(x.name || '').trim().toLowerCase() === nm.trim().toLowerCase()) : null);
     switch (s.field) {
@@ -1504,8 +1547,6 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         if (ex) { ex.kind = kd; ex.val = v; } else L.push(cost(nm || t('b.' + k), kd, v, 'p'));
       }
     }
-    s.used = true; c.example = false;
-    render(true);
   }
 
   /* ---------- brand ---------- */
@@ -2042,7 +2083,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
           const send = micS.sendAfter && who === 'ag-in'; micS.sendAfter = false;
           paintMic();
           if (send) { act('ag-send'); return; }
-          const e2 = who && $('#' + who); if (e2 && !micS.note && !micS.sheet) e2.focus();
+          const e2 = who && $('#' + who); if (e2 && !micS.note && !micS.sheet && finePtr()) e2.focus();
           return;
         }
         if (st === 'finishing') { paintMic(); return; }
@@ -3215,11 +3256,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       }
       case 'xr-send': xrSend(); break;
       case 'chal': S.chid = v; go('chal'); break;
-      case 'next': c.example = c.example; stepTo((S.step || 0) + 1); break;
+      case 'next': if (advGuard()) break; c.example = c.example; stepTo((S.step || 0) + 1); break;
       case 'prev': stepTo((S.step || 0) - 1); break;
       case 'goto': stepTo(+v); break;
       case 'edit': S.step = +v || 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); break;
-      case 'finish': case 'tocase': c.done = true; go('case'); break;
+      case 'finish': case 'tocase': if (a === 'finish' && advGuard()) break; c.done = true; go('case'); break;
       case 'bon': {
         { const k0 = String(v || '').split(':')[0]; if (k0) markAns(c, k0); } const [k, on] = v.split(':'); if (k === 'subs') subsBlk(c); c.blocks[k].on = on === '1'; render(true); flash(document.getElementById('blk-' + k), 'snap'); break; }
       case 'ladd': { const [k, key] = v.split(':'); addLine(c, k, key); break; }
@@ -3320,10 +3361,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         if (a === 'chlive') S.live[n.id] = E.newSession(n, now);
         openCase(n.id); break;
       }
-      case 'advq': askAdv(($('#advbox') || {})._qs[+v]); break;
-      case 'advask': { const q = ($('#adv-q') || {}).value; if (q && q.trim()) { if (ui.adv && ui.adv.need) askAdv(null, q.trim().slice(0, 300)); else askAdv(q.trim().slice(0, 300)); } break; }
-      case 'advans': { const a = ui.adv; if (a && a.need && a.need.options[+v] != null) askAdv(null, a.need.options[+v]); break; }
-      case 'advuse': advUse(+v); break;
+      case 'advq': advTouch(); askAdv(($('#advbox') || {})._qs[+v]); break;
+      case 'advask': { advTouch(); const q = ($('#adv-q') || {}).value; if (q && q.trim()) { if (ui.adv && ui.adv.need) askAdv(null, q.trim().slice(0, 300)); else askAdv(q.trim().slice(0, 300)); } break; }
+      case 'advans': { advTouch(); const a = ui.adv; if (a && a.need && a.need.options[+v] != null) askAdv(null, a.need.options[+v]); break; }
+      case 'advuse': advTouch(); advUse(+v); break;
       case 'door': ui.door = v || null; render(); window.scrollTo(0, 0); break;
       case 'ai-new': if (agent) agentNew(); else { ui.door = 'aioff'; render(); } break;
       case 'ag-send': { const ta = $('#ag-in'); const val = ta ? ta.value : ''; if (val.trim()) { pendingVoice = !!micS.voice['ag-in']; micS.voice['ag-in'] = false; micHalt(); ui.ag = null; ui.agPick = null; agentSend(val); } else if (ta && !ta.hidden) ta.focus(); break; }
@@ -3395,6 +3436,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const el = ev.target;
     if (S && S.view === 'fcr' && el && el.classList) { if (el.classList.contains('fcr-adv')) fcrS().advOpen = el.open; if (el.classList.contains('fcr-more')) fcrS().moreOpen = el.open; if (el.classList.contains('fcr-op')) fcrS().opOpen = el.open; }
   }, true);
+  // While the Advisor box has the finger or the keyboard, the step bar stays out of the way (see advGuard).
+  app.addEventListener('pointerdown', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('#advbox')) advTouch(); }, true);
+  app.addEventListener('focusin', (ev) => { if (ev.target && ev.target.id === 'adv-q' && !finePtr()) document.body.classList.add('advkb'); });
+  app.addEventListener('focusout', (ev) => { if (ev.target && ev.target.id === 'adv-q') { advTouch(); document.body.classList.remove('advkb'); } });
   app.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.id === 'adv-q') { ev.preventDefault(); act('advask'); }
     // Enter sends on a computer keyboard; on a phone Enter makes a new line, like WhatsApp.
