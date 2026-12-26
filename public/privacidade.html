@@ -34,6 +34,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px
 <li><b>Casos de negócio:</b> os textos e números que você digita nos casos, salvos no seu aparelho e, com a conta, na nuvem.</li>
 <li><b>Conversas com a IA:</b> o que você escreve ou dita para o entrevistador, o consultor e a Sala da Diretoria é enviado ao provedor de IA para gerar a resposta.</li>
 <li><b>Voz:</b> se a transcrição ou a narração pelo servidor estiverem ligadas, o áudio ou o texto é enviado ao provedor de voz só para processar e não é guardado pelo app.</li>
+<li><b>Assinatura:</b> se você assinar um plano pago, o plano, a situação da assinatura e as datas de cobrança. Os dados do cartão ou do Pix são digitados na página da empresa de pagamento e nunca passam pelo Fast BC. Para emitir a cobrança, a empresa de pagamento pode pedir nome, CPF ou CNPJ e endereço.</li>
 <li><b>Ideias de redução de custo:</b> se você usar esse módulo, os dados da ideia e do responsável.</li>
 <li><b>Dados técnicos:</b> o endereço de rede é usado apenas como um resumo embaralhado para o limite diário de uso da IA. O provedor de hospedagem mantém registros de acesso por pouco tempo.</li>
 </ul>
@@ -56,6 +57,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px
 <tr><th>Fornecedor</th><th>Para quê</th></tr>
 <tr><td>Netlify</td><td>Hospedagem do site e das funções do servidor</td></tr>
 <tr><td>Supabase</td><td>Login e banco de dados dos casos</td></tr>
+<tr><td>Stripe</td><td>Cobrança dos planos pagos (cartão e Pix), só se você assinar</td></tr>
 <tr><td>Anthropic</td><td>Inteligência artificial que gera as respostas</td></tr>
 <tr><td>OpenAI ou ElevenLabs</td><td>Transcrição e narração por voz, só quando ligadas</td></tr>
 <tr><td>Google</td><td>Login com Google, só se você escolher; fontes de texto da página</td></tr>
@@ -67,7 +69,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px
 <p>Alguns desses fornecedores guardam ou processam dados fora do Brasil. Nesses casos usamos fornecedores com garantias de proteção compatíveis com a LGPD (art. 33).</p>
 
 <h2>7. Por quanto tempo guardamos</h2>
-<p>Enquanto a sua conta existir. Quando você apaga a conta em "Meus dados", a conta e os casos na nuvem são apagados na hora. Cópias de segurança do provedor podem levar até 30 dias para serem apagadas. Registros que a lei manda guardar ficam pelo prazo da lei.</p>
+<p>Enquanto a sua conta existir. Quando você apaga a conta em "Meus dados", a conta e os casos na nuvem são apagados na hora. Cópias de segurança do provedor podem levar até 30 dias para serem apagadas. Registros que a lei manda guardar ficam pelo prazo da lei, como os de cobrança e os fiscais. Ao apagar a conta, a assinatura é cancelada na hora.</p>
 
 <h2>8. Seus direitos</h2>
 <p>Pelo art. 18 da LGPD você pode pedir: confirmação de que tratamos seus dados, acesso, correção, anonimização ou eliminação de dados desnecessários, portabilidade, eliminação dos dados tratados com consentimento, informação sobre com quem compartilhamos e a retirada do consentimento.</p>

@@ -9,6 +9,8 @@
  *   FBC_WEB_SEARCH       optional. "off" disables the market research web search.
  *   FBC_ACCESS_CODE      optional. If set, people must type this code in the app to use the AI.
  *   FBC_AI_PER_DAY       optional. AI and voice calls per visitor per day (default 400, 0 = no limit).
+ *   (accounts)           with Supabase on, a signed-in account counts against its plan's daily AI limit
+ *                        (table plan_limits); Pro and Empresa plans skip FBC_ACCESS_CODE.
  *   FBC_ENG_OPEN         optional. "on" lets "Fale com o Engenheiro" use the AI without the access code
  *                        (only that prompt), so shop floor phones from the QR code get the AI too.
  *
@@ -17,7 +19,8 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { codeOk, codeRequired } from '../../src/server/access';
-import { allow } from '../../src/server/usage';
+import { allow, allowKey } from '../../src/server/usage';
+import { accountOf } from '../../src/server/accountGate';
 import { usageStore } from '../../src/server/usageStore';
 import { ROLES, type Role,
   advisorInput, buildAdvisorPrompt, sanitizeAdvisor, boxesInput, buildBoxesPrompt, sanitizeBoxes,
@@ -102,7 +105,7 @@ export default async (req: Request): Promise<Response> => {
   const origin = req.headers.get('origin') || '';
   if (allowed && origin && origin !== allowed) return json(403, { ok: false, code: 'forbidden' });
   const cors = allowed || undefined;
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors ? { 'access-control-allow-origin': cors, 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type, x-fbc-code' } : {} });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors ? { 'access-control-allow-origin': cors, 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type, x-fbc-code, authorization' } : {} });
 
   const ready = !!process.env.ANTHROPIC_API_KEY && !!process.env.ANTHROPIC_MODEL;
   if (req.method === 'GET') return json(200, { ready, code: codeRequired(), engOpen: process.env.FBC_ENG_OPEN === 'on' }, cors);
@@ -113,8 +116,11 @@ export default async (req: Request): Promise<Response> => {
   if (rawText.length > LIMITS.body) return json(413, { ok: false, code: 'too_large' }, cors);
   let body: { task?: string; input?: unknown };
   try { body = JSON.parse(rawText); } catch { return json(400, { ok: false, code: 'bad_request' }, cors); }
-  if (!codeOk(req) && !(body.task === 'eng' && process.env.FBC_ENG_OPEN === 'on')) return json(401, { ok: false, code: 'need_code' }, cors);
-  if (!(await allow(req, usageStore()))) return json(429, { ok: false, code: 'rate_limited', limit: 'daily' }, cors);
+  const acct = await accountOf(req);
+  const paid = !!acct && acct.plan !== 'free';
+  if (!paid && !codeOk(req) && !(body.task === 'eng' && process.env.FBC_ENG_OPEN === 'on')) return json(401, { ok: false, code: 'need_code' }, cors);
+  if (acct && !(await allowKey(acct.id, acct.perDay, usageStore()))) return json(429, { ok: false, code: 'rate_limited', limit: 'plan', plan: acct.plan }, cors);
+  if (!paid && !(await allow(req, usageStore()))) return json(429, { ok: false, code: 'rate_limited', limit: 'daily' }, cors);
 
   let prompt = '', maxTokens = 2000, research = false;
   const task = body.task;

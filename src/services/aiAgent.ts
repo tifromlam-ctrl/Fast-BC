@@ -40,6 +40,8 @@ export interface AgentOptions {
   timeoutMs?: number;
   /** Netlify only: returns the access code the person typed (FBC_ACCESS_CODE on the server). */
   code?: () => string;
+  /** Access token of the signed-in account (cloud mode), so the server applies its plan. */
+  bearer?: () => Promise<string> | string;
   needsCode?: boolean;
   /** Netlify only: the Engenheiro may use the AI without the code (FBC_ENG_OPEN=on). */
   engOpen?: boolean;
@@ -110,6 +112,8 @@ export function createAgent(o: AgentOptions): Agent {
       const headers: Record<string, string> = { 'content-type': 'application/json' };
       const code = o.code ? String(o.code() || '').slice(0, 100) : '';
       if (code) headers['x-fbc-code'] = code;
+      const bt = o.bearer ? String((await Promise.resolve(o.bearer()).catch(() => '')) || '').slice(0, 4000) : '';
+      if (bt) headers.authorization = 'Bearer ' + bt;
       res = await f(endpoint, { method: 'POST', headers, body: JSON.stringify({ task, input }), signal: ctl.signal });
     } catch {
       throw new AgentError('network');
@@ -173,7 +177,7 @@ export function createAgent(o: AgentOptions): Agent {
  * - Otherwise, outside the Claude app, ask the server whether the function has a key.
  * <meta name="fbc-ai" content="off|artifact|netlify"> can force a mode.
  */
-export async function detectAgent(opts: { sample?: SampleFn | null; endpoint?: string; fetchImpl?: typeof fetch; doc?: Document; inClaude?: boolean; code?: () => string } = {}): Promise<Agent | null> {
+export async function detectAgent(opts: { sample?: SampleFn | null; endpoint?: string; fetchImpl?: typeof fetch; doc?: Document; inClaude?: boolean; code?: () => string; bearer?: () => Promise<string> | string } = {}): Promise<Agent | null> {
   const doc = opts.doc || (typeof document !== 'undefined' ? document : undefined);
   const forced = doc?.querySelector('meta[name="fbc-ai"]')?.getAttribute('content') || '';
   if (forced === 'off') return null;
@@ -187,7 +191,7 @@ export async function detectAgent(opts: { sample?: SampleFn | null; endpoint?: s
     const tm = setTimeout(() => ctl.abort(), 5000);
     const r = await f(endpoint, { method: 'GET', signal: ctl.signal }).finally(() => clearTimeout(tm));
     const b = await r.json().catch(() => null) as { ready?: boolean; code?: boolean; engOpen?: boolean } | null;
-    return r.ok && b && b.ready ? createAgent({ mode: 'netlify', endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
+    return r.ok && b && b.ready ? createAgent({ mode: 'netlify', endpoint, fetchImpl: opts.fetchImpl, code: opts.code, bearer: opts.bearer, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
   } catch {
     return null;
   }

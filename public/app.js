@@ -1416,7 +1416,7 @@
   function setCode(v) { try { if (v) localStorage.setItem(CODE_KEY, v); else localStorage.removeItem(CODE_KEY); } catch (e) { /* storage off */ } }
   /* true when the AI can be called now; asks for the code first when the site needs one. */
   function ensureCode() {
-    if (!agent || !agent.needsCode || getCode()) return true;
+    if (!agent || !agent.needsCode || getCode() || paidPlan()) return true;
     let v = null;
     try { v = window.prompt(t('code.ask')); } catch (e) { v = null; }
     v = String(v || '').trim().slice(0, 100);
@@ -2906,7 +2906,84 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   const legalA = (f, k) => `<a href="${f}" target="_blank" rel="noopener">${esc(t(k))}</a>`;
   function afterSignIn() {
     if (!termsOk()) { ui.login = { tab: 'terms', err: null, busy: false }; paintUser(); return; }
-    initSync();
+    initSync(); initBilling(); billReturn();
+  }
+  /* V8.1 phase 2: plans and subscription. The payment pages belong to the payment company;
+     the server sends their address and only checkout.stripe.com / billing.stripe.com are opened. */
+  const BIL = self.FBCBilling;
+  let bill = null, billInfo = null, myPlan = null, billQ = '';
+  try { billQ = new URLSearchParams(location.search).get('billing') || ''; if (billQ) history.replaceState(null, '', location.pathname + location.hash); } catch (err) { billQ = ''; }
+  const paidPlan = () => !!(myPlan && myPlan.plan && myPlan.plan !== 'free');
+  const bilLim = () => (billInfo && billInfo.limits) || (BIL && BIL.PLAN_LIMITS) || {};
+  function initBilling() {
+    if (!BIL || !auth || !auth.cloud) return;
+    if (!bill) bill = BIL.createBilling({ token: () => auth.token() });
+    if (!billInfo) bill.info().then((i) => { billInfo = i; if (ui.login && ui.login.tab === 'plans') paintUser(); });
+    myPlan = null;
+    if (cloudOn() && termsOk()) refreshPlan();
+  }
+  function refreshPlan() {
+    if (!bill || !cloudOn() || !termsOk()) return Promise.resolve(null);
+    return bill.me().then((m) => { myPlan = m; if (ui.menu || (ui.login && ui.login.tab === 'plans')) paintUser(); return m; }, () => null);
+  }
+  function billReturn() {
+    const q = billQ; billQ = '';
+    if (!q || !cloudOn()) return;
+    openLogin('', 'plans');
+    if (q === 'ok') {
+      ui.login.ok = t('pl.ok');
+      let n = 0;
+      const look = () => refreshPlan().then((m) => { if (paidPlan()) { if (ui.login && ui.login.tab === 'plans') { ui.login.ok = t('pl.ok2', planName(m.plan)); paintUser(); } } else if (++n < 8) setTimeout(look, 3000); });
+      look();
+    } else if (q === 'cancel') ui.login.ok = t('pl.cancel');
+    paintUser();
+  }
+  const planName = (p) => t('pl.n.' + (p || 'free'));
+  const fmtDay = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString(S.lang === 'pt' ? 'pt-BR' : 'en-US', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  const fmtPrice = (p) => { try { return new Intl.NumberFormat(S.lang === 'pt' ? 'pt-BR' : 'en-US', { style: 'currency', currency: String(p.currency || 'brl').toUpperCase() }).format(p.amount / 100); } catch (err) { return String(p.amount / 100); } };
+  function planLine() {
+    const m = myPlan;
+    if (!m) return '';
+    if (m.plan === 'free') return t('pl.me.free');
+    if (m.status === 'trialing' && m.trialEnd) return t('pl.me.trial', planName(m.plan), fmtDay(m.trialEnd));
+    if (m.status === 'past_due') return t('pl.me.due', planName(m.plan));
+    if (m.cancelAtEnd && m.periodEnd) return t('pl.me.ends', planName(m.plan), fmtDay(m.periodEnd));
+    return m.periodEnd ? t('pl.me.renew', planName(m.plan), fmtDay(m.periodEnd)) : t('pl.me.on', planName(m.plan));
+  }
+  function plansHTML(head) {
+    const L = ui.login, lim = bilLim(), ready = !!(billInfo && billInfo.ready) && cloudOn(), pr = (billInfo && billInfo.prices) || [];
+    const pm = pr.find((x) => x.cycle === 'month'), py = pr.find((x) => x.cycle === 'year');
+    const cur = myPlan ? myPlan.plan : '';
+    const feats = (id) => { const l = lim[id] || {}; return [t('pl.f.cases', l.max_cases || 0), t('pl.f.ai', l.ai_per_day || 0)].concat(t('pl.f.' + id).split('|')).map((x) => `<li>${esc(x)}</li>`).join(''); };
+    const busy = L.busy ? ' disabled' : '';
+    let proAct = '';
+    if (!user()) proAct = `<button class="btn pri" data-a="pl-signin">${t('pl.signin')}</button>`;
+    else if (cur === 'pro' || cur === 'team') proAct = cur === 'pro' && myPlan.canManage ? `<button class="btn pri" data-a="pl-manage"${busy}>${t('pl.manage')}</button><p class="sm mut">${t('pl.manage.d')}</p>` : '';
+    else if (ready && pm) proAct = `<button class="btn pri" data-a="pl-buy" data-v="month"${busy}>${esc(t('pl.buy.m', fmtPrice(pm)))}</button>${py ? `<button class="btn" data-a="pl-buy" data-v="year"${busy}>${esc(t('pl.buy.y', fmtPrice(py)))}</button>` : ''}`
+      + `<p class="sm mut">${esc(t(billInfo.pix ? 'pl.pay.pix' : 'pl.pay.card'))}${billInfo.trialDays && !(myPlan && myPlan.trialUsed) ? ' ' + esc(t('pl.trial', billInfo.trialDays)) : ''}</p>`;
+    const price = (p, per) => (p ? `<p class="pl-p"><b>${esc(fmtPrice(p))}</b><span>${esc(per)}</span></p>` : '');
+    const card = (id, pp, act) => `<div class="pl-c${cur === id ? ' on' : ''}"><div class="pl-h"><b>${esc(planName(id))}</b>${cur === id ? `<span class="pl-b">${esc(t('pl.cur'))}</span>` : ''}</div>${pp}<ul>${feats(id)}</ul>${act}</div>`;
+    const ct = CFG.contact && /^[^\s@<>"']+@[^\s@<>"']+$/.test(CFG.contact) ? CFG.contact : '';
+    const teamAct = ct ? `<a class="btn" href="mailto:${esc(ct)}?subject=${encodeURIComponent(t('pl.team.subj'))}">${t('pl.team.go')}</a>` : `<p class="sm mut">${t('pl.team.soon')}</p>`;
+    const err = L.perr ? `<p class="lg-err" role="alert">${esc(t('pl.e.' + L.perr))}</p>` : '';
+    const ok = L.ok ? `<p class="lg-ok" role="status">${esc(L.ok)}</p>` : '';
+    return `${head('pl.t')}<p class="mut sm">${t('pl.d')}</p>
+      ${myPlan ? `<p class="pl-me" role="status">${esc(planLine())}</p>` : ''}
+      ${ready ? '' : `<p class="sm mut pl-off">${t(auth && auth.cloud ? (user() ? 'pl.off' : 'pl.off.in') : 'pl.off.local')}</p>`}
+      ${err}${ok}
+      <div class="pl-g">${card('free', `<p class="pl-p"><b>${esc(fmtPrice({ amount: 0, currency: pm ? pm.currency : (S.lang === 'pt' ? 'brl' : 'usd') }))}</b><span>${esc(t('pl.mo'))}</span></p>`, '')}${card('pro', price(pm, t('pl.mo')) + (py ? `<p class="sm mut">${esc(t('pl.or.y', fmtPrice(py)))}</p>` : ''), proAct)}${card('team', `<p class="pl-p"><b>${esc(t('pl.team.p'))}</b></p>`, teamAct)}</div>
+      <p class="sm mut lg-legal">${legalA('termos.html', 'lg.tu')} · ${legalA('privacidade.html', 'lg.pp')}</p>`;
+  }
+  function billGo(fn) {
+    const L = ui.login;
+    if (!L || L.busy || !bill) return;
+    L.busy = true; L.perr = null; L.ok = ''; paintUser();
+    fn().then((url) => { L.ok = t('pl.going'); paintUser(); location.assign(url); }, (e) => {
+      L.busy = false;
+      const c = (e && e.code) || 'server';
+      if (c === 'already') { L.ok = t('pl.already'); refreshPlan(); } else L.perr = ['offline', 'auth', 'not_ready'].includes(c) ? c : 'server';
+      paintUser();
+    });
   }
   const initials = (u) => { const s = (u.name || u.email || '?').trim(); const p = s.split(/[\s@._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); };
 
@@ -2925,10 +3002,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function umenuHTML() {
     const u = user(), r = IDX ? resp() : null, it = (a, ic, b, s) => `<button class="umi" role="menuitem" data-a="${a}">${ICON[ic]}<span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
     return `<div class="um-h">${!u && r ? `<span class="av">${esc(initials({ name: r.name, email: r.email || '' }))}</span><span><b>${esc(r.name || t('kb.resp'))}</b>${r.email ? `<small>${esc(r.email)}</small>` : ''}</span>` : u ? `<span class="av">${esc(initials(u))}</span><span><b>${esc(u.name || u.email)}</b>${u.name ? `<small>${esc(u.email)}</small>` : ''}</span>` : `<span class="av guest">${ICON.user}</span><span><small>${t('um.guest')}</small></span>`}</div>
-      ${u && cloudOn() ? `<p class="um-sy sm mut" role="status">${esc(syncLine())}</p>` : ''}
+      ${u && cloudOn() ? `<p class="um-sy sm mut" role="status">${esc(syncLine())}${syncSt.error === 'quota' ? ` <button class="lnk" data-a="plans">${t('pl.see')}</button>` : ''}</p>` : ''}
       ${u ? '' : it('login', 'user', t('um.login'))}
       ${it('cases', 'folder', t('um.cases', S.cases.length))}
       ${u ? it('mydata', 'user', t('um.data'), t('um.data.d')) : ''}
+      ${it('plans', 'tagi', t('um.plans'), myPlan ? planName(myPlan.plan) : t('um.plans.d'))}
       ${it('learn', 'learn', t('um.learn'), t('um.learn.d'))}
       ${r ? it('kanban', 'board', t('m.kanban'), t('m.kanban.d')) + it('stats', 'margin', t('m.stats'), t('m.stats.d')) : ''}
       ${u ? it('logout', 'back', t('um.out'), auth && auth.mode === 'local' ? t('um.local') : '') : r ? it('logout', 'back', t('kb.out')) : ''}`;
@@ -2950,10 +3028,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       body = `${head('lg.np.t')}<form id="lg-form" novalidate>${pw(true)}${err}${ok}${L.ok ? '' : go('lg.np.go')}</form>`;
     } else if (tab === 'terms') {
       body = `${head('lg.tm.t')}<p class="mut sm">${t('lg.tm.d')}</p><form id="lg-form" novalidate>${termsBox}${err}${go('lg.tm.go')}</form><button class="lnk" data-a="lg-tmno">${t('lg.tm.no')}</button>`;
+    } else if (tab === 'plans') {
+      body = plansHTML(head);
     } else if (tab === 'data') {
       const u = user() || {}, n = S.cases.length;
       body = `${head('lg.dt.t')}<p class="mut sm">${t('lg.dt.d')}</p>
-      <div class="lg-dt"><small>${t('lg.dt.acct')}</small><b>${esc(u.email || '')}</b><span class="sm mut">${esc(t('lg.dt.n', n))}</span>${cloudOn() ? `<span class="sm mut" role="status">${esc(syncLine())}</span>` : auth && auth.mode === 'local' ? `<span class="sm mut">${t('um.local')}</span>` : ''}</div>
+      <div class="lg-dt"><small>${t('lg.dt.acct')}</small><b>${esc(u.email || '')}</b><span class="sm mut">${esc(t('lg.dt.n', n))}</span>${cloudOn() ? `<span class="sm mut" role="status">${esc(syncLine())}</span>${syncSt.error === 'quota' ? `<button class="lnk" data-a="plans">${t('pl.see')}</button>` : ''}` : auth && auth.mode === 'local' ? `<span class="sm mut">${t('um.local')}</span>` : ''}</div>
       ${cloudOn() ? `<button class="btn" data-a="lg-sync"${syncSt.busy ? ' disabled' : ''}>${ICON.reset}<span>${t('lg.dt.sync')}</span></button>` : ''}
       <button class="btn" data-a="lg-export">${ICON.report}<span>${t('lg.dt.dl')}</span></button><p class="sm mut lg-n">${t('lg.dt.dl.d')}</p>
       <button class="btn lg-del" data-a="lg-delacct"${L.busy ? ' disabled' : ''}>${ICON.trash}<span>${t('lg.dt.del')}</span></button><p class="sm mut lg-n">${t('lg.dt.del.d')}</p>
@@ -2971,7 +3051,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       ${auth && auth.googleReady ? '' : `<p class="mut sm">${t('lg.google.off')}</p>`}
       ${!auth || auth.mode === 'local' ? `<p class="mut sm lg-note">${t('lg.local')}</p>` : ''}${legal}`;
     }
-    return `<div class="lgin" role="dialog" aria-modal="true" aria-labelledby="lg-t">${body}</div>`;
+    return `<div class="lgin${tab === 'plans' ? ' lg-pl' : ''}" role="dialog" aria-modal="true" aria-labelledby="lg-t">${body}</div>`;
   }
   function openLogin(why, tab) { ui.menu = false; ui.login = { tab: tab || 'in', why: why || '', err: null, ok: '', busy: false }; paintUser(); const e = $('#lg-e') || $('#lg-p'); if (e) e.focus(); }
   function closeLogin() { if (ui.login && ui.login.tab === 'terms') return; ui.login = null; paintUser(); }
@@ -2987,7 +3067,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const fail = (err) => { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); const f = $('#lg-p') || $('#lg-e'); if (f) f.focus(); };
     if (L.tab === 'forgot') { auth.recover(e).then(() => { L.busy = false; L.ok = t('lg.fg.ok', e.trim()); paintUser(); }, fail); return; }
     if (L.tab === 'newpw') { auth.setPassword(p).then(() => { L.busy = false; L.ok = t('lg.np.ok'); paintUser(); setTimeout(() => { if (ui.login === L) { ui.login = null; paintUser(); afterSignIn(); } }, 1200); }, fail); return; }
-    if (L.tab === 'terms') { auth.acceptTerms(tv).then(() => { ui.login = null; paintUser(); initSync(); render(true); }, fail); return; }
+    if (L.tab === 'terms') { auth.acceptTerms(tv).then(() => { ui.login = null; paintUser(); initSync(); initBilling(); billReturn(); render(true); }, fail); return; }
     (L.tab === 'up' ? auth.signUp(e, p, n, tv) : auth.signIn(e, p)).then(() => {
       ui.login = null; paintUser(); afterSignIn(); render(true);
     }, (err) => {
@@ -3020,6 +3100,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     try {
       await auth.deleteAccount();
       if (sync) { sync.reset(); sync = null; }
+      myPlan = null;
       S.cases = []; S.cid = null; S.view = 'home'; saveLocal();
       ui.login = { tab: 'in', err: null, ok: t('lg.dt.gone'), busy: false }; render(true); paintUser();
     } catch (err) { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); }
@@ -3343,8 +3424,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'fcr': ui.fcrErr = false; go(IDX ? 'fcrh' : 'fcr'); break;
       case 'umenu': ui.menu = !ui.menu; ui.login = null; paintUser(); { const f = ui.menu && $('#umenu .umi'); if (f) f.focus(); } break;
       case 'login': openLogin(''); break;
-      case 'logout': ui.menu = false; if (auth && user()) signOutFlow().then((ok) => { if (ok && IDX) respOut(); }); else if (IDX) respOut(); break;
+      case 'logout': ui.menu = false; myPlan = null; if (auth && user()) signOutFlow().then((ok) => { if (ok && IDX) respOut(); }); else if (IDX) respOut(); break;
       case 'mydata': openLogin('', 'data'); break;
+      case 'plans': openLogin('', 'plans'); if (auth && auth.cloud) { initBilling(); } break;
+      case 'pl-signin': openLogin('', 'in'); break;
+      case 'pl-buy': if (bill) billGo(() => bill.checkout(v === 'year' ? 'year' : 'month')); break;
+      case 'pl-manage': if (bill) billGo(() => bill.portal()); break;
       case 'lg-forgot': if (ui.login) { const e = ($('#lg-e') || {}).value || ''; openLogin('', 'forgot'); ui.login.e = e; paintUser(); } break;
       case 'lg-back': openLogin('', 'in'); break;
       case 'lg-tmno': ui.login = null; if (auth) signOutFlow(); break;
@@ -4354,7 +4439,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
 
   /* ---------- Fale com o Engenheiro ---------- */
   const curDef = () => (S.lang === 'pt' ? 'BRL' : 'USD');
-  const engAI = () => !!(agent && agent.engineer && (agent.engOpen || getCode()));
+  const engAI = () => !!(agent && agent.engineer && (agent.engOpen || getCode() || paidPlan()));
   function engReset(pre) {
     const ai = !pre && engAI();
     S.eng = { ans: IDX.emptyAnswers(curDef()), msgs: [], step: 'idea', ai, phase: pre ? 'review' : 'chat', draft: '', id: { name: '', sector: '', contact: '' }, receipt: null, pre: pre || null, err: '', fixing: false };
@@ -4813,8 +4898,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (auth && auth.cloud) {
       auth.fromRedirect().then((ty) => {
         if (ty === 'recovery') { openLogin('', 'newpw'); return; }
-        if (user()) afterSignIn();
-      }, () => { if (user()) afterSignIn(); });
+        if (user()) afterSignIn(); else initBilling();
+      }, () => { if (user()) afterSignIn(); else initBilling(); });
       window.addEventListener('online', () => syncLater());
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncLater(); });
     }
@@ -4844,6 +4929,6 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       if (AG) AG.detectAgent({ sample: smp, inClaude: true }).then(agentReady, () => agentReady(null)); else agentReady(null);
     }).catch(() => agentReady(null));
   }
-  if (inClaudeV) { /* agent detection runs above */ } else if (AG) AG.detectAgent({ inClaude: false, code: getCode }).then(agentReady, () => agentReady(null));
+  if (inClaudeV) { /* agent detection runs above */ } else if (AG) AG.detectAgent({ inClaude: false, code: getCode, bearer: () => (cloudOn() ? auth.token() : '') }).then(agentReady, () => agentReady(null));
   else agentReady(null);
 }

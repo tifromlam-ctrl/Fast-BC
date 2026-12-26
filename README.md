@@ -26,6 +26,7 @@ src/services/
   sttService.ts         microfone: mode 'artifact' | 'browser' | 'api'
   authService.ts        conta: mode 'local' | 'supabase' (confirmação, recuperação, sessão renovada)
   cloudSync.ts          casos na nuvem: juntar, enviar, apagar entre aparelhos
+  billing.ts            planos no navegador (só segue endereços da Stripe)
 src/engine/
   crossRules.ts         regras cruzadas determinísticas (custo zero)
 src/browser.ts          expõe FBCAgent, FBCTTS, FBCSTT, FBCAuth e FBCRules
@@ -34,12 +35,39 @@ netlify/functions/
   tts.ts                voz por API (opcional)
   stt.ts                transcrição do microfone por API (opcional)
   account.ts            apagar conta e dados (LGPD)
+  billing.ts            planos: assinar, gerenciar, plano atual
+  stripe-webhook.ts     avisos assinados da Stripe que ligam e desligam o plano
 src/server/             login do responsável, conta Supabase, limite diário
 supabase/schema.sql     tabela de casos com Row Level Security
 scripts/config.mjs      escreve public/config.js no build (só valores públicos)
 public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
+
+## Planos e pagamento (V8.1, fase 2)
+
+Sem as variáveis abaixo, a tela "Planos" só mostra o que cada plano inclui, sem botão de compra. Com elas, a pessoa assina o Pro dentro do app e a cobrança é feita pela Stripe.
+
+**O que entrou**
+- Três planos: Grátis, Pro e Empresa. Os limites de casos na nuvem e de pedidos à IA por dia ficam na tabela `plan_limits` do Supabase e podem ser mudados lá, sem novo deploy.
+- Assinar: mensal ou anual, cartão ou Pix Automático (só no mensal), teste grátis uma vez por conta, cupom de desconto e CPF ou CNPJ pedidos na página da Stripe.
+- Gerenciar sozinho: trocar cartão, ver as faturas e cancelar na página da Stripe, aberta por "Gerenciar assinatura".
+- Segurança: só o servidor grava a assinatura, a partir dos avisos assinados da Stripe (webhook). A pessoa só lê a própria. Os dados do cartão nunca passam pelo app. Ao apagar a conta, a cobrança é cancelada antes.
+- IA por plano: cada conta tem seu limite diário. Quem paga usa a IA sem o código de acesso.
+- Empresa: o botão abre um e-mail para `FBC_CONTACT_EMAIL`. Equipes e login corporativo ficam para a fase 3.
+
+**Passo a passo (uma vez)**
+1. Rode de novo `supabase/schema.sql` no SQL Editor. Ele só acrescenta as tabelas novas.
+2. Crie a conta na Stripe (stripe.com) com o CNPJ ou CPF e a conta bancária, e ative a conta. Teste primeiro no modo de teste.
+3. Em Catálogo de produtos, crie o produto "Fast BC Pro" com um preço mensal em BRL e, se quiser, um anual. Copie os IDs `price_...`.
+4. Em Configurações > Pagamentos > Formas de pagamento, ligue Cartão e, se quiser, Pix.
+5. Em Configurações > Faturamento > Portal do cliente, permita trocar a forma de pagamento, ver faturas e cancelar.
+6. Em Desenvolvedores > Webhooks, adicione `https://SEU-SITE/.netlify/functions/stripe-webhook` com os eventos `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` e `invoice.payment_failed`. Copie o segredo `whsec_...`.
+7. No Netlify, cadastre `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO_MONTH`, e se quiser `STRIPE_PRICE_PRO_YEAR`, `STRIPE_PIX=on` e `FBC_TRIAL_DAYS` (padrão 7, 0 desliga). Faça um novo deploy.
+
+A Stripe não emite nota fiscal de serviço (NFS-e) no Brasil. Para isso, use um emissor de NFS-e ligado à Stripe ou o seu contador.
+
+Testes: `npm test` roda 15 verificações do pagamento contra uma Stripe e um Supabase falsos. A cobrança de verdade só é testada depois do deploy, primeiro com as chaves de teste da Stripe.
 
 ## Contas na nuvem, privacidade e segurança (V8.0, fase 1)
 

@@ -31,3 +31,15 @@ export async function allow(req: Request, store: CountStore, now = new Date()): 
   } catch { /* the counter is best effort: a storage hiccup never blocks the app */ }
   return true;
 }
+
+/** The same daily counter for a signed-in account, with the limit of its plan. */
+export async function allowKey(key: string, lim: number, store: CountStore, now = new Date()): Promise<boolean> {
+  if (lim <= 0) return false;
+  const k = now.toISOString().slice(0, 10) + '/u/' + createHash('sha256').update('fbc:u:' + key).digest('hex').slice(0, 32);
+  try {
+    const n = Number((await store.get(k)) || 0) || 0;
+    if (n >= lim) return false;
+    await store.set(k, String(n + 1));
+  } catch { /* best effort */ }
+  return true;
+}

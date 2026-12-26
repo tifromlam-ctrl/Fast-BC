@@ -958,6 +958,8 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         const headers = { "content-type": "application/json" };
         const code = o.code ? String(o.code() || "").slice(0, 100) : "";
         if (code) headers["x-fbc-code"] = code;
+        const bt = o.bearer ? String(await Promise.resolve(o.bearer()).catch(() => "") || "").slice(0, 4e3) : "";
+        if (bt) headers.authorization = "Bearer " + bt;
         res = await f(endpoint, { method: "POST", headers, body: JSON.stringify({ task, input }), signal: ctl.signal });
       } catch {
         throw new AgentError("network");
@@ -1030,7 +1032,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       const tm = setTimeout(() => ctl.abort(), 5e3);
       const r = await f(endpoint, { method: "GET", signal: ctl.signal }).finally(() => clearTimeout(tm));
       const b = await r.json().catch(() => null);
-      return r.ok && b && b.ready ? createAgent({ mode: "netlify", endpoint, fetchImpl: opts.fetchImpl, code: opts.code, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
+      return r.ok && b && b.ready ? createAgent({ mode: "netlify", endpoint, fetchImpl: opts.fetchImpl, code: opts.code, bearer: opts.bearer, needsCode: b.code === true, engOpen: b.engOpen === true }) : null;
     } catch {
       return null;
     }
@@ -2624,12 +2626,79 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
     return createLocalRepo({ storage: o.storage });
   }
 
+  // src/services/billing.ts
+  var BillingError = class extends Error {
+    constructor(code) {
+      super(code);
+      this.code = code;
+    }
+  };
+  var DEFAULT_LIMITS = { free: { max_cases: 10, ai_per_day: 20 }, pro: { max_cases: 500, ai_per_day: 400 }, team: { max_cases: 2e3, ai_per_day: 1500 } };
+  function safeStripeUrl(u) {
+    try {
+      const x = new URL(String(u));
+      return x.protocol === "https:" && (x.hostname === "checkout.stripe.com" || x.hostname === "billing.stripe.com") ? x.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function createBilling(o) {
+    const ep = o.endpoint || "/.netlify/functions/billing";
+    const f = () => o.fetchImpl || fetch;
+    async function post(body) {
+      let tok = "";
+      try {
+        tok = await o.token();
+      } catch {
+        throw new BillingError("auth");
+      }
+      if (!tok) throw new BillingError("auth");
+      let r;
+      try {
+        r = await f()(ep, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: JSON.stringify(body) });
+      } catch {
+        throw new BillingError("offline");
+      }
+      const j = await r.json().catch(() => null);
+      if (r.status === 401) throw new BillingError("auth");
+      if (r.status === 503) throw new BillingError("not_ready");
+      if (j && j.code === "already") throw new BillingError("already");
+      if (!r.ok || !j || j.ok !== true) throw new BillingError("server");
+      return j;
+    }
+    return {
+      async info() {
+        try {
+          const r = await f()(ep, { method: "GET" });
+          const j = await r.json();
+          return r.ok && j && j.ready ? j : { ready: false };
+        } catch {
+          return { ready: false };
+        }
+      },
+      async me() {
+        return (await post({ op: "me" })).data;
+      },
+      async checkout(cycle) {
+        const u = safeStripeUrl((await post({ op: "checkout", cycle })).url);
+        if (!u) throw new BillingError("server");
+        return u;
+      },
+      async portal() {
+        const u = safeStripeUrl((await post({ op: "portal" })).url);
+        if (!u) throw new BillingError("server");
+        return u;
+      }
+    };
+  }
+
   // src/browser.ts
   var g = globalThis;
   g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
   g.FBCTTS = { createTTS, toSpeech, VOICES };
   g.FBCSTT = { createSTT, pickSTTMode };
   g.FBCAuth = { createAuth, AuthError, TERMS_VERSION, createCloud, createSync, SyncError };
+  g.FBCBilling = { createBilling, BillingError, PLAN_LIMITS: DEFAULT_LIMITS, safeStripeUrl };
   g.FBCRules = { evaluate, chairStatus, stepOf, worse };
   g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
   g.FBCIdeas = { ...ideaModel_exports, ...engineerFlow_exports, createLocalRepo, createNetlifyRepo, detectRepo, RepoError, snapKey };
