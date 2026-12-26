@@ -13,6 +13,8 @@
  * used to synthesize long arbitrary audio.
  */
 import { codeOk } from '../../src/server/access';
+import { allow } from '../../src/server/usage';
+import { usageStore } from '../../src/server/usageStore';
 
 const MAX_CHARS = 600;
 
@@ -24,6 +26,7 @@ export default async (req: Request): Promise<Response> => {
   if (allowed && origin && origin !== allowed) return fail(403, 'forbidden');
   if (req.method !== 'POST') return fail(405, 'method');
   if (!codeOk(req)) return fail(401, 'need_code');
+  if (!(await allow(req, usageStore()))) return fail(429, 'rate_limited');
   let body: { text?: unknown; lang?: unknown; voice?: unknown };
   try { body = await req.json(); } catch { return fail(400, 'bad_request'); }
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_CHARS) : '';

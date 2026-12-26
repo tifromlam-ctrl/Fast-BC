@@ -24,7 +24,8 @@ src/services/
   agentPrompts.ts       prompts, schema e saneamento (compartilhado)
   ttsService.ts         voz: mode 'artifact' | 'browser' | 'api'
   sttService.ts         microfone: mode 'artifact' | 'browser' | 'api'
-  authService.ts        conta: mode 'local' | 'supabase'
+  authService.ts        conta: mode 'local' | 'supabase' (confirmação, recuperação, sessão renovada)
+  cloudSync.ts          casos na nuvem: juntar, enviar, apagar entre aparelhos
 src/engine/
   crossRules.ts         regras cruzadas determinísticas (custo zero)
 src/browser.ts          expõe FBCAgent, FBCTTS, FBCSTT, FBCAuth e FBCRules
@@ -32,8 +33,40 @@ netlify/functions/
   agent.ts              chama o Claude com a sua chave
   tts.ts                voz por API (opcional)
   stt.ts                transcrição do microfone por API (opcional)
-netlify.toml
+  account.ts            apagar conta e dados (LGPD)
+src/server/             login do responsável, conta Supabase, limite diário
+supabase/schema.sql     tabela de casos com Row Level Security
+scripts/config.mjs      escreve public/config.js no build (só valores públicos)
+public/privacidade.html, termos.html, legal.js
+netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
+
+## Contas na nuvem, privacidade e segurança (V8.0, fase 1)
+
+Sem configurar nada, o app continua igual: tudo no aparelho e a conta em modo de teste. Com as variáveis abaixo, cada pessoa cria uma conta de verdade e os casos ficam salvos no Supabase, sincronizados entre celular e computador.
+
+**O que entrou**
+- Login completo: criar conta com aceite dos termos, confirmação por e-mail, "Esqueci minha senha", senha nova pelo link, sessão que se renova sozinha, Google (ligado no painel do Supabase).
+- Casos na nuvem: cada caso vira uma linha da tabela `cases`; a mudança mais nova ganha; caso apagado some nos outros aparelhos. Ao sair, os casos da conta saem do aparelho (ficam na nuvem).
+- Banco protegido: Row Level Security, cada conta só lê e grava os próprios casos; limite de 500 casos por conta; a data de cada mudança vem do relógio do servidor.
+- LGPD: páginas `privacidade.html` e `termos.html` (modelo para revisar com advogado), aceite gravado na conta com a versão, "Meus dados" com baixar tudo em JSON e apagar a conta.
+- Segurança do site (`netlify.toml`): CSP, HSTS, X-Frame-Options, Permissions-Policy, COOP.
+- Limite diário de IA e voz por visitante (`FBC_AI_PER_DAY`, padrão 400; o endereço fica só como resumo embaralhado).
+
+**Passo a passo (uma vez)**
+1. Crie a conta grátis em supabase.com e um projeto (região São Paulo).
+2. No projeto: SQL Editor > New query > cole `supabase/schema.sql` > Run.
+3. Em Project Settings > API copie a Project URL, a chave anon (ou publishable) e a service_role (ou secret).
+4. Authentication > URL Configuration: Site URL = endereço do app no Netlify; em Redirect URLs adicione o mesmo endereço.
+5. No Netlify, Site configuration > Environment variables:
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY` (públicas, vão para `config.js`)
+   - `SUPABASE_SERVICE_ROLE_KEY` (secreta, só a função `account` usa para apagar a conta)
+   - `FBC_COMPANY`, `FBC_CNPJ`, `FBC_CONTACT_EMAIL`, `FBC_DPO_NAME`, `FBC_DPO_EMAIL`, `FBC_CITY` (aparecem nas páginas de privacidade e termos)
+   - opcional `FBC_AI_PER_DAY`
+6. Faça um novo deploy. O build escreve `public/config.js`; ele se recusa a rodar se a chave secreta for colocada no lugar da anon.
+7. Google (opcional): Authentication > Providers > Google, com o ID do cliente criado no Google Cloud.
+
+Testes: `npm test` roda 13 verificações da nuvem contra um servidor falso que imita o Supabase. A ligação com um projeto real só é testada depois do deploy.
 
 ## "Mil" é mil (V7.4.3)
 

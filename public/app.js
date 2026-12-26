@@ -221,8 +221,9 @@
   let saveT = 0;
   function save() {
     clearTimeout(saveT);
-    saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be off */ } }, 200);
+    saveT = setTimeout(() => { saveLocal(); if (sync) sync.soon(); }, 200);
   }
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be off */ } }
   function load() {
     try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 2) { (x.cases || []).forEach(fillBlocks); return x; } } catch (e) { /* ignore */ }
     try { const o = JSON.parse(localStorage.getItem(OLD)); if (o && o.v === 1) return migrate(o); } catch (e) { /* ignore */ }
@@ -2870,9 +2871,43 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* ---------- V4: account, menu, learn, board chairs, personas and cross rules ---------- */
   const XR = self.FBCRules, VOX = (self.FBCTTS && self.FBCTTS.VOICES) || {};
   const metaC = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? m.content : ''; };
+  const CFG = self.FBC_CFG || {};
+  const SB = { on: CFG.auth === 'supabase' || metaC('fbc-auth') === 'supabase', url: CFG.supabaseUrl || metaC('fbc-supabase-url'), anon: CFG.supabaseAnon || metaC('fbc-supabase-anon') };
   let auth = null;
-  try { if (self.FBCAuth) auth = self.FBCAuth.createAuth({ mode: metaC('fbc-auth') === 'supabase' ? 'supabase' : 'local', url: metaC('fbc-supabase-url'), anonKey: metaC('fbc-supabase-anon') }); } catch (err) { auth = null; }
+  try { if (self.FBCAuth) auth = self.FBCAuth.createAuth({ mode: SB.on ? 'supabase' : 'local', url: SB.url, anonKey: SB.anon }); } catch (err) { auth = null; }
   const user = () => (auth ? auth.current() : null);
+  /* V8 phase 1: cases saved in the cloud for the signed-in person (Supabase mode only). */
+  let sync = null, syncSt = { busy: false, at: '', error: null }, syncLook = 0;
+  const cloudOn = () => !!(auth && auth.cloud && user() && user().id);
+  const termsOk = () => { const u = user(); return !auth || !auth.cloud || !u || !!u.terms; };
+  function initSync() {
+    if (sync) { sync.reset(); sync = null; }
+    syncSt = { busy: false, at: '', error: null };
+    const A = self.FBCAuth;
+    if (!cloudOn() || !termsOk() || !A || !A.createSync) return;
+    const uid = () => (user() || {}).id || '';
+    const cloud = A.createCloud({ url: SB.url, anonKey: SB.anon, token: () => auth.token(), uid });
+    sync = A.createSync({
+      cloud, uid, getCases: () => S.cases,
+      setCases: (L) => { L.forEach(fillBlocks); S.cases = L; if (S.cid && !S.cases.find((x) => x.id === S.cid)) { S.cid = null; if (S.view === 'case' || S.view === 'setup' || S.view === 'agent') S.view = 'home'; } saveLocal(); render(true); },
+      onState: (st) => { syncSt = st; if (ui.menu || (ui.login && ui.login.tab === 'data')) paintUser(); },
+    });
+    syncLook = Date.now(); sync.sync();
+  }
+  function syncLater() { if (sync && Date.now() - syncLook > 30000) { syncLook = Date.now(); sync.sync(); } }
+  function syncLine() {
+    if (!cloudOn()) return '';
+    const e = syncSt.error;
+    if (syncSt.busy) return t('um.sync.busy');
+    if (e) return t('um.sync.err', t('sy.e.' + e));
+    if (syncSt.at) { const d = new Date(syncSt.at); return t('um.sync.on', d.toLocaleTimeString(S.lang === 'pt' ? 'pt-BR' : 'en-US', { hour: '2-digit', minute: '2-digit' })); }
+    return t('um.sync.wait');
+  }
+  const legalA = (f, k) => `<a href="${f}" target="_blank" rel="noopener">${esc(t(k))}</a>`;
+  function afterSignIn() {
+    if (!termsOk()) { ui.login = { tab: 'terms', err: null, busy: false }; paintUser(); return; }
+    initSync();
+  }
   const initials = (u) => { const s = (u.name || u.email || '?').trim(); const p = s.split(/[\s@._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); };
 
   function paintUser() {
@@ -2890,39 +2925,104 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   function umenuHTML() {
     const u = user(), r = IDX ? resp() : null, it = (a, ic, b, s) => `<button class="umi" role="menuitem" data-a="${a}">${ICON[ic]}<span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
     return `<div class="um-h">${!u && r ? `<span class="av">${esc(initials({ name: r.name, email: r.email || '' }))}</span><span><b>${esc(r.name || t('kb.resp'))}</b>${r.email ? `<small>${esc(r.email)}</small>` : ''}</span>` : u ? `<span class="av">${esc(initials(u))}</span><span><b>${esc(u.name || u.email)}</b>${u.name ? `<small>${esc(u.email)}</small>` : ''}</span>` : `<span class="av guest">${ICON.user}</span><span><small>${t('um.guest')}</small></span>`}</div>
+      ${u && cloudOn() ? `<p class="um-sy sm mut" role="status">${esc(syncLine())}</p>` : ''}
       ${u ? '' : it('login', 'user', t('um.login'))}
       ${it('cases', 'folder', t('um.cases', S.cases.length))}
+      ${u ? it('mydata', 'user', t('um.data'), t('um.data.d')) : ''}
       ${it('learn', 'learn', t('um.learn'), t('um.learn.d'))}
       ${r ? it('kanban', 'board', t('m.kanban'), t('m.kanban.d')) + it('stats', 'margin', t('m.stats'), t('m.stats.d')) : ''}
       ${u ? it('logout', 'back', t('um.out'), auth && auth.mode === 'local' ? t('um.local') : '') : r ? it('logout', 'back', t('kb.out')) : ''}`;
   }
   function loginHTML() {
-    const L = ui.login, up = L.tab === 'up';
-    return `<div class="lgin" role="dialog" aria-modal="true" aria-labelledby="lg-t"><div class="lg-h">${brandEmblem(30)}<h2 id="lg-t">${t(up ? 'lg.up' : 'lg.in')}</h2><span class="grow"></span><button class="hb" data-a="lg-x" aria-label="${esc(t('lg.x'))}">✕</button></div>
+    const L = ui.login, tab = L.tab, up = tab === 'up', cl = !!(auth && auth.cloud);
+    const head = (k) => `<div class="lg-h">${brandEmblem(30)}<h2 id="lg-t">${t(k)}</h2><span class="grow"></span>${tab === 'terms' ? '' : `<button class="hb" data-a="lg-x" aria-label="${esc(t('lg.x'))}">${ICON.x}</button>`}</div>`;
+    const err = L.err ? `<p class="lg-err" role="alert">${esc(t('lg.e.' + L.err))}</p>` : '';
+    const ok = L.ok ? `<p class="lg-ok" role="status">${esc(L.ok)}</p>` : '';
+    const go = (k) => `<button class="btn pri big" type="submit" data-a="lg-go"${L.busy ? ' disabled' : ''}>${L.busy ? '<span class="spin"></span>' : ''}<span>${t(k)}</span></button>`;
+    const email = `<label class="lgf"><span>${t('lg.email')}</span><input id="lg-e" type="email" inputmode="email" autocomplete="email" required value="${esc(L.e || '')}"></label>`;
+    const pw = (n) => `<label class="lgf"><span>${t('lg.pw')}</span><input id="lg-p" type="password" autocomplete="${n ? 'new-password' : 'current-password'}" minlength="8" required></label>`;
+    const legal = `<p class="sm mut lg-legal">${legalA('privacidade.html', 'lg.pp')} · ${legalA('termos.html', 'lg.tu')}</p>`;
+    const termsBox = `<label class="lg-tc"><input type="checkbox" id="lg-tc"${L.tc ? ' checked' : ''}><span>${esc(t('lg.terms', '\u0001', '\u0002')).replace('\u0001', legalA('termos.html', 'lg.tu.l')).replace('\u0002', legalA('privacidade.html', 'lg.pp.l'))}</span></label>`;
+    let body;
+    if (tab === 'forgot') {
+      body = `${head('lg.fg.t')}<p class="mut sm">${t('lg.fg.d')}</p><form id="lg-form" novalidate>${email}${err}${ok}${L.ok ? '' : go('lg.fg.go')}</form><button class="lnk" data-a="lg-back">${t('lg.sw.in')}</button>`;
+    } else if (tab === 'newpw') {
+      body = `${head('lg.np.t')}<form id="lg-form" novalidate>${pw(true)}${err}${ok}${L.ok ? '' : go('lg.np.go')}</form>`;
+    } else if (tab === 'terms') {
+      body = `${head('lg.tm.t')}<p class="mut sm">${t('lg.tm.d')}</p><form id="lg-form" novalidate>${termsBox}${err}${go('lg.tm.go')}</form><button class="lnk" data-a="lg-tmno">${t('lg.tm.no')}</button>`;
+    } else if (tab === 'data') {
+      const u = user() || {}, n = S.cases.length;
+      body = `${head('lg.dt.t')}<p class="mut sm">${t('lg.dt.d')}</p>
+      <div class="lg-dt"><small>${t('lg.dt.acct')}</small><b>${esc(u.email || '')}</b><span class="sm mut">${esc(t('lg.dt.n', n))}</span>${cloudOn() ? `<span class="sm mut" role="status">${esc(syncLine())}</span>` : auth && auth.mode === 'local' ? `<span class="sm mut">${t('um.local')}</span>` : ''}</div>
+      ${cloudOn() ? `<button class="btn" data-a="lg-sync"${syncSt.busy ? ' disabled' : ''}>${ICON.reset}<span>${t('lg.dt.sync')}</span></button>` : ''}
+      <button class="btn" data-a="lg-export">${ICON.report}<span>${t('lg.dt.dl')}</span></button><p class="sm mut lg-n">${t('lg.dt.dl.d')}</p>
+      <button class="btn lg-del" data-a="lg-delacct"${L.busy ? ' disabled' : ''}>${ICON.trash}<span>${t('lg.dt.del')}</span></button><p class="sm mut lg-n">${t('lg.dt.del.d')}</p>
+      ${err}${ok}${legal}`;
+    } else {
+      body = `${head(up ? 'lg.up' : 'lg.in')}
       ${L.why === 'sync' ? `<p class="mut sm">${t('lg.sync')}</p>` : ''}
       <form id="lg-form" novalidate>
       ${up ? `<label class="lgf"><span>${t('lg.name')}</span><input id="lg-n" autocomplete="name" maxlength="60" value="${esc(L.n || '')}"></label>` : ''}
-      <label class="lgf"><span>${t('lg.email')}</span><input id="lg-e" type="email" inputmode="email" autocomplete="email" required value="${esc(L.e || '')}"></label>
-      <label class="lgf"><span>${t('lg.pw')}</span><input id="lg-p" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="8" required></label>
-      ${L.err ? `<p class="lg-err" role="alert">${esc(t('lg.e.' + L.err))}</p>` : ''}
-      <button class="btn pri big" type="submit" data-a="lg-go"${L.busy ? ' disabled' : ''}>${L.busy ? '<span class="spin"></span>' : ''}<span>${t(up ? 'lg.up' : 'lg.in')}</span></button></form>
+      ${email}${pw(up)}${up ? termsBox : ''}${err}${ok}${go(up ? 'lg.up' : 'lg.in')}</form>
+      ${!up && cl ? `<button class="lnk" data-a="lg-forgot">${t('lg.forgot')}</button>` : ''}
       <button class="lnk" data-a="lg-tab">${t(up ? 'lg.sw.in' : 'lg.sw.up')}</button>
       <div class="lg-or"><span>${t('lg.or')}</span></div>
       <button class="btn lg-g" data-a="lg-google"${auth && auth.googleReady ? '' : ' disabled'}>${ICON.google}<span>${t('lg.google')}</span></button>
       ${auth && auth.googleReady ? '' : `<p class="mut sm">${t('lg.google.off')}</p>`}
-      ${!auth || auth.mode === 'local' ? `<p class="mut sm lg-note">${t('lg.local')}</p>` : ''}</div>`;
+      ${!auth || auth.mode === 'local' ? `<p class="mut sm lg-note">${t('lg.local')}</p>` : ''}${legal}`;
+    }
+    return `<div class="lgin" role="dialog" aria-modal="true" aria-labelledby="lg-t">${body}</div>`;
   }
-  function openLogin(why) { ui.menu = false; ui.login = { tab: 'in', why: why || '', err: null, busy: false }; paintUser(); const e = $('#lg-e'); if (e) e.focus(); }
-  function closeLogin() { ui.login = null; paintUser(); }
+  function openLogin(why, tab) { ui.menu = false; ui.login = { tab: tab || 'in', why: why || '', err: null, ok: '', busy: false }; paintUser(); const e = $('#lg-e') || $('#lg-p'); if (e) e.focus(); }
+  function closeLogin() { if (ui.login && ui.login.tab === 'terms') return; ui.login = null; paintUser(); }
   function loginGo() {
     const L = ui.login;
     if (!L || L.busy) return;
     if (!auth) { L.err = 'unavailable'; paintUser(); return; }
-    const e = ($('#lg-e') || {}).value || '', p = ($('#lg-p') || {}).value || '', n = ($('#lg-n') || {}).value || '';
-    L.e = e; L.n = n; L.busy = true; L.err = null; paintUser();
-    (L.tab === 'up' ? auth.signUp(e, p, n) : auth.signIn(e, p)).then(() => {
-      ui.login = null; paintUser(); render(true);
-    }, (err) => { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); const f = $('#lg-p'); if (f) f.focus(); });
+    const e = ($('#lg-e') || {}).value || '', p = ($('#lg-p') || {}).value || '', n = ($('#lg-n') || {}).value || '', tc = !!($('#lg-tc') || {}).checked;
+    L.e = e || L.e; L.n = n; L.tc = tc; L.err = null; L.ok = '';
+    const tv = (self.FBCAuth && self.FBCAuth.TERMS_VERSION) || '1';
+    if ((L.tab === 'up' || L.tab === 'terms') && !tc) { L.err = 'terms'; paintUser(); return; }
+    L.busy = true; paintUser();
+    const fail = (err) => { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); const f = $('#lg-p') || $('#lg-e'); if (f) f.focus(); };
+    if (L.tab === 'forgot') { auth.recover(e).then(() => { L.busy = false; L.ok = t('lg.fg.ok', e.trim()); paintUser(); }, fail); return; }
+    if (L.tab === 'newpw') { auth.setPassword(p).then(() => { L.busy = false; L.ok = t('lg.np.ok'); paintUser(); setTimeout(() => { if (ui.login === L) { ui.login = null; paintUser(); afterSignIn(); } }, 1200); }, fail); return; }
+    if (L.tab === 'terms') { auth.acceptTerms(tv).then(() => { ui.login = null; paintUser(); initSync(); render(true); }, fail); return; }
+    (L.tab === 'up' ? auth.signUp(e, p, n, tv) : auth.signIn(e, p)).then(() => {
+      ui.login = null; paintUser(); afterSignIn(); render(true);
+    }, (err) => {
+      if (err && err.code === 'confirm' && L.tab === 'up') { L.busy = false; L.tab = 'in'; L.ok = t('lg.cf.ok', e.trim()); paintUser(); return; }
+      fail(err);
+    });
+  }
+  function exportMine() {
+    const u = user() || {};
+    const out = { app: 'Fast BC', exported_at: new Date().toISOString(), account: { email: u.email || '', name: u.name || '', terms: u.terms || '', mode: auth ? auth.mode : 'none' }, cases: S.cases };
+    const data = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    const L = ui.login;
+    fileSave({ fname: 'fast-bc-meus-dados.json', data }, (k, a) => { if (L) { L.ok = t(k === 'sv.host' || k === 'pdf.fail2' ? 'lg.dt.host' : k, a); paintUser(); } });
+  }
+  async function signOutFlow() {
+    if (sync && cloudOn()) {
+      await sync.sync();
+      if (syncSt.error) { ui.menu = false; ui.login = { tab: 'data', err: null, ok: t('lg.out.keep'), busy: false }; paintUser(); }
+      else { const ids = new Set(sync.ownedIds()); S.cases = S.cases.filter((c) => !ids.has(c.id)); if (S.cid && !S.cases.find((x) => x.id === S.cid)) { S.cid = null; S.view = 'home'; } saveLocal(); }
+      if (syncSt.error) return false;
+    }
+    if (sync) { sync.reset(); sync = null; }
+    await auth.signOut(); render(true);
+    return true;
+  }
+  async function deleteFlow() {
+    const L = ui.login;
+    if (!L) return;
+    L.busy = true; L.err = null; paintUser();
+    try {
+      await auth.deleteAccount();
+      if (sync) { sync.reset(); sync = null; }
+      S.cases = []; S.cid = null; S.view = 'home'; saveLocal();
+      ui.login = { tab: 'in', err: null, ok: t('lg.dt.gone'), busy: false }; render(true); paintUser();
+    } catch (err) { L.busy = false; L.err = (err && err.code) || 'unavailable'; paintUser(); }
   }
 
   /* Learn: short guides and the training missions. */
@@ -3243,9 +3343,16 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'fcr': ui.fcrErr = false; go(IDX ? 'fcrh' : 'fcr'); break;
       case 'umenu': ui.menu = !ui.menu; ui.login = null; paintUser(); { const f = ui.menu && $('#umenu .umi'); if (f) f.focus(); } break;
       case 'login': openLogin(''); break;
-      case 'logout': ui.menu = false; if (IDX) { respOut(); break; } if (auth) auth.signOut().then(() => render(true)); break;
+      case 'logout': ui.menu = false; if (auth && user()) signOutFlow().then((ok) => { if (ok && IDX) respOut(); }); else if (IDX) respOut(); break;
+      case 'mydata': openLogin('', 'data'); break;
+      case 'lg-forgot': if (ui.login) { const e = ($('#lg-e') || {}).value || ''; openLogin('', 'forgot'); ui.login.e = e; paintUser(); } break;
+      case 'lg-back': openLogin('', 'in'); break;
+      case 'lg-tmno': ui.login = null; if (auth) signOutFlow(); break;
+      case 'lg-sync': if (sync) { syncLook = Date.now(); sync.sync(); paintUser(); } break;
+      case 'lg-export': exportMine(); break;
+      case 'lg-delacct': twoTap(b, 'lg.dt.del2', () => deleteFlow()); break;
       case 'lg-x': closeLogin(); break;
-      case 'lg-tab': if (ui.login) { ui.login.tab = ui.login.tab === 'up' ? 'in' : 'up'; ui.login.err = null; paintUser(); } break;
+      case 'lg-tab': if (ui.login) { ui.login.tab = ui.login.tab === 'up' ? 'in' : 'up'; ui.login.err = null; ui.login.ok = ''; paintUser(); } break;
       case 'lg-go': break; // handled by the form's submit
       case 'lg-google': if (auth && auth.googleReady) auth.google().catch(() => {}); break;
       case 'sync': if (!user()) openLogin('sync'); else { ui.syncNote = true; render(true); } break;
@@ -4703,6 +4810,14 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const hot = window.claude && window.claude.hot;
     if (hot && hot.snapshot) hot.snapshot(() => ({ S }));
     if (auth) auth.onChange(() => paintUser());
+    if (auth && auth.cloud) {
+      auth.fromRedirect().then((ty) => {
+        if (ty === 'recovery') { openLogin('', 'newpw'); return; }
+        if (user()) afterSignIn();
+      }, () => { if (user()) afterSignIn(); });
+      window.addEventListener('online', () => syncLater());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncLater(); });
+    }
     if (snapEntry) { S.view = 'fcrv'; ui.snapV = { state: 'wait' }; } else if (S.view === 'fcrv') S.view = 'home';
     render();
   }

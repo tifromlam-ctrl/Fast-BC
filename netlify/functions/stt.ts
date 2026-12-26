@@ -8,6 +8,8 @@
  * The key never leaves the server.
  */
 import { codeOk } from '../../src/server/access';
+import { allow } from '../../src/server/usage';
+import { usageStore } from '../../src/server/usageStore';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -27,6 +29,7 @@ export default async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') return json(405, { ok: false, code: 'method' });
   if (!ready) return json(503, { ok: false, code: 'unavailable' }, allowed || null);
   if (!codeOk(req)) return json(401, { ok: false, code: 'need_code' }, allowed || null);
+  if (!(await allow(req, usageStore()))) return json(429, { ok: false, code: 'rate_limited', limit: 'daily' }, allowed || null);
 
   const type = (req.headers.get('content-type') || 'audio/webm').split(';')[0].trim();
   if (!/^audio\//.test(type)) return json(415, { ok: false, code: 'bad_type' }, allowed || null);

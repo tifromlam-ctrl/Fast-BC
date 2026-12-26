@@ -1,13 +1,13 @@
 {
   "name": "fast-business-case",
   "private": true,
-  "version": "7.4.3",
+  "version": "8.0.0",
   "description": "Fast Business Case: business case simulator with an AI interviewer and a narrated briefing",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/browser.ts --bundle --format=iife --target=es2019 --outfile=public/services.js --legal-comments=none",
+    "build": "node scripts/config.mjs && esbuild src/browser.ts --bundle --format=iife --target=es2019 --outfile=public/services.js --legal-comments=none",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild src/engine/costReduction.test.ts --bundle --platform=node --log-level=warning | node - && esbuild src/ideas/ideas.test.ts --bundle --platform=node --log-level=warning | node -"
+    "test": "esbuild src/engine/costReduction.test.ts --bundle --platform=node --log-level=warning | node - && esbuild src/ideas/ideas.test.ts --bundle --platform=node --log-level=warning | node - && esbuild src/services/cloud.test.ts --bundle --platform=node --log-level=warning | node -"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

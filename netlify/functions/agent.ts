@@ -8,6 +8,7 @@
  *   FBC_ALLOWED_ORIGIN   optional. If set, only this origin may call the function.
  *   FBC_WEB_SEARCH       optional. "off" disables the market research web search.
  *   FBC_ACCESS_CODE      optional. If set, people must type this code in the app to use the AI.
+ *   FBC_AI_PER_DAY       optional. AI and voice calls per visitor per day (default 400, 0 = no limit).
  *   FBC_ENG_OPEN         optional. "on" lets "Fale com o Engenheiro" use the AI without the access code
  *                        (only that prompt), so shop floor phones from the QR code get the AI too.
  *
@@ -16,6 +17,8 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { codeOk, codeRequired } from '../../src/server/access';
+import { allow } from '../../src/server/usage';
+import { usageStore } from '../../src/server/usageStore';
 import { ROLES, type Role,
   advisorInput, buildAdvisorPrompt, sanitizeAdvisor, boxesInput, buildBoxesPrompt, sanitizeBoxes,
   fcrReviewInput, buildFcrReviewPrompt, sanitizeFcrReview, engInput, buildEngineerPrompt, sanitizeEngineerTurn, type EngInput,
@@ -111,6 +114,7 @@ export default async (req: Request): Promise<Response> => {
   let body: { task?: string; input?: unknown };
   try { body = JSON.parse(rawText); } catch { return json(400, { ok: false, code: 'bad_request' }, cors); }
   if (!codeOk(req) && !(body.task === 'eng' && process.env.FBC_ENG_OPEN === 'on')) return json(401, { ok: false, code: 'need_code' }, cors);
+  if (!(await allow(req, usageStore()))) return json(429, { ok: false, code: 'rate_limited', limit: 'daily' }, cors);
 
   let prompt = '', maxTokens = 2000, research = false;
   const task = body.task;

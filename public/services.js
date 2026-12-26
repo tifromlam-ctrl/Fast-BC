@@ -864,11 +864,11 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
     const message = str3(r.message, 2e3);
     if (!message) return null;
     const cur = /^[A-Z]{3}$/.test(String(r.cur)) ? String(r.cur) : "BRL";
-    const history = Array.isArray(r.history) ? r.history.slice(-24).map((h) => {
+    const history2 = Array.isArray(r.history) ? r.history.slice(-24).map((h) => {
       const o = h || {};
       return { role: o.role === "engineer" ? "engineer" : "user", text: str3(o.text, 1200) };
     }).filter((h) => h.text) : [];
-    return { lang: r.lang === "en" ? "en" : "pt", cur, history, message, known: sanitizeAnswers(r.known, emptyAnswers(cur)) };
+    return { lang: r.lang === "en" ? "en" : "pt", cur, history: history2, message, known: sanitizeAnswers(r.known, emptyAnswers(cur)) };
   }
   function buildEngineerPrompt(i) {
     const pt = i.lang === "pt";
@@ -1584,6 +1584,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       this.code = code;
     }
   };
+  var TERMS_VERSION = "2026-12-26";
   var KEY = "fastbc.auth";
   var EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
   var b64 = (u) => {
@@ -1598,7 +1599,25 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
     const st = o.storage || (typeof localStorage !== "undefined" ? localStorage : void 0);
     const cr = o.crypto || (typeof crypto !== "undefined" ? crypto : void 0);
     const f = o.fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : void 0);
+    const now = o.now || (() => Date.now());
+    const loc = o.loc || (typeof location !== "undefined" ? {
+      get hash() {
+        return location.hash;
+      },
+      get href() {
+        return location.href;
+      },
+      assign: (u) => location.assign(u),
+      replaceHash: () => {
+        try {
+          history.replaceState(null, "", location.pathname + location.search);
+        } catch {
+        }
+      }
+    } : void 0);
+    const base = (o.url || "").replace(/\/$/, "");
     const hs = /* @__PURE__ */ new Set();
+    let refreshing = null;
     const read = () => {
       try {
         const s = JSON.parse(st && st.getItem(KEY) || "null");
@@ -1609,6 +1628,20 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
     };
     const write = (s) => {
       if (st) st.setItem(KEY, JSON.stringify(s));
+    };
+    const readTok = () => {
+      try {
+        const t = JSON.parse(st && st.getItem(KEY + ".tok") || "null");
+        if (t && t.a) return t;
+      } catch {
+      }
+      return null;
+    };
+    const writeTok = (t) => {
+      if (!st) return;
+      if (t) st.setItem(KEY + ".tok", JSON.stringify(t));
+      else st.removeItem(KEY + ".tok");
+      st.removeItem(KEY + ".token");
     };
     const emit = () => {
       const u = api.current();
@@ -1630,33 +1663,72 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       if (!EMAIL.test(email)) throw new AuthError("invalid");
       if (typeof pw !== "string" || pw.length < 8) throw new AuthError("weak");
     }
-    async function sb(path, body) {
+    async function sb(path, body, opt = {}) {
       if (!f) throw new AuthError("unavailable");
       let r;
+      const headers = { "content-type": "application/json", apikey: o.anonKey };
+      if (opt.bearer) headers.authorization = "Bearer " + opt.bearer;
       try {
-        r = await f(o.url.replace(/\/$/, "") + path, { method: "POST", headers: { "content-type": "application/json", apikey: o.anonKey }, body: JSON.stringify(body) });
+        r = await f(base + path, { method: opt.method || "POST", headers, body: body === void 0 ? void 0 : JSON.stringify(body) });
       } catch {
         throw new AuthError("network");
       }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
-        const msg = String(j.msg || j.error_description || j.message || "").toLowerCase();
-        throw new AuthError(r.status === 422 && msg.includes("registered") ? "exists" : r.status === 400 || r.status === 401 ? "wrong" : "unavailable");
+        const msg = String(j.msg || j.error_description || j.message || j.error_code || "").toLowerCase();
+        if (r.status === 429) throw new AuthError("rate");
+        if (msg.includes("not confirmed")) throw new AuthError("confirm");
+        if (r.status === 422 && (msg.includes("registered") || msg.includes("exists"))) throw new AuthError("exists");
+        if (r.status === 422 && (msg.includes("password") || msg.includes("weak"))) throw new AuthError("weak");
+        throw new AuthError(r.status === 400 || r.status === 401 || r.status === 403 ? "wrong" : "unavailable");
       }
       return j;
     }
+    function keepTokens(j) {
+      if (!j.access_token) return;
+      const exp = Number(j.expires_at) > 0 ? Number(j.expires_at) * 1e3 : now() + (Number(j.expires_in) || 3600) * 1e3;
+      writeTok({ a: String(j.access_token), r: String(j.refresh_token || ""), exp });
+    }
     function sbSession(j, provider) {
       const u = j.user || j, meta = u.user_metadata || {};
-      const user = { email: String(u.email || ""), name: String(meta.name || meta.full_name || ""), provider };
+      const ap = u.app_metadata || {};
+      const sess = { id: String(u.id || ""), email: String(u.email || ""), name: String(meta.name || meta.full_name || "").slice(0, 60), provider: ap.provider === "google" ? "google" : provider, terms: String(meta.terms || "") };
       const s = read();
-      s.session = user;
+      s.session = sess;
       write(s);
-      if (st && j.access_token) st.setItem(KEY + ".token", String(j.access_token));
-      return user;
+      keepTokens(j);
+      return api.current();
+    }
+    async function refresh() {
+      const t = readTok();
+      if (!t || !t.r) return null;
+      try {
+        const j = await sb("/auth/v1/token?grant_type=refresh_token", { refresh_token: t.r });
+        keepTokens(j);
+        if (j.user) sbSession(j, "password");
+        return String(j.access_token || "") || null;
+      } catch (e) {
+        if (e instanceof AuthError && e.code === "wrong") {
+          const s = read();
+          s.session = null;
+          write(s);
+          writeTok(null);
+          emit();
+        }
+        return null;
+      }
+    }
+    async function mustToken() {
+      const t = await api.token();
+      if (!t) throw new AuthError("expired");
+      return t;
     }
     const api = {
       mode,
       get googleReady() {
+        return mode === "supabase";
+      },
+      get cloud() {
         return mode === "supabase";
       },
       hasAccounts() {
@@ -1664,14 +1736,16 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       },
       current() {
         const s = read().session;
-        return s ? { email: s.email, name: s.name, provider: s.provider } : null;
+        return s ? { id: s.id || (mode === "local" ? "local:" + s.email : ""), email: s.email, name: s.name, provider: s.provider, terms: s.terms || "" } : null;
       },
-      async signUp(email, pw, name) {
+      async signUp(email, pw, name, terms) {
         email = clean2(email);
         check(email, pw);
-        const nm = String(name || "").trim().slice(0, 60);
+        const nm = String(name || "").trim().slice(0, 60), tv = String(terms || "").slice(0, 20);
         if (mode === "supabase") {
-          const j = await sb("/auth/v1/signup", { email, password: pw, data: { name: nm } });
+          const redirect = o.redirect || (loc ? loc.href.split("#")[0] : "");
+          const j = await sb("/auth/v1/signup" + (redirect ? "?redirect_to=" + encodeURIComponent(redirect) : ""), { email, password: pw, data: { name: nm, terms: tv } });
+          if (!j.access_token) throw new AuthError("confirm");
           const u = sbSession(j, "password");
           emit();
           return u;
@@ -1680,8 +1754,8 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         if (s.users.some((x) => x.email === email)) throw new AuthError("exists");
         if (!cr) throw new AuthError("unavailable");
         const salt = cr.getRandomValues(new Uint8Array(16));
-        s.users.push({ email, name: nm, salt: b64(salt), hash: await hash(pw, salt) });
-        s.session = { email, name: nm, provider: "password" };
+        s.users.push({ email, name: nm, salt: b64(salt), hash: await hash(pw, salt), terms: tv });
+        s.session = { email, name: nm, provider: "password", terms: tv };
         write(s);
         emit();
         return api.current();
@@ -1699,22 +1773,106 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         if (!u) throw new AuthError("wrong");
         const salt = Uint8Array.from(atob(u.salt), (ch) => ch.charCodeAt(0));
         if (await hash(pw, salt) !== u.hash) throw new AuthError("wrong");
-        s.session = { email, name: u.name, provider: "password" };
+        s.session = { email, name: u.name, provider: "password", terms: u.terms || "" };
         write(s);
         emit();
         return api.current();
       },
       async google() {
         if (mode !== "supabase") throw new AuthError("unavailable");
-        const back = o.redirect || (typeof location !== "undefined" ? location.href : "");
-        if (typeof location !== "undefined") location.assign(o.url.replace(/\/$/, "") + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(back));
+        const back = o.redirect || (loc ? loc.href.split("#")[0] : "");
+        if (loc) loc.assign(base + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(back));
+      },
+      async recover(email) {
+        email = clean2(email);
+        if (!EMAIL.test(email)) throw new AuthError("invalid");
+        if (mode !== "supabase") throw new AuthError("unavailable");
+        const back = o.redirect || (loc ? loc.href.split("#")[0] : "");
+        await sb("/auth/v1/recover" + (back ? "?redirect_to=" + encodeURIComponent(back) : ""), { email });
+      },
+      async setPassword(pw) {
+        if (typeof pw !== "string" || pw.length < 8) throw new AuthError("weak");
+        if (mode !== "supabase") throw new AuthError("unavailable");
+        const j = await sb("/auth/v1/user", { password: pw }, { method: "PUT", bearer: await mustToken() });
+        if (j.id) {
+          const s = read();
+          if (s.session) {
+            s.session.id = String(j.id);
+            write(s);
+          }
+        }
+      },
+      async acceptTerms(version) {
+        const v = String(version || TERMS_VERSION).slice(0, 20);
+        const s = read();
+        if (!s.session) throw new AuthError("expired");
+        if (mode === "supabase") await sb("/auth/v1/user", { data: { terms: v } }, { method: "PUT", bearer: await mustToken() });
+        else {
+          const u = s.users.find((x) => x.email === s.session.email);
+          if (u) u.terms = v;
+        }
+        s.session.terms = v;
+        write(s);
+        emit();
+      },
+      async token() {
+        if (mode !== "supabase" || !read().session) return null;
+        const t = readTok();
+        if (!t) return null;
+        if (t.exp - now() > 6e4) return t.a;
+        if (!refreshing) refreshing = refresh().finally(() => {
+          refreshing = null;
+        });
+        return refreshing;
+      },
+      async fromRedirect() {
+        if (mode !== "supabase" || !loc) return null;
+        const h = String(loc.hash || "").replace(/^#/, "");
+        if (!/(^|&)(access_token|error)=/.test(h)) return null;
+        const p = new URLSearchParams(h);
+        if (loc.replaceHash) loc.replaceHash();
+        if (p.get("error")) return null;
+        const a = p.get("access_token") || "";
+        const tokens = { access_token: a, refresh_token: p.get("refresh_token") || "", expires_in: p.get("expires_in") || "3600", expires_at: p.get("expires_at") || "" };
+        const u = await sb("/auth/v1/user", void 0, { method: "GET", bearer: a });
+        sbSession({ ...tokens, user: u }, "password");
+        emit();
+        const ty = p.get("type");
+        return ty === "recovery" ? "recovery" : ty === "signup" ? "signup" : "signin";
+      },
+      async deleteAccount() {
+        const s = read();
+        if (!s.session) throw new AuthError("expired");
+        if (mode === "supabase") {
+          if (!f) throw new AuthError("unavailable");
+          let r;
+          try {
+            r = await f(o.accountUrl || "/.netlify/functions/account", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + await mustToken() }, body: JSON.stringify({ op: "delete" }) });
+          } catch {
+            throw new AuthError("network");
+          }
+          if (!r.ok) throw new AuthError(r.status === 401 ? "expired" : "unavailable");
+        } else {
+          s.users = s.users.filter((x) => x.email !== s.session.email);
+        }
+        s.session = null;
+        write(s);
+        writeTok(null);
+        emit();
       },
       async signOut() {
+        const t = mode === "supabase" ? readTok() : null;
         const s = read();
         s.session = null;
         write(s);
-        if (st) st.removeItem(KEY + ".token");
+        writeTok(null);
         emit();
+        if (t && f) {
+          try {
+            await f(base + "/auth/v1/logout", { method: "POST", headers: { apikey: o.anonKey, authorization: "Bearer " + t.a } });
+          } catch {
+          }
+        }
       },
       onChange(h) {
         hs.add(h);
@@ -1724,6 +1882,221 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       }
     };
     return api;
+  }
+
+  // src/services/cloudSync.ts
+  var SyncError = class extends Error {
+    constructor(code) {
+      super(code);
+      this.code = code;
+    }
+  };
+  function hashCase(c) {
+    const s = JSON.stringify(c) || "";
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + ":" + s.length.toString(36);
+  }
+  var syncable = (c) => !!c && typeof c.id === "string" && c.id.length > 0 && c.id.length <= 40;
+  function markDirty(cases, meta, t) {
+    const dirty = { ...meta.dirty };
+    const ids = /* @__PURE__ */ new Set();
+    for (const c of cases) {
+      if (!syncable(c)) continue;
+      ids.add(c.id);
+      const m = meta.map[c.id];
+      if (!m || m.h !== hashCase(c)) {
+        if (!dirty[c.id]) dirty[c.id] = t;
+      } else delete dirty[c.id];
+    }
+    for (const id in meta.map) if (!ids.has(id) && !dirty[id]) dirty[id] = t;
+    return { ...meta, dirty };
+  }
+  function plan(cases, rows, meta) {
+    const out = cases.slice();
+    const push = [];
+    const byId = /* @__PURE__ */ new Map();
+    out.forEach((c, i) => {
+      if (syncable(c)) byId.set(c.id, i);
+    });
+    const remote = /* @__PURE__ */ new Map();
+    for (const r of rows) if (r && typeof r.id === "string") remote.set(r.id, r);
+    let changed = false;
+    const drop = /* @__PURE__ */ new Set();
+    const added = [];
+    for (const [id, r] of remote) {
+      const i = byId.get(id), local = i === void 0 ? null : out[i];
+      const known = meta.map[id], dirtyAt = meta.dirty[id];
+      const rAt = Date.parse(r.updated_at) || 0;
+      const remoteNew = !known || known.at !== r.updated_at;
+      if (r.deleted || r.data == null) {
+        if (local && remoteNew) {
+          if (dirtyAt && dirtyAt > rAt) push.push({ id, data: local, deleted: false });
+          else {
+            drop.add(id);
+            changed = true;
+          }
+        } else if (local && dirtyAt) push.push({ id, data: local, deleted: false });
+        continue;
+      }
+      if (!local) {
+        if (known && dirtyAt && (!remoteNew || dirtyAt > rAt)) {
+          push.push({ id, data: null, deleted: true });
+          continue;
+        }
+        added.push(r.data);
+        changed = true;
+        continue;
+      }
+      if (dirtyAt && (!remoteNew || dirtyAt > rAt)) {
+        push.push({ id, data: local, deleted: false });
+        continue;
+      }
+      if (remoteNew && hashCase(local) !== hashCase(r.data)) {
+        out[i] = r.data;
+        changed = true;
+      }
+    }
+    for (const c of out) {
+      if (!syncable(c) || remote.has(c.id) || drop.has(c.id)) continue;
+      push.push({ id: c.id, data: c, deleted: false });
+    }
+    for (const id in meta.dirty) {
+      if (remote.has(id) || byId.has(id)) continue;
+      if (meta.map[id]) push.push({ id, data: null, deleted: true });
+    }
+    const kept = drop.size ? out.filter((c) => !(syncable(c) && drop.has(c.id))) : out;
+    return { cases: added.length ? added.concat(kept) : kept, push, changed };
+  }
+  function createCloud(o) {
+    const f = o.fetchImpl || fetch.bind(globalThis);
+    const base = o.url.replace(/\/$/, "") + "/rest/v1/cases";
+    async function call(path, init) {
+      const tok = await o.token();
+      if (!tok) throw new SyncError("auth");
+      let r;
+      try {
+        r = await f(base + path, { ...init, headers: { apikey: o.anonKey, authorization: "Bearer " + tok, "content-type": "application/json", ...init.headers || {} } });
+      } catch {
+        throw new SyncError("offline");
+      }
+      if (r.status === 401 || r.status === 403) throw new SyncError("auth");
+      const txt = await r.text();
+      if (!r.ok) throw new SyncError(/quota/.test(txt) ? "quota" : "server");
+      return txt ? JSON.parse(txt) : null;
+    }
+    return {
+      async list() {
+        const j = await call("?select=id,data,deleted,updated_at&order=updated_at.desc&limit=1000", { method: "GET" });
+        return Array.isArray(j) ? j : [];
+      },
+      async put(items) {
+        if (!items.length) return [];
+        const owner = o.uid();
+        if (!owner) throw new SyncError("auth");
+        const body = items.map((x) => ({ owner, id: x.id, data: x.deleted ? null : x.data, deleted: !!x.deleted }));
+        const j = await call("?on_conflict=owner,id&select=id,deleted,updated_at", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(body) });
+        return Array.isArray(j) ? j : [];
+      },
+      async wipe() {
+        await call("?owner=eq." + encodeURIComponent(o.uid()), { method: "DELETE" });
+      }
+    };
+  }
+  var MKEY = "fastbc.sync";
+  function createSync(o) {
+    const st = o.storage || (typeof localStorage !== "undefined" ? localStorage : void 0);
+    const now = o.now || (() => Date.now());
+    let state = { busy: false, at: "", error: null };
+    let timer = null, running = null, again = false;
+    const blank = (uid) => ({ uid, at: "", map: {}, dirty: {} });
+    const readMeta = () => {
+      const uid = o.uid();
+      try {
+        const m = JSON.parse(st && st.getItem(MKEY) || "null");
+        if (m && m.uid === uid && m.map && m.dirty) return m;
+      } catch {
+      }
+      return blank(uid);
+    };
+    const writeMeta = (m) => {
+      if (st) st.setItem(MKEY, JSON.stringify(m));
+    };
+    const set = (p) => {
+      state = { ...state, ...p };
+      if (o.onState) o.onState(state);
+    };
+    async function once() {
+      const uid = o.uid();
+      if (!uid) return;
+      let meta = markDirty(o.getCases(), readMeta(), now());
+      const rows = await o.cloud.list();
+      const p = plan(o.getCases(), rows, meta);
+      if (p.changed) o.setCases(p.cases);
+      const back = await o.cloud.put(p.push);
+      const map = {};
+      const all = /* @__PURE__ */ new Map();
+      for (const r of rows) all.set(r.id, r);
+      for (const r of back) all.set(r.id, r);
+      const cur = new Map(o.getCases().filter(syncable).map((c) => [c.id, c]));
+      for (const [id, r] of all) {
+        const c = cur.get(id);
+        if (c) map[id] = { h: hashCase(c), at: r.updated_at };
+      }
+      meta = { uid, at: new Date(now()).toISOString(), map, dirty: {} };
+      meta = markDirty(o.getCases(), meta, now());
+      writeMeta(meta);
+      set({ at: meta.at, error: null });
+    }
+    async function run() {
+      if (running) {
+        again = true;
+        return running;
+      }
+      set({ busy: true });
+      running = (async () => {
+        try {
+          do {
+            again = false;
+            await once();
+          } while (again);
+        } catch (e) {
+          set({ error: e instanceof SyncError ? e.code : "server" });
+        } finally {
+          running = null;
+          set({ busy: false });
+        }
+      })();
+      return running;
+    }
+    return {
+      state: () => state,
+      /** Full round: pull, merge, push. */
+      sync: run,
+      /** Called after every local save; waits a little so typing doesn't send a request per key. */
+      soon(ms = 2500) {
+        if (!o.uid()) return;
+        if (st) writeMeta(markDirty(o.getCases(), readMeta(), now()));
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          run();
+        }, ms);
+      },
+      /** Ids of the cases that belong to the signed-in account (to clear them from this device at sign-out). */
+      ownedIds() {
+        return Object.keys(readMeta().map);
+      },
+      reset() {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        if (st) st.removeItem(MKEY);
+        state = { busy: false, at: "", error: null };
+      }
+    };
   }
 
   // src/engine/crossRules.ts
@@ -2256,7 +2629,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
   g.FBCAgent = { createAgent, detectAgent, AgentError, narrationUsesOnlyFacts, SLIDE_IDS, LIMITS, ROLES };
   g.FBCTTS = { createTTS, toSpeech, VOICES };
   g.FBCSTT = { createSTT, pickSTTMode };
-  g.FBCAuth = { createAuth, AuthError };
+  g.FBCAuth = { createAuth, AuthError, TERMS_VERSION, createCloud, createSync, SyncError };
   g.FBCRules = { evaluate, chairStatus, stepOf, worse };
   g.FBCCost = { calculateCostReduction, fcrDefaults, parseSop };
   g.FBCIdeas = { ...ideaModel_exports, ...engineerFlow_exports, createLocalRepo, createNetlifyRepo, detectRepo, RepoError, snapKey };
