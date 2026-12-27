@@ -44,6 +44,12 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Barra de dados e volta à conversa (V8.2)
+
+- Sala da Diretoria e assistente: uma barra acima da caixa de texto mostra quanto do cálculo o app já tem. A marca "Já dá para rodar" fica onde o motor já tem preço, custo e volume (ou os dois custos e o volume, nos casos industriais). Daí para frente o botão "Rodar o business case" fica destacado e as perguntas só deixam o número mais preciso. A barra vem dos números do caso, nunca das palavras da conversa.
+- Do resultado e das etapas, o botão "Falar com a diretoria" (ou "Voltar à conversa") reabre a conversa. A pessoa conta o que mudou, por exemplo outro modelo de negócio, e a IA troca os valores antigos pelos novos.
+- Engenheiro do Fast Cost Reduction: uma barra de 4 partes (a ideia, frequência, o que muda, custo). Só a ideia já basta para enviar, e o botão "Revisar e enviar agora" aparece; o resumo lista o que falta conferir.
+
 ## Planos e pagamento (V8.1, fase 2)
 
 Sem as variáveis abaixo, a tela "Planos" só mostra o que cada plano inclui, sem botão de compra. Com elas, a pessoa assina o Pro dentro do app e a cobrança é feita pela Stripe.

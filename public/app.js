@@ -973,7 +973,7 @@
     const steps = stepsOf(c), i = Math.min(S.step || 0, steps.length - 1), id = steps[i], last = i === steps.length - 1;
     const track = steps.map((s, k) => `<li class="${k < i ? 'done' : ''}${k === i ? ' cur' : ''}"><button data-a="goto" data-v="${k}" aria-current="${k === i ? 'step' : 'false'}" aria-label="${esc(t('step.n', k + 1, steps.length) + ': ' + t('st.' + s + '.t'))}"><span class="nd">${k < i ? ICON.check : k + 1}</span><span class="tl">${esc(t('st.' + s + '.s'))}</span></button></li>`).join('');
     return `<div class="bar2 wz-h"><button class="back" data-a="${c.done ? 'tocase' : 'home'}">${ICON.back}<span>${c.done ? t('wz.toresult') : t('menu')}</span></button><span class="grow"></span>
-      ${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
+      ${backTalk(c)}${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
       ${revHTML(c)}
       <ol class="track" style="--n:${steps.length}" aria-label="${esc(t('wz.track'))}">${track}</ol>
       ${wzMesa(c)}
@@ -1142,7 +1142,7 @@
       ? `<button class="btn pri" data-a="report">${ICON.report}<span>${t('gen')}</span></button>`
       : `<button class="btn pri" data-a="report">${ICON.report}<span>${t('gen')}</span></button><button class="btn" data-a="${live ? 'live-exit' : 'live'}">${ICON.live}<span>${live ? t('live.exit') : t('live.enter')}</span></button><button class="btn" data-a="clone">${t('clone')}</button><button class="btn ghost" data-a="del">${t('del')}</button>`;
     return `<div class="bar2"><button class="back" data-a="${ch ? 'train' : 'home'}">${ICON.back}<span>${ch ? t('m.train') : t('menu')}</span></button><span class="ttl">${esc(caseName(c))}</span>${live ? `<span class="livepill">${t('live')}</span>` : ''}<span class="grow"></span>
-      ${ch ? '' : `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
+      ${ch ? '' : backTalk(c) + `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
       ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}${ch ? '' : volWarnHTML(c)}
       ${ch ? '' : revHTML(c, true)}<div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : robustHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
@@ -1753,6 +1753,28 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     return r;
   }
 
+  /* V8.2: how far the case is from running. Worked out from the case's own fields, never from the words in the chat:
+     the three numbers the engine cannot run without fill the bar up to the mark, the extra blocks of the steps fill the rest. */
+  const RD_MARK = 60;
+  function readyOf(c) {
+    const B = biz(c), e = blank(E.evalCase(c)), pos = (x) => num(x) > 0;
+    const ess = B ? [[t('f.P'), pos(c.core.P)], [t('rd.cost'), pos(c.core.Cu) || E.subCost(c).total > 0], [t('rd.vol'), E.annV(c) > 0]]
+      : [[coreLabel(c, 'Ca'), pos(c.core.Ca)], [coreLabel(c, 'Cp'), pos(c.core.Cp)], [t('rd.vol'), E.annV(c) > 0]];
+    const okN = ess.filter((x) => x[1]).length, ready = okN === ess.length && e.v !== 'none';
+    let total = 0;
+    stepsOf(c).forEach((st) => (QB[st] || []).forEach((k) => { if (c.blocks[k] && !(k === 'transit' && B)) total++; }));
+    const done = Math.max(0, total - gapsOf(c).length);
+    const pct = ready ? Math.round(RD_MARK + (100 - RD_MARK) * (total ? done / total : 1)) : Math.round((RD_MARK - 6) * (okN / ess.length));
+    return { ready, full: ready && done >= total, okN, pct, miss: ess.filter((x) => !x[1]).map((x) => String(x[0]).toLowerCase()) };
+  }
+  function readyHTML(c, BR, busy) {
+    const r = readyOf(c), msg = r.full ? t('rd.full') : r.ready ? t('rd.ok') : r.okN ? t('rd.need', r.miss.join(', ')) : t('rd.need0');
+    const btn = BR || r.ready ? `<button class="chip res${r.ready ? ' go' : ''}" data-a="${BR ? 'brd-res' : 'ag-chart'}"${busy ? ' disabled' : ''}>${ICON.chart}${esc(t(r.ready ? 'rd.run' : 'brd.res'))}</button>` : '';
+    return `<div class="rdy${r.ready ? ' ok' : ''}" id="rdy" role="group" aria-label="${esc(t('rd.aria'))}"><div class="rdh"><span class="rdb" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}" aria-valuetext="${esc(t('rd.pct', r.pct))}"><i style="width:${r.pct}%"></i><em class="rdm" style="left:${RD_MARK}%" aria-hidden="true"><small>${esc(t('rd.mark'))}</small></em></span>${btn}</div><p class="rdt">${esc(msg)}</p></div>`;
+  }
+  /* A way back to the conversation from the steps and the result, so a new story can change the numbers. */
+  const backTalk = (c) => ((c.chat || []).length && agent ? `<button class="btn sm" data-a="ag-back">${ICON.edit}<span>${esc(t(isBoard(c) ? 'brd.back' : 'ag.back'))}</span></button>` : '');
+
   /* WhatsApp-style chat: header with the live verdict, messages in the body, composer fixed at the bottom. */
   const lastAiIdx = (chat) => { for (let i = chat.length - 1; i >= 0; i--) if (chat[i].role === 'assistant') return i; return -1; };
   const safeLink = (u) => (typeof u === 'string' && /^https:\/\/[^\s/?#]+/i.test(u) ? u : '');
@@ -1863,7 +1885,11 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         <p class="wa-awake">${t(micS.awake ? 'rec.awake' : 'rec.keep')}</p>${ta}</div>`;
     }
     const off = !(stt && stt.available), cc = curCase();
-    const vpl = cc && isBoard(cc) ? `<div class="wa-bar">${S.vpOff ? `<div class="wa-vpoff" role="status"><span>${esc(t('vp.offd'))}</span><button class="chip" data-a="vp-on">${esc(t('vp.on'))}</button></div>` : ''}<button class="chip res" data-a="brd-res"${busy || !(cc.chat || []).length ? ' disabled' : ''}>${ICON.chart}${esc(t('brd.res'))}</button></div>` : '';
+    const BR = cc && isBoard(cc), talk = !!(cc && (cc.chat || []).length);
+    const vpoff = BR && S.vpOff ? `<div class="wa-vpoff" role="status"><span>${esc(t('vp.offd'))}</span><button class="chip" data-a="vp-on">${esc(t('vp.on'))}</button></div>` : '';
+    const meter = cc && talk ? readyHTML(cc, BR, busy) : BR ? `<button class="chip res" data-a="brd-res" disabled>${ICON.chart}${esc(t('brd.res'))}</button>` : '';
+    const backN = cc && ui.agBack === cc.id ? `<p class="wa-note rd-back" role="status">${esc(t('brd.back.note'))}</p>` : '';
+    const vpl = vpoff || meter || backN ? `<div class="wa-bar">${vpoff}${meter}</div>${backN}` : '';
     return `<div class="wa-comp${draft.trim() ? ' has' : ''}" id="wa-comp">${vpl}${sheet}${note}<div class="wa-row"><div class="wa-box">${ta}</div>
       <button type="button" class="wa-send s" data-a="ag-send" aria-label="${esc(t('ag.send'))}" title="${esc(t('ag.send'))}"${busy ? ' disabled' : ''}>${ICON.send}</button>
       <button type="button" class="wa-send m${off ? ' off' : ''}" data-a="mic" data-v="ag-in" aria-label="${esc(t('mic.go'))}" title="${esc(t('mic.go'))}"${busy ? ' disabled' : ''}>${ICON.mic}</button></div></div>`;
@@ -1911,6 +1937,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (retry) { const last = c.chat[c.chat.length - 1]; if (!last || last.role !== 'user') return; msg = last.text; last.failed = false; }
     if (!msg) return;
     if (!retry) c.chat.push({ role: 'user', text: msg });
+    if (ui.agBack === c.id) ui.agBack = null;
     if (!ensureCode()) { c.chat[c.chat.length - 1].failed = true; ui.ag = { err: 'need_code' }; save(); render(); scrollChat(); return; }
     const readReply = !!(S.read || pendingVoice); pendingVoice = false;
     const history = c.chat.slice(0, -1).slice(-30).map((m) => ({ role: m.role, text: m.role === 'assistant' ? [m.text].concat(m.q || []).join(' ') : m.text }));
@@ -3606,6 +3633,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'ag-wi': agentSend(t('ag.wi.' + v)); break;
       case 'ag-chart': c.done = true; go('case'); break;
       case 'ag-review': S.step = 0; ui.adv = null; go('setup'); break;
+      case 'ag-back': ui.agBack = c.id; ui.ag = null; ui.agPick = null; ui.showRes = null; ui.mesaOpen = false; go('agent'); { const f = $('#ag-in'); if (f) f.focus(); } break;
       case 'ag-more': { const ta = $('#ag-in'); if (ta) ta.focus(); break; }
       case 'brief': openBrief(true); break;
       case 'bf-close': closeBrief(); break;
@@ -4619,10 +4647,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (!IDX || !repo) return `${fcrBackH()}<p class="mut">${t('fcr.noeng')}</p>`;
     const E2 = engS();
     const log = `<div class="eng-log" id="eng-log" aria-live="polite">${E2.msgs.map((m, i) => m.role === 'engineer' ? `<div class="eng-m e">${HAT('xs')}<div class="eng-mt"><p>${esc(m.text)}</p>${sayBtn('eng:' + i)}</div></div>` : `<div class="eng-m u"><p>${esc(m.text)}</p></div>`).join('')}${ui.engBusy && E2.phase === 'chat' ? `<div class="eng-m e">${HAT('xs')}<p><span class="spin"></span>${t('eng.think')}</p></div>` : ''}</div>`;
-    const body = E2.phase === 'sent' ? engSentHTML(E2) : E2.phase === 'ident' ? engReviewMini(E2) + engIdentHTML(E2) : E2.phase === 'review' ? (E2.msgs.length ? log : '') + engReviewHTML(E2) : log + engInputHTML(E2);
+    const body = E2.phase === 'sent' ? engSentHTML(E2) : E2.phase === 'ident' ? engReviewMini(E2) + engIdentHTML(E2) : E2.phase === 'review' ? (E2.msgs.length ? log : '') + engReviewHTML(E2) : log + engReadyHTML(E2) + engInputHTML(E2);
     return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' ? `<button class="chip" data-a="eng-new">${t('eng.restart')}</button>` : ''}</div>
       <section class="eng-hd">${HAT()}<div class="grow"><h1 class="ttl1">${t('eng.t')}</h1><p class="sm mut">${E2.pre ? t('eng.m.form') : t(E2.ai ? 'eng.m.ai' : 'eng.m.guided')}</p></div>${E2.phase === 'sent' ? '' : `<button class="chip eng-rd${S.engRead ? ' on' : ''}" data-a="eng-read" aria-pressed="${!!S.engRead}">${ICON.speaker}<span>${t('eng.read')}</span></button>`}</section>
       <div class="eng">${body}</div>`;
+  }
+  /* V8.2: the four things the Engineer asks, filled from the answers the app holds. The idea alone is enough to send. */
+  function engReadyHTML(E2) {
+    const a = E2.ans, st = IDX.ENG_STEPS.map((s) => [s, IDX.stepDone(s, a)]), n = st.filter((x) => x[1]).length, ok = st[0][1];
+    const msg = n === st.length ? t('eng.rd.full') : ok ? t('eng.rd.ok') : t('eng.rd.0');
+    const seg = st.map(([s, d]) => `<li class="${d ? 'on' : ''}"><i></i><small>${esc(t('eng.s.' + s))}</small></li>`).join('');
+    return `<div class="rdy eng-rd${ok ? ' ok' : ''}" id="eng-rd" role="group" aria-label="${esc(t('eng.rd.aria'))}"><ol class="rds" role="progressbar" aria-valuemin="0" aria-valuemax="${st.length}" aria-valuenow="${n}" aria-valuetext="${esc(t('rd.pct', Math.round((n / st.length) * 100)))}">${seg}<em class="rdm" style="left:25%" aria-hidden="true"><small>${esc(t('eng.rd.mark'))}</small></em></ol>
+      <div class="rdh"><p class="rdt">${esc(msg)}</p>${ok && !ui.engBusy ? `<button class="chip res go" data-a="eng-rv">${ICON.check}${esc(t('eng.rd.go'))}</button>` : ''}</div></div>`;
   }
   function engReviewMini(E2) {
     const d = engDraftNow();
