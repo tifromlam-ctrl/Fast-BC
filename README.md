@@ -44,6 +44,19 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Domínio próprio: fastbusinesscase.com.br e fastbusinesscase.com
+
+O `.com.br` fica como endereço principal, e o `.com` leva a ele. O Netlify faz esse redirecionamento sozinho quando um domínio é o principal e o outro é um apelido (alias).
+
+1. **Comprar:** o `.com.br` só se registra no Registro.br, com CPF ou CNPJ. O `.com` se compra em qualquer registrador, ou no próprio Netlify em Domain management > Add a domain.
+2. **Ligar no Netlify:** em Domain management, adicione `fastbusinesscase.com.br` e marque como domínio principal (Primary domain). Adicione `fastbusinesscase.com` e `www.fastbusinesscase.com.br` como apelidos.
+3. **Apontar o DNS:** o jeito mais simples é usar os servidores DNS do Netlify. No Registro.br, em DNS, troque os servidores pelos 4 endereços que o Netlify mostrar. No registrador do `.com`, faça o mesmo. A troca leva de algumas horas a um dia.
+4. **HTTPS:** em Domain management > HTTPS, o Netlify cria o certificado de graça quando o DNS já aponta para ele. Clique em Verify DNS configuration se demorar.
+5. **Variáveis no Netlify:** `FBC_SITE_URL=https://fastbusinesscase.com.br` (volta do pagamento) e `FBC_ALLOWED_ORIGIN=https://fastbusinesscase.com.br` (só o seu site usa a IA). Faça um novo deploy.
+6. **Supabase:** em Authentication > URL Configuration, ponha `https://fastbusinesscase.com.br` em Site URL e, em Redirect URLs, `https://fastbusinesscase.com.br/**`. Deixe também o endereço `.netlify.app` enquanto ele for usado.
+7. **Stripe:** troque o endereço do webhook para `https://fastbusinesscase.com.br/.netlify/functions/stripe-webhook`. O segredo `whsec_` muda quando você cria um novo endpoint, então atualize `STRIPE_WEBHOOK_SECRET` também.
+8. **E-mail de contato:** com o domínio, dá para criar um endereço como contato@fastbusinesscase.com.br e usar em `FBC_CONTACT_EMAIL` e `FBC_DPO_EMAIL`.
+
 ## Barra de dados e volta à conversa (V8.2)
 
 - Sala da Diretoria e assistente: uma barra acima da caixa de texto mostra quanto do cálculo o app já tem. A marca "Já dá para rodar" fica onde o motor já tem preço, custo e volume (ou os dois custos e o volume, nos casos industriais). Daí para frente o botão "Rodar o business case" fica destacado e as perguntas só deixam o número mais preciso. A barra vem dos números do caso, nunca das palavras da conversa.
