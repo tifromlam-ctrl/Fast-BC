@@ -1171,6 +1171,7 @@
     else if (S.view === 'home') h = homeHTML();
     else if (S.view === 'fcrh') h = fcrhHTML();
     else if (S.view === 'eng') h = engHTML();
+    else if (S.view === 'trail') h = trailHTML();
     else if (S.view === 'track') h = trackHTML();
     else if (S.view === 'kanban') h = kanbanHTML();
     else if (S.view === 'stats') h = statsHTML();
@@ -3701,7 +3702,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   rep.addEventListener('toggle', (ev) => { if (ev.target && ev.target.id === 'rdw') ui.drawer = ev.target.open; }, true);
   app.addEventListener('input', (ev) => {
     const el = ev.target, c = curCase();
-    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { if (el.tagName !== 'SELECT' && el.type !== 'checkbox') ideaInput(el, false); return; }
+    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { if (el.tagName !== 'SELECT' && el.type !== 'checkbox') { ideaInput(el, false); paintTrail(); } return; }
     if (el.dataset && el.dataset.fk) {
       if (el.type === 'checkbox' || el.tagName === 'SELECT') return; // handled on change
       fcrSet(el.dataset.fk, el); paintFcr(); save(); return;
@@ -3754,7 +3755,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   app.addEventListener('toggle', (ev) => { if (ev.target && ev.target.classList && ev.target.classList.contains('wa-und')) ui.agUnd = ev.target.open; }, true);
   app.addEventListener('change', (ev) => {
     const el = ev.target, c = curCase();
-    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { ideaInput(el, true); return; }
+    if (el.dataset && (el.dataset.ek || el.dataset.kk || el.dataset.ik)) { ideaInput(el, true); paintTrail(); return; }
     if (el.dataset && el.dataset.fk) {
       const p = el.dataset.fk;
       if (el.type !== 'checkbox' && el.tagName !== 'SELECT' && p !== 'sop') return;
@@ -4383,7 +4384,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   /* ---------- V7.2: shop floor door, "Fale com o Engenheiro", Kanban and statistics ---------- */
   const IDX = self.FBCIdeas;
   let repo = IDX ? IDX.createLocalRepo() : null;
-  const OP_VIEWS = ['fcrh', 'eng', 'track', 'fcr', 'fcrl', 'fcrv'], RESP_VIEWS = ['kanban', 'stats'];
+  const OP_VIEWS = ['fcrh', 'eng', 'trail', 'track', 'fcr', 'fcrl', 'fcrv'], RESP_VIEWS = ['kanban', 'stats'];
   const MODE_KEY = 'fbc.mode';
   const ses = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
@@ -4409,7 +4410,18 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   const respName = () => { const r = resp(); return r ? (r.name || t('kb.resp')) : t('kb.resp'); };
   const isGated = () => !opMode && gateOn() && !resp();
-  const HAT = (cls) => `<svg viewBox="0 0 64 64" class="hat${cls ? ' ' + cls : ''}" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="var(--card2)" stroke="var(--line)" stroke-width="2"/><path d="M15 37c0-10 7.6-18 17-18s17 8 17 18z" fill="var(--acc)"/><rect x="29" y="16" width="6" height="12" rx="2" fill="var(--acc3)"/><rect x="10" y="36" width="44" height="6" rx="3" fill="var(--acc)"/><circle cx="25.5" cy="47.5" r="2" fill="var(--ink)"/><circle cx="38.5" cy="47.5" r="2" fill="var(--ink)"/><path d="M25 52.5c4 3 10 3 14 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  /* V8.4: the five knight helms of the trail, drawn as vector art (centred on 0,0 in a 200 x 200 box). */
+  const HELMS = {"leather": "<path d=\"M-34 6C-36 -28 -20 -42 0 -42S36 -28 34 6L30 34L16 38L12 14H-12L-16 38L-30 34Z\" fill=\"#A9693A\"/><path d=\"M-24 0H24V20C24 34 10 42 0 42S-24 34 -24 20Z\" fill=\"#F0BE94\" stroke=\"#1A1433\" stroke-width=\"2.5\"/><circle cx=\"-10\" cy=\"13\" r=\"3.5\" fill=\"#1A1433\"/><circle cx=\"10\" cy=\"13\" r=\"3.5\" fill=\"#1A1433\"/><path d=\"M-8 26Q0 33 8 26\" fill=\"none\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><path d=\"M-36 2C-37 -30 -20 -44 0 -44S37 -30 36 2Z\" fill=\"#A9693A\" stroke=\"#1A1433\" stroke-width=\"3\"/><path d=\"M0 -44C20 -44 37 -30 36 2H0Z\" fill=\"#8C5229\"/><path d=\"M0 -42V-8\" stroke=\"#E9C08F\" stroke-width=\"2\" stroke-dasharray=\"4 4\"/><path d=\"M-38 -8H38V4H-38Z\" fill=\"#6E3D1C\" stroke=\"#1A1433\" stroke-width=\"2.5\"/><path d=\"M-32 -2H32\" stroke=\"#E9C08F\" stroke-width=\"2\" stroke-dasharray=\"4 4\"/><path d=\"M-36 4L-34 32L-24 36V4Z M36 4L34 32L24 36V4Z\" fill=\"#8C5229\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/>", "iron": "<path d=\"M-6 -44C-10 -66 10 -72 26 -62C18 -60 20 -54 26 -50C16 -52 8 -48 6 -44Z\" fill=\"#0B8FC2\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"#8A93A6\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -46C20 -46 38 -30 36 8L30 38L0 50Z\" fill=\"#6B7386\"/><path d=\"M-28 -10C-27 -26 -20 -34 -12 -37C-18 -28 -21 -20 -21 -10Z\" fill=\"#C3CAD8\"/><path d=\"M-37 -10H37V0H-37Z\" fill=\"#4A5164\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-28 -2H28L22 16H5L0 10L-5 16H-22Z\" fill=\"#1A1433\"/><ellipse cx=\"-13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><ellipse cx=\"13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><path d=\"M-16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"none\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><g transform=\"translate(44 24)\"><path d=\"M-17 -18Q0 -12 17 -18V2Q15 18 0 26Q-15 18 -17 2Z\" fill=\"#0B8FC2\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -13V22M-15 -1H15\" stroke=\"#fff\" stroke-width=\"4\"/></g>", "silver": "<g transform=\"translate(-50 6) rotate(-14)\"><path d=\"M-9 14C-20 -4 -10 -14 -13 -30C-4 -26 -5 -40 1 -54C5 -40 13 -36 10 -22C18 -14 14 4 9 14Z\" fill=\"#F2551C\"/><path d=\"M-6 14C-12 0 -5 -10 -6 -20C0 -24 0 -32 2 -38C8 -24 10 -6 6 14Z\" fill=\"#FFB020\"/><path d=\"M-4 16V-28L0 -36L4 -28V16Z\" fill=\"#EEF1F7\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-12 15H12V21H-12Z\" fill=\"#C97800\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-3 21H3V34H-3Z\" fill=\"#6E3D1C\" stroke=\"#1A1433\" stroke-width=\"2\"/></g><path d=\"M-6 -44C-10 -66 10 -72 26 -62C18 -60 20 -54 26 -50C16 -52 8 -48 6 -44Z\" fill=\"#E3236A\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"#DDE3EE\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -46C20 -46 38 -30 36 8L30 38L0 50Z\" fill=\"#B4BDCF\"/><path d=\"M-28 -10C-27 -26 -20 -34 -12 -37C-18 -28 -21 -20 -21 -10Z\" fill=\"#FFFFFF\"/><path d=\"M-37 -10H37V0H-37Z\" fill=\"#8B7CFF\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-28 -2H28L22 16H5L0 10L-5 16H-22Z\" fill=\"#1A1433\"/><ellipse cx=\"-13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><ellipse cx=\"13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><path d=\"M-16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"none\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/>", "gold": "<path d=\"M30 6C44 -6 48 -30 78 -42C78 -32 76 -28 72 -23C77 -24 78 -22 77 -19C74 -10 70 -8 65 -6C69 -5 69 -3 67 0C60 12 46 20 32 18Z\" fill=\"#FFFFFF\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M40 8C52 0 58 -14 70 -26M42 13C52 8 58 0 65 -6\" fill=\"none\" stroke=\"#B4BDCF\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><g transform=\"scale(-1 1)\"><path d=\"M30 6C44 -6 48 -30 78 -42C78 -32 76 -28 72 -23C77 -24 78 -22 77 -19C74 -10 70 -8 65 -6C69 -5 69 -3 67 0C60 12 46 20 32 18Z\" fill=\"#FFFFFF\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M40 8C52 0 58 -14 70 -26M42 13C52 8 58 0 65 -6\" fill=\"none\" stroke=\"#B4BDCF\" stroke-width=\"2.5\" stroke-linecap=\"round\"/></g><path d=\"M-24 -36L-28 -60L-13 -48L0 -66L13 -48L28 -60L24 -36Q0 -46 -24 -36Z\" fill=\"#FFD25E\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"-52\" r=\"4\" fill=\"#E3236A\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -46C20 -46 38 -30 36 8L30 38L0 50Z\" fill=\"#E09A12\"/><path d=\"M-28 -10C-27 -26 -20 -34 -12 -37C-18 -28 -21 -20 -21 -10Z\" fill=\"#FFEBA3\"/><path d=\"M-37 -10H37V0H-37Z\" fill=\"#F2551C\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-28 -2H28L22 16H5L0 10L-5 16H-22Z\" fill=\"#1A1433\"/><ellipse cx=\"-13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><ellipse cx=\"13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#FFD25E\"/><path d=\"M-16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"none\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/>", "master": "<g transform=\"rotate(-48 0 6)\"><path d=\"M-5 40V-64L0 -76L5 -64V40Z\" fill=\"#EEF1F7\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M0 -70V40\" stroke=\"#B4BDCF\" stroke-width=\"2\"/><path d=\"M-14 48H14V56H-14Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2.5\"/><path d=\"M-4 56H4V74H-4Z\" fill=\"#6E3D1C\" stroke=\"#1A1433\" stroke-width=\"2.5\"/></g><g transform=\"rotate(48 0 6)\"><path d=\"M-5 40V-64L0 -76L5 -64V40Z\" fill=\"#EEF1F7\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M0 -70V40\" stroke=\"#B4BDCF\" stroke-width=\"2\"/><path d=\"M-14 48H14V56H-14Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2.5\"/><path d=\"M-4 56H4V74H-4Z\" fill=\"#6E3D1C\" stroke=\"#1A1433\" stroke-width=\"2.5\"/></g><path d=\"M-30 36H30L22 78L0 88L-22 78Z\" fill=\"#1D2F63\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M22 44C44 26 72 34 80 60L74 72C60 60 42 58 24 66Z\" fill=\"#27407F\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M25 56C44 46 64 50 76 66\" fill=\"none\" stroke=\"#FFC533\" stroke-width=\"4\"/><circle cx=\"54\" cy=\"44\" r=\"4\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2\"/><g transform=\"scale(-1 1)\"><path d=\"M22 44C44 26 72 34 80 60L74 72C60 60 42 58 24 66Z\" fill=\"#27407F\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M25 56C44 46 64 50 76 66\" fill=\"none\" stroke=\"#FFC533\" stroke-width=\"4\"/><circle cx=\"54\" cy=\"44\" r=\"4\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2\"/></g><path d=\"M-9 -38C-30 -58 -22 -84 6 -90C38 -94 58 -74 62 -44C50 -58 40 -60 30 -56C22 -52 12 -46 9 -38Z\" fill=\"#F2551C\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -44C-10 -62 4 -78 20 -78C34 -78 44 -70 50 -62\" fill=\"none\" stroke=\"#FFB020\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"#3A5BB8\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M0 -46C20 -46 38 -30 36 8L30 38L0 50Z\" fill=\"#27407F\"/><path d=\"M-28 -10C-27 -26 -20 -34 -12 -37C-18 -28 -21 -20 -21 -10Z\" fill=\"#8FB0FF\"/><path d=\"M-37 -10H37V0H-37Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-28 -2H28L22 16H5L0 10L-5 16H-22Z\" fill=\"#1A1433\"/><ellipse cx=\"-13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#7DE3FF\"/><ellipse cx=\"13\" cy=\"6\" rx=\"5\" ry=\"4\" fill=\"#7DE3FF\"/><path d=\"M-16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M8 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M16 24V36\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-36 8C-38 -30 -20 -46 0 -46S38 -30 36 8L30 38L0 50L-30 38Z\" fill=\"none\" stroke=\"#1A1433\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M-5 -45H5V-10H-5Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2\"/><path d=\"M-5 0L0 12L5 0Z\" fill=\"#FFC533\"/><path d=\"M-30 38L0 50L30 38L31 30L0 42L-31 30Z\" fill=\"#FFC533\" stroke=\"#1A1433\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><g transform=\"translate(0 -15) scale(1.2)\"><path d=\"M0 -9L2.6 -3L9 -2.6L4 1.6L5.6 8L0 4.6L-5.6 8L-4 1.6L-9 -2.6L-2.6 -3Z\" fill=\"#fff\" stroke=\"#1A1433\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/></g>"};
+  const HELM_OF = ['leather', 'iron', 'silver', 'gold', 'master'];
+  let helmN = 0;
+  /* A helm that fills with colour from the bottom up: frac 0 is a faint outline, 1 is the full helm. */
+  function helmSVG(k, frac, cls, label) {
+    const f = Math.max(0, Math.min(1, frac == null ? 1 : frac)), id = 'hc' + (++helmN), h = 200 * f;
+    const full = f >= 1 ? HELMS[k] : `<g opacity=".16">${HELMS[k]}</g>${f > 0 ? `<clipPath id="${id}"><rect class="hfill" x="-110" y="${110 - h - 10}" width="220" height="${h + 10}"/></clipPath><g clip-path="url(#${id})">${HELMS[k]}</g>` : ''}`;
+    return `<svg viewBox="-110 -110 220 220" class="helm${cls ? ' ' + cls : ''}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${full}</svg>`;
+  }
+  /* The Elmo Master is the face of "Conte-me o seu caso" (it used to be the Engineer's hat). */
+  const HAT = (cls) => `<svg viewBox="-110 -110 220 220" class="hat${cls ? ' ' + cls : ''}" aria-hidden="true"><circle r="106" style="fill:var(--card2);stroke:var(--line);stroke-width:4"/><g transform="scale(.92)">${HELMS.master}</g></svg>`;
   const stLabel = (s) => t('st.' + s);
   const orgLabel = (o) => t('org.' + Math.max(0, IDX ? IDX.ORIGINS.indexOf(o) : 0));
   const dt = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(fLoc()) + ' ' + d.toLocaleTimeString(fLoc(), { hour: '2-digit', minute: '2-digit' }); };
@@ -4469,7 +4481,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     return `<div class="bar2">${opMode ? '' : `<button class="back" data-a="home">${ICON.back}<span>${t('menu')}</span></button>`}<span class="grow"></span>${nI ? `<button class="chip" data-a="fcr-ideas">${ICON.table}<span>${esc(t('fcr.ideas.n', nI))}</span></button>` : ''}</div>
       <section class="fcr-top"><span class="kick">${t('fcrh.kick')}</span><h1 class="ttl1">${t('fcr.h1')}</h1><p class="lead">${t('fcrh.lead')}</p></section>
       <div class="fcrh">
-        <button class="eng-door" data-a="eng">${HAT()}<span><b>${t('eng.t')}</b><small>${t('eng.sub')}</small></span>${ICON.next}</button>
+        ${trDoorHTML()}
+        <button class="eng-door tr-chatd" data-a="eng">${HAT()}<span><b>${t('eng.t')}</b><small>${t('eng.sub')}</small></span>${ICON.next}</button>
         <button class="btn fcrh-b" data-a="fcr-form">${ICON.table}<span>${t('fcrh.direct')}</span></button>
         <button class="lnk fcrh-t" data-a="track">${t('trk.t')}</button>
       </div>
@@ -4654,12 +4667,140 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       <div class="eng-acts"><button class="btn" data-a="track" data-v="${esc(r.protocol || '')}">${t('trk.t')}</button><button class="btn ghost" data-a="eng-new">${ICON.plus}<span>${t('eng.again')}</span></button></div>
       ${repoNote()}</section>`;
   }
+  /* ---------- V8.4: a trilha dos elmos ----------
+     Five short phases over the same answers the Engineer keeps (S.eng.ans), so the trail, the chat and the
+     Kanban never disagree. Each phase earns a helm; the helm fills from the bottom as its fields are answered. */
+  const TR_STEP = ['idea', 'freq', 'adapt', 'cost'];
+  function trPieces(ph, E2) {
+    const a = E2.ans, has = (x) => String(x || '').trim().length > 0;
+    if (ph === 1) return [IDX.stepDone('idea', a), a.waste.length > 0, has(E2.id && E2.id.sector)];
+    if (ph === 2) return [a.freqUnknown || a.freqN != null, has(a.freqNote)];
+    if (ph === 3) return [!!a.adapt, !!a.adapt && (a.adapt === 'none' || a.adapt === 'unknown' || a.investment != null || !!E2.invUnk), has(a.adaptNote)];
+    if (ph === 4) { const u = a.originChoice === 'unknown'; return [u || a.current != null, u || a.future != null, !!a.originChoice]; }
+    return TR_STEP.map((s2) => IDX.stepDone(s2, a));
+  }
+  /* The green check beside each question, in the order the questions are shown. */
+  function trOks(ph, E2) {
+    const P = trPieces(ph, E2), a = E2.ans;
+    if (ph === 3) return a.adapt === 'tool' || a.adapt === 'design' ? P : [P[0], P[2]];
+    if (ph === 4) return [P[0] && P[1], P[2], String(a.costNote || '').trim().length > 0];
+    return P;
+  }
+  const trDone = (ph, E2) => (ph <= 4 ? IDX.stepDone(TR_STEP[ph - 1], E2.ans) : TR_STEP.every((s2) => IDX.stepDone(s2, E2.ans)));
+  const trFrac = (ph, E2) => { const p = trPieces(ph, E2); return p.filter(Boolean).length / p.length; };
+  function trFirst(E2) { const i = TR_STEP.findIndex((s2) => !IDX.stepDone(s2, E2.ans)); return i < 0 ? 5 : i + 1; }
+  function trPh(E2) { const n = +E2.ph; return n >= 1 && n <= 5 ? n : trFirst(E2); }
+  function trDoorHTML() {
+    const E2 = S.eng && S.eng.ans && S.eng.phase !== 'sent' && !S.eng.pre ? S.eng : null;
+    const started = !!(E2 && (E2.ans.idea || E2.ph > 1)), ph = E2 ? trPh(E2) : 1;
+    return `<button class="tr-door" data-a="trail">${helmSVG(HELM_OF[ph - 1], E2 ? Math.max(.25, trFrac(ph, E2)) : .25, 'sm')}<span><b>${esc(started ? t('tr.door.c', ph) : t('tr.door'))}</b><small>${esc(t('tr.door.s'))}</small></span>${ICON.next}</button>`;
+  }
+  function trBarHTML(ph) {
+    return `<ol class="tr-seg" aria-label="${esc(t('tr.ph', ph))}">${[1, 2, 3, 4, 5].map((n) => `<li class="${n < ph ? 'd' : n === ph ? 'on' : ''}"><button data-a="tr-go" data-v="${n}" aria-label="${esc(t('tr.t' + n))}"${n === ph ? ' aria-current="step"' : ''}></button></li>`).join('')}</ol>`;
+  }
+  function trHelmHTML(ph, E2) {
+    const p = trPieces(ph, E2), n = p.filter(Boolean).length, nm = t('tr.h' + ph);
+    return `<div class="tr-helm" id="tr-helm">${helmSVG(HELM_OF[ph - 1], n / p.length, 'big', t('tr.pcs', nm, n, p.length))}<p class="tr-pcs${n === p.length ? ' ok' : ''}" id="tr-pcs" aria-hidden="true">${esc(t('tr.pcs', nm, n, p.length))}</p></div>`;
+  }
+  function trFieldsHTML(ph, E2) {
+    const a = E2.ans, cu = a.cur;
+    const chip = (act2, v, on, lab) => `<button type="button" class="chip${on ? ' on' : ''}" data-a="${act2}" data-v="${v}" aria-pressed="${on}">${esc(lab)}</button>`;
+    let qi = 0;
+    const q = (lab, body, ok) => `<div class="tr-q${ok ? ' ok' : ''}" data-i="${qi++}"><p class="tr-ql">${esc(lab)}<span class="tr-ok" role="img" aria-label="${esc(t('tr.okf'))}"${ok ? '' : ' hidden'}>${ICON.check}</span></p>${body}</div>`;
+    const area = (k, id, ph2, val, max) => `<div class="eng-ta tr-ta"><textarea id="${id}" data-ek="${k}" rows="2" maxlength="${max || 600}" placeholder="${esc(ph2)}" aria-label="${esc(ph2)}">${esc(val || '')}</textarea>${micBtn(id, false)}</div>${micNote(id)}`;
+    const numF = (k, lab, unit) => `<label class="fld"><span class="sm mut">${esc(lab)}</span><div class="in"><input type="number" inputmode="decimal" min="0" step="any" data-ek="${k}" value="${a[k] == null ? '' : esc(a[k])}" aria-label="${esc(lab)}">${unit ? `<span class="u">${esc(unit)}</span>` : ''}</div></label>`;
+    const selF = (k, lab, opts) => `<label class="fld"><span class="sm mut">${esc(lab)}</span><select class="sel" data-ek="${k}" aria-label="${esc(lab)}">${opts.map(([v, tx]) => `<option value="${v}"${a[k] === v ? ' selected' : ''}>${esc(tx)}</option>`).join('')}</select></label>`;
+    const P = trPieces(ph, E2);
+    if (ph === 1) return q(t('tr.q.idea'), area('idea', 'tr-idea', t('tr.ph.write'), a.idea, 2000), P[0])
+      + q(t('tr.q.waste'), `<div class="chips">${IDX.WASTES.map((w) => chip('eng-waste', w, a.waste.includes(w), t('eng.w.' + w))).join('')}</div>`, P[1])
+      + q(t('tr.q.where'), `<div class="eng-ta tr-ta"><input type="text" id="tr-where" data-ek="id.sector" maxlength="80" value="${esc(E2.id.sector || '')}" placeholder="${esc(t('tr.ph.where'))}" aria-label="${esc(t('tr.q.where'))}">${micBtn('tr-where', false)}</div>${micNote('tr-where')}`, P[2]);
+    if (ph === 2) return q(t('tr.q.freq'), `<div class="eng-g3">${a.freqUnknown ? '' : numF('freqN', t('eng.f.n'))}${selF('freqWhat', t('eng.f.what'), [['parts', t('eng.what.parts')], ['times', t('eng.what.times')]])}${selF('freqPer', t('eng.f.per'), ['day', 'week', 'month', 'year'].map((x) => [x, t('eng.per.' + x)]))}</div><div class="chips">${chip('eng-unk', '', a.freqUnknown, t('eng.f.unk'))}</div>`, P[0])
+      + q(t('tr.q.how'), area('freqNote', 'tr-fn', t('tr.ph.opt'), a.freqNote), P[1]);
+    if (ph === 3) return q(t('tr.q.adapt'), `<div class="eng-opts">${['none', 'tool', 'design', 'unknown'].map((x) => chip('eng-adapt', x, a.adapt === x, t('eng.ad.' + x))).join('')}</div>`, P[0])
+      + (a.adapt === 'tool' || a.adapt === 'design' ? q(t('tr.q.inv'), `${E2.invUnk ? '' : numF('investment', t('eng.inv'), cu)}<div class="chips">${chip('tr-invunk', '', !!E2.invUnk, t('tr.inv.unk'))}</div>`, P[1]) : '')
+      + q(t('tr.q.anote'), area('adaptNote', 'tr-an', t('tr.ph.opt'), a.adaptNote), P[2]);
+    return q(t('tr.q.cost'), `<div class="eng-g3">${numF('current', t('eng.c.now'), cu)}${numF('future', t('eng.c.after'), cu)}${selF('cur', t('fcr.ccy'), FCR_CURS.map((k) => [k, k]))}</div><p class="sm mut">${t('eng.c.h')}</p>`, P[0] && P[1])
+      + q(t('eng.orig.q'), `<div class="eng-opts">${IDX.ORIGIN_CHOICES.map((o) => chip('eng-orig', o, a.originChoice === o, t('eng.or.' + o))).join('')}</div>`, P[2])
+      + q(t('tr.q.cnote'), area('costNote', 'tr-cn', t('tr.ph.opt'), a.costNote), String(a.costNote || '').trim().length > 0);
+  }
+  function trChatCard() {
+    return `<button class="tr-chat" data-a="tr-chat">${HAT('sm')}<span><b>${t('tr.chat.t')}</b><small>${t('tr.chat.s')}</small></span></button>`;
+  }
+  function trPhaseHTML(ph, E2) {
+    const ok = trDone(ph, E2), err = E2.err ? `<p class="lg-err" role="alert" id="tr-err">${esc(E2.err)}</p>` : '';
+    return `<section class="tr-ph"><p class="tr-n">${esc(t('tr.ph', ph))}</p><h1 class="tr-t">${esc(t('tr.t' + ph))}</h1>${trHelmHTML(ph, E2)}
+      <div class="tr-f">${trFieldsHTML(ph, E2)}</div>${err}
+      <button class="btn pri tr-next${ok ? '' : ' wait'}" id="tr-next" data-a="tr-next">${esc(t(ph === 4 ? 'tr.gen' : 'tr.next'))}</button>
+      ${ph > 1 ? `<button class="lnk tr-prev" data-a="tr-go" data-v="${ph - 1}">${ICON.back}<span>${esc(t('tr.prev'))}</span></button>` : ''}
+      ${trChatCard()}</section>`;
+  }
+  function trMasterHTML(E2) {
+    if (E2.phase === 'ident') return `<section class="tr-ph"><p class="tr-n">${esc(t('tr.ph', 5))}</p><h1 class="tr-t">${esc(t('tr.t5'))}</h1>${helmSVG('master', 1, 'mid', t('tr.h5'))}</section>${engIdentHTML(E2)}`;
+    const P = trPieces(5, E2), n = P.filter(Boolean).length, all = n === 4;
+    const miss = TR_STEP.map((s2, i) => (P[i] ? '' : `<button class="chip" data-a="tr-go" data-v="${i + 1}">${esc(t('tr.t' + (i + 1)))}</button>`)).join('');
+    const d = all ? engDraftNow() : null;
+    const res = all ? `<section class="card tr-res" aria-labelledby="tr-rt"><h2 id="tr-rt">${esc(t('tr.res'))}</h2><p class="tr-imp">${esc(engImpact(d))}</p>
+        <label class="fld"><span class="sm mut">${t('eng.rv.title')}</span><div class="in"><input type="text" data-ek="title" maxlength="120" value="${esc(d.title)}" aria-label="${esc(t('eng.rv.title'))}"></div></label>
+        <dl class="eng-dl"><dt>${t('eng.rv.what')}</dt><dd class="pre">${esc(d.summary || '—')}</dd>
+          <dt>${t('eng.rv.orig')}</dt><dd>${esc(orgLabel(d.estimateOrigin))}</dd>
+          <dt>${t('eng.rv.val')}</dt><dd>${d.validationPending.length ? `<ul>${d.validationPending.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(t('eng.rv.val0'))}</dd></dl>
+        ${E2.err ? `<p class="lg-err" role="alert">${esc(E2.err)}</p>` : ''}
+        <div class="eng-acts"><button class="btn pri" data-a="eng-ok">${ICON.check}<span>${t('tr.send')}</span></button></div>
+        <p class="sm mut">${esc(t('tr.fix'))}</p><div class="chips">${[1, 2, 3, 4].map((i) => `<button class="chip" data-a="tr-go" data-v="${i}">${esc(t('tr.t' + i))}</button>`).join('')}</div></section>`
+      : `<p class="tr-miss" role="status">${esc(t('tr.miss'))}</p><div class="chips">${miss}</div>`;
+    return `<section class="tr-ph"><p class="tr-n">${esc(t('tr.ph', 5))}</p><h1 class="tr-t">${esc(t('tr.t5'))}</h1>${helmSVG('master', n / 4, 'big', t('tr.pcs', t('tr.h5'), n, 4))}
+      <p class="tr-pcs${all ? ' ok' : ''}">${esc(t('tr.pcs', t('tr.h5'), n, 4))}</p></section>${res}${all ? '' : trChatCard()}`;
+  }
+  function trMapHTML(E2) {
+    const cur = trPh(E2);
+    const li = [5, 4, 3, 2, 1].map((n) => {
+      const done = n < 5 ? trDone(n, E2) : E2.phase === 'sent', st = n === cur ? 'here' : done ? 'done' : 'todo';
+      return `<li class="tr-node ${st}${n % 2 ? '' : ' r'}"><button data-a="tr-go" data-v="${n}">${helmSVG(HELM_OF[n - 1], done ? 1 : n === cur || n === 5 ? Math.max(n === cur ? .12 : 0, trFrac(n, E2)) : 0, n === 5 ? 'mid' : 'sm')}<span><b>${n}. ${esc(t('tr.t' + n))}</b><small>${esc(t('tr.s' + n))}</small><em>${esc(t('tr.st.' + st))}</em></span></button></li>`;
+    }).join('');
+    return `<section class="tr-map"><h1 class="tr-t">${esc(t('tr.map'))}</h1><ol class="tr-path">${li}</ol>${trChatCard()}</section>`;
+  }
+  function trailHTML() {
+    if (!IDX || !repo) return `${fcrBackH()}<p class="mut">${t('fcr.noeng')}</p>`;
+    const E2 = engS(), ph = trPh(E2);
+    const top = `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' ? `${ui.trMap ? '' : `<button class="chip" data-a="tr-map">${esc(t('tr.mapb'))}</button>`}<button class="chip" data-a="tr-new">${t('eng.restart')}</button>` : ''}</div>`;
+    if (E2.phase === 'sent') return top + `<div class="eng tr">${engSentHTML(E2)}</div>`;
+    if (ui.trMap) return top + `<div class="tr">${trMapHTML(E2)}</div>`;
+    return top + `<div class="tr">${trBarHTML(ph)}${ph === 5 ? trMasterHTML(E2) : trPhaseHTML(ph, E2)}</div>`;
+  }
+  /* Repaints the helm and the "next" button while typing, so the field keeps focus. */
+  function paintTrail() {
+    if (S.view !== 'trail' || ui.trMap) return;
+    const E2 = engS(), ph = trPh(E2);
+    if (ph > 4) return;
+    const h = $('#tr-helm'); if (h) h.outerHTML = trHelmHTML(ph, E2);
+    const nb = $('#tr-next'); if (nb) nb.classList.toggle('wait', !trDone(ph, E2));
+    trOks(ph, E2).forEach((ok, i) => { const qd = $(`.tr-q[data-i="${i}"]`); if (!qd) return; qd.classList.toggle('ok', !!ok); const m = qd.querySelector('.tr-ok'); if (m) m.hidden = !ok; });
+    if (E2.err && trDone(ph, E2)) { E2.err = ''; const e = $('#tr-err'); if (e) e.remove(); }
+  }
+  function trGo(n) {
+    const E2 = engS(); E2.ph = Math.max(1, Math.min(5, n)); E2.err = ''; ui.trMap = false;
+    if (E2.ph < 5 && (E2.phase === 'review' || E2.phase === 'ident')) E2.phase = 'chat';
+    if (S.view !== 'trail') go('trail'); else { render(); window.scrollTo(0, 0); }
+  }
+  function trNext() {
+    const E2 = engS(), ph = trPh(E2);
+    if (!trDone(ph, E2)) { E2.err = t('eng.need.' + TR_STEP[ph - 1]); render(true); const b = $('#tr-next'); if (b) { flash(b, 'shake'); b.focus(); } return; }
+    micDrop('tr-idea'); micDrop('tr-where');
+    trGo(ph + 1);
+  }
+  /* From the trail to the chat: the chat picks up at the first open question, with what the trail already has. */
+  function trToChat() {
+    const E2 = engS();
+    if (E2.phase === 'ident') E2.phase = 'review';
+    if (!E2.ai && E2.phase === 'chat') { const nx = IDX.firstOpen(E2.ans); if (nx !== E2.step) engAsk(E2, nx); }
+    save(); go('eng'); engFocus();
+  }
   function engHTML() {
     if (!IDX || !repo) return `${fcrBackH()}<p class="mut">${t('fcr.noeng')}</p>`;
     const E2 = engS();
     const log = `<div class="eng-log" id="eng-log" aria-live="polite">${E2.msgs.map((m, i) => m.role === 'engineer' ? `<div class="eng-m e">${HAT('xs')}<div class="eng-mt"><p>${esc(m.text)}</p>${sayBtn('eng:' + i)}</div></div>` : `<div class="eng-m u"><p>${esc(m.text)}</p></div>`).join('')}${ui.engBusy && E2.phase === 'chat' ? `<div class="eng-m e">${HAT('xs')}<p><span class="spin"></span>${t('eng.think')}</p></div>` : ''}</div>`;
     const body = E2.phase === 'sent' ? engSentHTML(E2) : E2.phase === 'ident' ? engReviewMini(E2) + engIdentHTML(E2) : E2.phase === 'review' ? (E2.msgs.length ? log : '') + engReviewHTML(E2) : log + engReadyHTML(E2) + engInputHTML(E2);
-    return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' ? `<button class="chip" data-a="eng-new">${t('eng.restart')}</button>` : ''}</div>
+    return `<div class="bar2"><button class="back" data-a="fcr">${ICON.back}<span>${t('fcr.h1')}</span></button><span class="grow"></span>${E2.phase !== 'sent' && !E2.pre ? `<button class="chip" data-a="tr-back">${esc(t('tr.mapb'))}</button>` : ''}${E2.phase !== 'sent' ? `<button class="chip" data-a="eng-new">${t('eng.restart')}</button>` : ''}</div>
       <section class="eng-hd">${HAT()}<div class="grow"><h1 class="ttl1">${t('eng.t')}</h1><p class="sm mut">${E2.pre ? t('eng.m.form') : t(E2.ai ? 'eng.m.ai' : 'eng.m.guided')}</p></div>${E2.phase === 'sent' ? '' : `<button class="chip eng-rd${S.engRead ? ' on' : ''}" data-a="eng-read" aria-pressed="${!!S.engRead}">${ICON.speaker}<span>${t('eng.read')}</span></button>`}</section>
       <div class="eng">${body}</div>`;
   }
@@ -4872,6 +5013,14 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'resp-tab': if (ui.resp) { ui.resp.tab = ui.resp.tab === 'up' ? 'in' : 'up'; ui.resp.err = ''; } render(true); return true;
       case 'fcr-form': ui.fcrErr = false; go('fcr'); window.scrollTo(0, 0); return true;
       case 'eng': if (!S.eng || S.eng.phase === 'sent' || S.eng.pre) engReset(); go('eng'); engFocus(); return true;
+      case 'trail': { if (!S.eng || S.eng.phase === 'sent' || S.eng.pre) engReset(); const E2 = engS(); ui.trMap = false; E2.err = ''; if (!(E2.ph >= 1)) E2.ph = trFirst(E2); go('trail'); return true; }
+      case 'tr-go': trGo(+v); return true;
+      case 'tr-next': trNext(); return true;
+      case 'tr-map': ui.trMap = true; engS().err = ''; render(); window.scrollTo(0, 0); return true;
+      case 'tr-back': { const E2 = engS(); E2.ph = trFirst(E2); ui.trMap = true; if (E2.ph === 5 && E2.phase === 'chat') E2.phase = 'review'; go('trail'); return true; }
+      case 'tr-chat': trToChat(); return true;
+      case 'tr-new': micHalt(); ui.engBusy = false; ui.engNo = false; engReset(); engS().ph = 1; ui.trMap = false; render(); window.scrollTo(0, 0); return true;
+      case 'tr-invunk': { const E2 = engS(); E2.invUnk = !E2.invUnk; if (E2.invUnk) E2.ans.investment = null; save(); render(true); return true; }
       case 'eng-new': micHalt(); if (tts && /^eng:/.test(sayKey || '')) { tts.stop(); sayKey = null; } if (engCtl) engCtl.abort(); ui.engBusy = false; ui.engNo = false; engReset(); render(); return true;
       case 'eng-guided': { const E2 = engS(); E2.ai = false; E2.msgs.push({ role: 'engineer', text: t('eng.guided.on') }); engAsk(E2, IDX.firstOpen(E2.ans)); save(); render(true); engFocus(); return true; }
       case 'eng-send': engSendAI(); return true;

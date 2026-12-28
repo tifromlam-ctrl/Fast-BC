@@ -44,6 +44,20 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Trilha dos elmos no Fast Redução de Custo (V8.4)
+
+- A porta principal das ideias de redução de custo é a trilha: 5 fases curtas, uma por tela, cada uma com um elmo grande que ganha cor de baixo para cima conforme os campos são respondidos.
+  1. A ideia (elmo de couro): o que é, o que se perde, onde acontece.
+  2. O tamanho (elmo de ferro): quantas vezes acontece, ou "Ainda não sei".
+  3. A mudança (elmo de prata): o que precisa mudar e quanto custa, ou "Não sei".
+  4. O dinheiro (elmo de ouro): custo hoje e depois, e de onde vem o número ("Não sei" vale).
+  5. Elmo Master: confere tudo, mostra a economia estimada e protocola a ideia (vai para o Kanban).
+- "Próxima fase" fica apagado até a fase ter o mínimo; o toque antes disso diz o que falta. A tela "Sua trilha" mostra as 5 fases e onde a pessoa está.
+- "Conte-me o seu caso" (antes "Fale com o Engenheiro") é a conversa com o Elmo Master. A trilha e a conversa usam as mesmas respostas, então o que a pessoa conta preenche as fases e ela pode seguir na trilha.
+- O formulário completo ("Já tenho os números") continua como opção, com o one page em PDF. Ideias salvas continuam abrindo como antes.
+- O motor financeiro e os PDFs não mudaram.
+- Ainda não existe o perfil por pessoa ou por setor que evolui entre casos. Ele precisaria de um cadastro por pessoa na nuvem, regras de pontos e uma tela de perfil.
+
 ## Botão "Gerar business case" (V8.3)
 
 A barra de "já dá para rodar" saiu. O próprio botão mostra o progresso:
