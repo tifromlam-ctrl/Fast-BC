@@ -44,6 +44,16 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Botão "Gerar business case" (V8.3)
+
+A barra de "já dá para rodar" saiu. O próprio botão mostra o progresso:
+
+- **Sala da Diretoria e consultor:** o botão "Gerar business case" fica sempre ao lado da caixa de texto. Começa opaco e ganha cor conforme o caso recebe preço, custo e volume (os mesmos três números do motor). Quando o motor já roda, fica todo laranja e abre o resultado.
+- **Clique antes da hora:** o botão não abre nada e mostra "Ainda não é possível ver os resultados: dados incompletos", com o que falta. A mensagem some na próxima resposta.
+- **Fale com o Engenheiro:** o mesmo botão, "Revisar e enviar", fica laranja assim que a ideia foi contada. Antes disso, avisa que falta contar a ideia.
+
+O progresso vem dos números do caso, nunca das palavras da conversa.
+
 ## Domínio próprio: fastbusinesscase.com.br e fastbusinesscase.com
 
 O `.com.br` fica como endereço principal, e o `.com` leva a ele. O Netlify faz esse redirecionamento sozinho quando um domínio é o principal e o outro é um apelido (alias).

@@ -1767,11 +1767,20 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const pct = ready ? Math.round(RD_MARK + (100 - RD_MARK) * (total ? done / total : 1)) : Math.round((RD_MARK - 6) * (okN / ess.length));
     return { ready, full: ready && done >= total, okN, pct, miss: ess.filter((x) => !x[1]).map((x) => String(x[0]).toLowerCase()) };
   }
-  function readyHTML(c, BR, busy) {
-    const r = readyOf(c), msg = r.full ? t('rd.full') : r.ready ? t('rd.ok') : r.okN ? t('rd.need', r.miss.join(', ')) : t('rd.need0');
-    const btn = BR || r.ready ? `<button class="chip res${r.ready ? ' go' : ''}" data-a="${BR ? 'brd-res' : 'ag-chart'}"${busy ? ' disabled' : ''}>${ICON.chart}${esc(t(r.ready ? 'rd.run' : 'brd.res'))}</button>` : '';
-    return `<div class="rdy${r.ready ? ' ok' : ''}" id="rdy" role="group" aria-label="${esc(t('rd.aria'))}"><div class="rdh"><span class="rdb" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}" aria-valuetext="${esc(t('rd.pct', r.pct))}"><i style="width:${r.pct}%"></i><em class="rdm" style="left:${RD_MARK}%" aria-hidden="true"><small>${esc(t('rd.mark'))}</small></em></span>${btn}</div><p class="rdt">${esc(msg)}</p></div>`;
+  /* V8.3: no bar. The result button itself fills with colour as the case's numbers come in and is solid once it can run.
+     Pressed too early it stays where it is and says what is missing. */
+  function genHTML(c, BR, busy) {
+    const r = c ? readyOf(c) : { ready: false, okN: 0, pct: 0, miss: [] }, fill = r.ready ? 100 : Math.round(90 * (r.okN / 3));
+    const act = r.ready ? (BR ? 'brd-res' : 'ag-chart') : 'gen-no';
+    return `<button class="chip res gen${r.ready ? ' go' : ''}" id="gen" data-a="${act}" style="--p:${fill}%" aria-label="${esc(t('gen.aria', t('gen.go'), r.ready ? 100 : r.pct))}"${busy && r.ready ? ' disabled' : ''}><i aria-hidden="true"></i><span>${ICON.chart}${esc(t('gen.go'))}</span></button>`;
   }
+  function genNoHTML(c) {
+    if (!c || ui.genNo !== c.id) return '';
+    const r = readyOf(c);
+    if (r.ready) return '';
+    return `<p class="wa-note gen-no" id="gen-no" role="status">${esc(t('gen.no'))}${r.miss.length ? ' ' + esc(t('gen.miss', r.miss.join(', '))) : ''}</p>`;
+  }
+
   /* A way back to the conversation from the steps and the result, so a new story can change the numbers. */
   const backTalk = (c) => ((c.chat || []).length && agent ? `<button class="btn sm" data-a="ag-back">${ICON.edit}<span>${esc(t(isBoard(c) ? 'brd.back' : 'ag.back'))}</span></button>` : '');
 
@@ -1885,10 +1894,10 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         <p class="wa-awake">${t(micS.awake ? 'rec.awake' : 'rec.keep')}</p>${ta}</div>`;
     }
     const off = !(stt && stt.available), cc = curCase();
-    const BR = cc && isBoard(cc), talk = !!(cc && (cc.chat || []).length);
+    const BR = cc && isBoard(cc);
     const vpoff = BR && S.vpOff ? `<div class="wa-vpoff" role="status"><span>${esc(t('vp.offd'))}</span><button class="chip" data-a="vp-on">${esc(t('vp.on'))}</button></div>` : '';
-    const meter = cc && talk ? readyHTML(cc, BR, busy) : BR ? `<button class="chip res" data-a="brd-res" disabled>${ICON.chart}${esc(t('brd.res'))}</button>` : '';
-    const backN = cc && ui.agBack === cc.id ? `<p class="wa-note rd-back" role="status">${esc(t('brd.back.note'))}</p>` : '';
+    const meter = cc ? genHTML(cc, BR, busy) : '';
+    const backN = (cc && ui.agBack === cc.id ? `<p class="wa-note rd-back" role="status">${esc(t('brd.back.note'))}</p>` : '') + genNoHTML(cc);
     const vpl = vpoff || meter || backN ? `<div class="wa-bar">${vpoff}${meter}</div>${backN}` : '';
     return `<div class="wa-comp${draft.trim() ? ' has' : ''}" id="wa-comp">${vpl}${sheet}${note}<div class="wa-row"><div class="wa-box">${ta}</div>
       <button type="button" class="wa-send s" data-a="ag-send" aria-label="${esc(t('ag.send'))}" title="${esc(t('ag.send'))}"${busy ? ' disabled' : ''}>${ICON.send}</button>
@@ -1938,6 +1947,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (!msg) return;
     if (!retry) c.chat.push({ role: 'user', text: msg });
     if (ui.agBack === c.id) ui.agBack = null;
+    if (ui.genNo === c.id) ui.genNo = null;
     if (!ensureCode()) { c.chat[c.chat.length - 1].failed = true; ui.ag = { err: 'need_code' }; save(); render(); scrollChat(); return; }
     const readReply = !!(S.read || pendingVoice); pendingVoice = false;
     const history = c.chat.slice(0, -1).slice(-30).map((m) => ({ role: m.role, text: m.role === 'assistant' ? [m.text].concat(m.q || []).join(' ') : m.text }));
@@ -3633,6 +3643,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'ag-wi': agentSend(t('ag.wi.' + v)); break;
       case 'ag-chart': c.done = true; go('case'); break;
       case 'ag-review': S.step = 0; ui.adv = null; go('setup'); break;
+      case 'gen-no': ui.genNo = c.id; render(true); { const n = $('#gen-no'), g = $('#gen'); if (g) { flash(g, 'shake'); g.focus(); } if (n) n.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } break;
       case 'ag-back': ui.agBack = c.id; ui.ag = null; ui.agPick = null; ui.showRes = null; ui.mesaOpen = false; go('agent'); { const f = $('#ag-in'); if (f) f.focus(); } break;
       case 'ag-more': { const ta = $('#ag-in'); if (ta) ta.focus(); break; }
       case 'brief': openBrief(true); break;
@@ -4654,12 +4665,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   /* V8.2: the four things the Engineer asks, filled from the answers the app holds. The idea alone is enough to send. */
   function engReadyHTML(E2) {
-    const a = E2.ans, st = IDX.ENG_STEPS.map((s) => [s, IDX.stepDone(s, a)]), n = st.filter((x) => x[1]).length, ok = st[0][1];
-    const msg = n === st.length ? t('eng.rd.full') : ok ? t('eng.rd.ok') : t('eng.rd.0');
-    const seg = st.map(([s, d]) => `<li class="${d ? 'on' : ''}"><i></i><small>${esc(t('eng.s.' + s))}</small></li>`).join('');
-    return `<div class="rdy eng-rd${ok ? ' ok' : ''}" id="eng-rd" role="group" aria-label="${esc(t('eng.rd.aria'))}"><ol class="rds" role="progressbar" aria-valuemin="0" aria-valuemax="${st.length}" aria-valuenow="${n}" aria-valuetext="${esc(t('rd.pct', Math.round((n / st.length) * 100)))}">${seg}<em class="rdm" style="left:25%" aria-hidden="true"><small>${esc(t('eng.rd.mark'))}</small></em></ol>
-      <div class="rdh"><p class="rdt">${esc(msg)}</p>${ok && !ui.engBusy ? `<button class="chip res go" data-a="eng-rv">${ICON.check}${esc(t('eng.rd.go'))}</button>` : ''}</div></div>`;
+    const a = E2.ans, st = IDX.ENG_STEPS.map((s) => IDX.stepDone(s, a)), n = st.filter(Boolean).length, ok = st[0];
+    const fill = ok ? 100 : Math.round(90 * (n / st.length));
+    const no = !ok && ui.engNo ? `<p class="wa-note gen-no" id="eng-no" role="status">${esc(t('eng.gen.no'))}</p>` : '';
+    return `<div class="eng-gen" id="eng-rd"><button class="chip res gen${ok ? ' go' : ''}" id="eng-gen" data-a="${ok ? 'eng-rv' : 'eng-no'}" style="--p:${fill}%" aria-label="${esc(t('gen.aria', t('eng.rd.go'), Math.round((n / st.length) * 100)))}"${ui.engBusy && ok ? ' disabled' : ''}><i aria-hidden="true"></i><span>${ICON.check}${esc(t('eng.rd.go'))}</span></button>${no}</div>`;
   }
+
   function engReviewMini(E2) {
     const d = engDraftNow();
     return `<section class="card eng-mini"><b>${esc(d.title)}</b><p class="sm">${esc(engImpact(d))}</p><p class="sm mut">${esc(orgLabel(d.estimateOrigin))}</p></section>`;
@@ -4861,7 +4872,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'resp-tab': if (ui.resp) { ui.resp.tab = ui.resp.tab === 'up' ? 'in' : 'up'; ui.resp.err = ''; } render(true); return true;
       case 'fcr-form': ui.fcrErr = false; go('fcr'); window.scrollTo(0, 0); return true;
       case 'eng': if (!S.eng || S.eng.phase === 'sent' || S.eng.pre) engReset(); go('eng'); engFocus(); return true;
-      case 'eng-new': micHalt(); if (tts && /^eng:/.test(sayKey || '')) { tts.stop(); sayKey = null; } if (engCtl) engCtl.abort(); ui.engBusy = false; engReset(); render(); return true;
+      case 'eng-new': micHalt(); if (tts && /^eng:/.test(sayKey || '')) { tts.stop(); sayKey = null; } if (engCtl) engCtl.abort(); ui.engBusy = false; ui.engNo = false; engReset(); render(); return true;
       case 'eng-guided': { const E2 = engS(); E2.ai = false; E2.msgs.push({ role: 'engineer', text: t('eng.guided.on') }); engAsk(E2, IDX.firstOpen(E2.ans)); save(); render(true); engFocus(); return true; }
       case 'eng-send': engSendAI(); return true;
       case 'eng-read': {
@@ -4877,6 +4888,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
       case 'eng-orig': engS().ans.originChoice = v; save(); render(true); return true;
       case 'eng-ok': { const E2 = engS(), d = engDraftNow(); if (!d.title && !d.summary) { E2.err = t('eng.err.empty'); render(true); return true; } E2.phase = 'ident'; E2.err = ''; save(); render(true); { const f = $('[data-ek="id.name"]'); if (f) f.focus(); } return true; }
       case 'eng-rv': engS().phase = 'review'; save(); render(true); return true;
+      case 'eng-no': ui.engNo = true; render(true); { const g = $('#eng-gen'); if (g) { flash(g, 'shake'); g.focus(); } } return true;
       case 'eng-fix': {
         const E2 = engS();
         if (E2.pre) { go('fcr'); return true; }
