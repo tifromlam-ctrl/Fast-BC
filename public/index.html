@@ -888,6 +888,30 @@ body[data-mode=op] #userb,body[data-mode=op] #ideasb,body[data-mode=gate] #userb
 body.advkb .wz-nav{visibility:hidden;pointer-events:none}
 .volw{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:12px;border:1px solid #F59E0B;background:color-mix(in srgb,#F59E0B 12%,transparent);font-size:14px;line-height:1.4}.volw[hidden]{display:none}.volw span{display:block}.volw span+span{margin-top:6px}.volw .wa-quick{margin-top:8px}.advauto{display:flex;gap:6px;align-items:center;margin-top:6px;color:#16A34A}.advauto svg{flex:none;width:16px;height:16px}.volw svg{flex:none;width:18px;height:18px;margin-top:1px}
 .volw-c{border-color:#F59E0B}.volw-c h2{display:flex;gap:8px;align-items:center}.volw-c h2 svg{width:18px;height:18px}
+/* V8.6: introductions on a clean page, the slim board row, the floating button and the guided talk. */
+.v-intro .intro{display:grid;justify-items:center;text-align:center;gap:10px;max-width:520px;margin:6vh auto 0;padding:0 6px}
+.in-top{display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:4vh}
+.in-dots{display:flex;gap:6px}.in-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.in-dots i.done{background:var(--mut)}.in-dots i.on{background:var(--rc,var(--acc));width:20px;border-radius:4px}
+.in-seat{display:grid;place-items:center;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--rc) 16%,var(--card));border:2px solid var(--rc)}.in-seat svg{width:72px;height:72px}
+.intro .lead.in-say{font-size:17px;line-height:1.45;margin:0}.in-q{font-weight:600;margin:6px 0 0}
+.in-btns{display:grid;gap:10px;width:100%;max-width:340px;margin-top:14px}
+.in-ch{text-align:left;justify-items:stretch}.in-ch .ways{width:100%}.in-av{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--rc) 20%,var(--card2));border:1.5px solid var(--rc)}.in-av svg{width:28px;height:28px}
+.in-again{text-align:center;margin:14px 0 0}
+.mesa.mline{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:6px 8px;border-radius:14px}
+.mesa.mline .chair.mav{position:relative;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;padding:0;background:color-mix(in srgb,var(--rc) 18%,var(--card2));border:1.5px solid var(--rc);color:inherit;font:inherit}
+.mesa.mline .chair.mav svg{width:21px;height:21px}.mesa.mline .chair.mav .sq{top:-3px;right:-3px;width:10px;height:10px}
+.mesa.mline .chair.mav.off{opacity:.45;border-style:dashed;cursor:pointer}.mesa.mline .chair.spk{box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 35%,transparent)}
+.mesa.mline .mrisk{min-height:30px;font-size:12.5px}
+.v-agent .mesa.mline{position:relative;top:auto;box-shadow:none;backdrop-filter:none}
+.fab{position:fixed;right:max(12px,env(safe-area-inset-right));top:58%;z-index:24}
+.fabb{position:relative;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:color-mix(in srgb,var(--rc) 22%,var(--solid));border:2px solid var(--rc);box-shadow:var(--sh);color:var(--ink);cursor:pointer}
+.fabb svg{width:30px;height:30px}.fabb>svg rect,.fabb>svg circle{fill:var(--rc)}.fabb .sq{top:-2px;right:-2px}
+.v-pmc .wa-list.pg{padding-bottom:20px}.pg-st{display:grid;gap:0;margin:0 0 4px}.pg-st small{color:var(--mut);font-size:11.5px}
+.pg-q{align-self:flex-end;margin:6px 4px -4px;font-size:12px;color:var(--mut)}.pg-l{font-weight:600;margin:0 0 6px}
+.pg-f{margin:6px 0 2px}.pg-f .fld{margin:0}.pg-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
+.bub.pg-cur{width:100%;max-width:100%}.brow:has(.pg-cur){max-width:100%;width:100%}.pg-in{margin-top:8px}
+.pg-say{position:sticky;bottom:0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+.play1{margin-top:4px}.qplay{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}.qplay>.kick{display:block;margin:0 0 4px}
 </style>
 <style id="v6css">
 /* V6: option tabs, delta bar, compare window, revisions, origin selects, PERT, robustness */

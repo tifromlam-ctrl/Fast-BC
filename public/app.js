@@ -174,7 +174,7 @@
   const isCh = () => S.view === 'chal';
   const subsBlk = (c) => (c.blocks.subs && Array.isArray(c.blocks.subs.items) ? c.blocks.subs : (c.blocks.subs = { on: false, items: [] }));
   function curCase() {
-    if (S.view === 'case' || S.view === 'setup' || S.view === 'agent') { const c = S.cases.find((x) => x.id === S.cid) || null; if (c && c.blocks) { fillBlocks(c); subsBlk(c); } return c; }
+    if (S.view === 'case' || S.view === 'setup' || S.view === 'agent' || S.view === 'intro' || S.view === 'pmc') { const c = S.cases.find((x) => x.id === S.cid) || null; if (c && c.blocks) { fillBlocks(c); subsBlk(c); } return c; }
     if (S.view === 'chal') return fillBlocks(chState(S.chid).cur);
     return null;
   }
@@ -976,7 +976,6 @@
       ${backTalk(c)}${c.done ? '' : `<button class="btn sm ghost" data-a="finish">${t('wz.skip')}</button>`}</div>
       ${revHTML(c)}
       <ol class="track" style="--n:${steps.length}" aria-label="${esc(t('wz.track'))}">${track}</ol>
-      ${wzMesa(c)}
       ${c.example ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
       ${i > 0 ? sideTabsHTML(c) : ''}
       <section class="card stage"><div class="st-h"><span class="sic">${ICON[STEP_ICON[id]]}</span><div><span class="kick">${esc(t('step.n', i + 1, steps.length))}</span><h1>${esc(t('st.' + id + '.t'))}</h1><p class="lead">${esc(t('st.' + id + '.d'))}</p></div></div>
@@ -1072,7 +1071,7 @@
     const rows = qlist(c).map((q) => `<div class="qrow"><div class="lb"><label for="${fid('q.' + q.p)}">${esc(qLabel(c, q.p))}</label></div><b class="n" id="${fid('qv.' + q.p)}"></b>
       <input type="range" id="${fid('q.' + q.p)}" data-k="${q.p}" min="${q.min}" max="${q.max}" step="${qStep(q)}" value="${esc(pget(c, q.p))}"></div>`).join('');
     const tgs = ch ? def.tog.map((p) => `<div class="qrow tgl"><div class="lb">${esc(t('b.' + p.split('.')[1]))}</div>${tg(p, get(c, p), t('b.' + p.split('.')[1]))}</div>`).join('') : '';
-    return `<section class="card"><div class="ch-head"><h2>${t(ch ? 'q.levers' : 'q.t')}</h2>${ch ? '' : infoBtn('h.quick')}</div>${ch ? '' : helpP('h.quick')}<div class="qa">${tgs}${rows}</div></section>`;
+    return `<section class="card${ch ? '' : ' qplay'}">${ch ? '' : `<span class="kick">${esc(t('q.play'))}</span>`}<div class="ch-head"><h2>${t(ch ? 'q.levers' : 'q.t')}</h2>${ch ? '' : infoBtn('h.quick')}</div>${ch ? '' : helpP('h.quick')}<div class="qa">${tgs}${rows}</div></section>`;
   }
   function stressHTML(c) {
     return `<section class="card"><div class="ch-head"><h2>${t('stress')}</h2>${infoBtn('h.stress')}</div>${helpP('h.stress')}
@@ -1144,9 +1143,11 @@
     return `<div class="bar2"><button class="back" data-a="${ch ? 'train' : 'home'}">${ICON.back}<span>${ch ? t('m.train') : t('menu')}</span></button><span class="ttl">${esc(caseName(c))}</span>${live ? `<span class="livepill">${t('live')}</span>` : ''}<span class="grow"></span>
       ${ch ? '' : backTalk(c) + `<button class="btn sm" data-a="edit" data-v="0">${ICON.edit}<span>${t('wz.edit')}</span></button>`}</div>
       ${c.example && !ch ? `<div class="exb"><span>${t('ex')}</span><button class="lnk" data-a="clear">${t('clear')}</button></div>` : ''}
-      ${ch ? missionHTML(def, st, c) : ''}<button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${hudHTML()}${ch ? '' : gapsHTML(c)}${ch ? '' : volWarnHTML(c)}
-      ${ch ? '' : revHTML(c, true)}<div class="cols"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}${tilesHTML(c)}${ch ? '' : robustHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
-      <div class="c2">${ch ? '' : opinionsHTML(c)}${quickHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
+      ${ch ? missionHTML(def, st, c) : ''}${hudHTML()}
+      <div class="cols play1" id="play1"><div class="c1">${chartHTML(c, live, N)}${live ? feedCard() : ''}</div><div class="c2">${quickHTML(c)}</div></div>
+      <button class="bfcta" data-a="brief">${brandEmblem(30)}<span><b>${t('bf.btn')}</b><small>${t('bf.cta.d')}</small></span>${ICON.play}</button>${ch ? '' : gapsHTML(c)}${ch ? '' : volWarnHTML(c)}
+      ${ch ? '' : revHTML(c, true)}<div class="cols"><div class="c1">${tilesHTML(c)}${ch ? '' : robustHTML(c)}${ch ? '' : cmpHTML(c) + findsHTML(c)}</div>
+      <div class="c2">${ch ? '' : opinionsHTML(c)}${stressHTML(c)}${ch ? '' : lockHTML(c)}${ch ? '' : `<section class="card"><div class="ch-head"><h2>${t('gar.t')}</h2></div><p class="mut sm" style="margin:0 0 10px">${t('gar.d')}</p><div class="gar" id="gar">${garageInner(c)}</div></section>`}</div></div>
       <nav class="bbar">${bar}</nav>`;
   }
 
@@ -1186,7 +1187,9 @@
     else {
       const c = curCase();
       if (!c) { S.view = 'home'; return render(); }
-      h = S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
+      if (S.view === 'intro' && !(ui.intro && ui.intro.cid === c.id)) S.view = c.done ? 'case' : isBoard(c) ? 'agent' : 'setup';
+      h = S.view === 'intro' ? introHTML(c) : S.view === 'pmc' ? pgHTML(c) : S.view === 'setup' ? setupHTML(c) : S.view === 'agent' ? agentHTML(c) : caseHTML(c);
+      if (S.view === 'setup' || S.view === 'case') h += fabHTML(c);
     }
     app.className = 'v-' + (gated ? 'gate' : S.view);
     app.innerHTML = h;
@@ -1801,7 +1804,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const head = `<div class="wa-top"><button class="back" data-a="${BRD ? 'home' : 'new'}" aria-label="${esc(t(BRD ? 'menu' : 'm.new'))}">${ICON.back}</button><span class="wa-av">${brandEmblem(30)}</span><span class="wa-id"><b>${esc(chat.length ? caseName(c) : t(BRD ? 'brd.t' : 'ag.t'))}</b><small>${esc(busy ? t(ui.ag.web ? 'ag.busy.web' : 'ag.typing') : t(BRD ? 'brd.who' : 'ag.who'))}</small></span><span class="grow"></span>${pill}<button class="wa-ib${readOn ? ' on' : ''}" data-a="ag-read" aria-pressed="${readOn}" aria-label="${esc(t('say.read'))}" title="${esc(t('say.read'))}">${ICON.speaker}</button></div>`;
     const mesa = BRD ? boardMesa(c) : '';
     if (!agent) {
-      return head + mesa + `<section class="wa-list"><div class="bub ai"><p><b>${t('ag.off.t')}</b></p><p>${esc(t(agentChecked ? 'ag.off' : 'ag.checking'))}</p></div><div class="wa-quick"><button class="chip" data-a="ag-wz">${t('new.wz.t')}</button></div></section>`;
+      return head + mesa + `<section class="wa-list"><div class="bub ai"><p><b>${t('ag.off.t')}</b></p><p>${esc(t(agentChecked ? 'ag.off' : 'ag.checking'))}</p></div><div class="wa-quick">${BRD ? `<button class="chip" data-a="pmc">${esc(t('pg.brd.go'))}</button>` : ''}<button class="chip" data-a="ag-wz">${t('new.wz.t')}</button></div></section>`;
     }
     const hiB = `<div class="bub ai${BRD ? ' brd r-vp" data-role="vp' : ''}">${BRD ? `<small class="who">${esc(seatName('vp'))}</small>` : ''}<p>${esc(t(BRD ? 'brd.hi' : 'ag.hi'))}</p><small class="wa-priv">${esc(t('ag.priv', agent.mode === 'artifact' ? t('ag.m.art') : t('ag.m.net')))}</small></div>`;
     const hi = (BRD ? contact('vp', hiB) : hiB) +
@@ -2791,7 +2794,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     b.textContent = t(key);
     setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.innerHTML = old; } }, 3000);
   }
-  function go(view) { S.view = view; resetSim(); render(); if (view === 'agent') scrollChat(); else window.scrollTo(0, 0); }
+  function go(view) { S.view = view; resetSim(); render(); if (view === 'agent') scrollChat(); else if (view === 'pmc') { window.scrollTo(0, 0); pgAfter(); } else window.scrollTo(0, 0); }
   function openCase(id) {
     const c = S.cases.find((x) => x.id === id);
     S.cid = id; editAct = null; resetSim(); ui.side = 'p'; ui.cmpOpen = false;
@@ -3260,19 +3263,276 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const e = blank(E.evalCase(c)), st = e.v === 'none' ? '' : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b>`;
     return `<div class="mesa mbar r-${role}" id="mesa" role="group" aria-label="${esc(t('mesa'))}"><span class="bav" aria-hidden="true">${seatSvg(role)}</span><span class="mbw"><small>${esc(t('mesa.spk'))}</small><b>${esc(seatName(role))}</b></span>${st}<button class="chip mbtn" data-a="mesa-open" aria-expanded="false">${esc(t('mesa.open'))}</button></div>`;
   }
-  function boardMesa(c) {
-    const ls = lastSpk(c);
-    if (ls && !ui.mesaOpen) return mesaBar(c, ui.spk || ls);
-    const info = ui.riskInfo ? `<div class="rinfo r-risk" role="dialog" aria-label="${esc(t('risk.i'))}"><p>${esc(t('risk.info'))}</p><div class="wa-quick"><button class="chip" data-a="risk-call"${ui.ag && ui.ag.busy ? ' disabled' : ''}>${esc(t('risk.call'))}</button><button class="chip" data-a="risk-x">${esc(t('risk.x'))}</button></div></div>` : '';
-    const e = blank(E.evalCase(c));
-    const center = e.v === 'none' ? esc(t('mesa.wait')) : `<b class="mv v-${e.v}">${esc(t('v.' + e.v))}</b><span>${esc(t('k.npv'))} ${esc(money(e.base.npv, c))}</span>`;
-    const fold = ls ? `<button class="chip mbtn mfold" data-a="mesa-close" aria-expanded="true">${esc(t('mesa.close'))}</button>` : '';
-    return mesaHTML(SEATS, boardStatus(c), '', false, 'risk', info + fold, agentOf(c).risk ? [] : ['risk'], center);
+  /* V8.6: each chair introduces itself on a clean page, one at a time, when a new case starts. The risk voice
+     comes last and asks whether it should join. "Skip" is for those who have seen it. */
+  const INTRO = { board: ['vp', 'eng', 'ops', 'fin', 'mkt', 'risk'], pm: ['pm', 'rm'], biz: ['consult', 'pess'] };
+  const introKind = (c) => (isBoard(c) ? 'board' : biz(c) ? 'biz' : 'pm');
+  const isRiskRole = (r) => r === 'risk' || r === 'rm' || r === 'pess';
+  const introSeen = (k) => !!(S.seen && S.seen[k]);
+  function introStart(c, next, again) {
+    const kind = introKind(c), rk = S.rk && S.rk[kind];
+    if (rk != null) { if (kind === 'board') agentOf(c).risk = !!rk; else persOf(c).risk = !!rk; }
+    if (introSeen(kind) && !again) { go(next || (kind === 'board' ? 'agent' : 'setup')); return; }
+    ui.intro = { cid: c.id, kind, i: 0, next: next || 'setup' };
+    go('intro');
   }
+  function introSeenSet() { if (ui.intro) { S.seen = Object.assign({}, S.seen || {}, { [ui.intro.kind]: true }); save(); } }
+  function introRisk(c, on) {
+    const I = ui.intro;
+    S.rk = Object.assign({}, S.rk || {}, { [I.kind]: !!on });
+    if (I.kind === 'board') agentOf(c).risk = !!on; else persOf(c).risk = !!on;
+    ui.xr = null; save();
+  }
+  function clearCase(c) {
+    const B = biz(c), b = c.blocks;
+    c.core = { Ca: 0, Cp: 0, V: 0, per: c.core.per, LT: 0, R: 0, P: 0, Cu: 0 };
+    for (const k of ['tax', 'freight', 'fixed', 'prop']) if (b[k]) b[k].lines = [];
+    b.capex.items = []; b.capex.I = 0; subsBlk(c).items = []; fillBlocks(c);
+    for (const k of E.OPQ) b[k].lines = [];
+    b.dev.lines = []; b.dev.Dm = '';
+    c.ans = {};
+    for (const k of ['transit', 'wc', 'margin', 'sales', 'market']) for (const f in b[k]) if (typeof b[k][f] === 'number') b[k][f] = 0;
+    if (B) c.city = '';
+    c.name = ''; c.example = false; ui.adv = null;
+  }
+  function introEnd(c, how) {
+    introSeenSet();
+    const I = ui.intro; ui.intro = null;
+    if (!I || I.kind === 'board') { go('agent'); return; }
+    if (how === 'talk') { clearCase(c); c.pg = null; ui.pgBack = 'setup'; save(); go('pmc'); return; }
+    S.step = 0; go('setup');
+  }
+  function introAct(a, v) {
+    const c = curCase(), I = ui.intro;
+    if (!c || !I) { go('home'); return true; }
+    const L = INTRO[I.kind];
+    switch (a) {
+      case 'intro-next': I.i = Math.min(L.length, I.i + 1); render(); window.scrollTo(0, 0); return true;
+      case 'intro-risk': introRisk(c, v === '1'); introSeenSet(); if (I.kind === 'board') introEnd(c); else { I.i = L.length; render(); window.scrollTo(0, 0); } return true;
+      case 'intro-skip': introSeenSet(); if (I.kind === 'board') introEnd(c); else { I.i = L.length; render(); window.scrollTo(0, 0); } return true;
+      case 'intro-go': introEnd(c, v === 'talk' ? 'talk' : 'steps'); return true;
+      case 'intro-again': ui.intro = { cid: c.id, kind: introKind(c), i: 0, next: I.next }; render(); return true;
+    }
+    return false;
+  }
+  function introHTML(c) {
+    const I = ui.intro, L = INTRO[I.kind], n = L.length;
+    if (I.kind !== 'board' && I.i >= n) {
+      const r = advRole(c);
+      return `<section class="intro in-ch"><span class="kick">${esc(t('tpl.' + c.tpl))}</span><h1 class="ttl1">${esc(t('in.ch.t'))}</h1><p class="lead">${esc(t('in.ch.d'))}</p>
+        <div class="ways"><button class="way r-${r}" data-a="intro-go" data-v="talk"><span class="in-av" aria-hidden="true">${seatSvg(r)}</span><span><b>${esc(t('in.ch.talk', seatName(r)))}</b><small>${esc(t('in.ch.talk.s'))}</small></span>${ICON.next}</button>
+        <button class="way" data-a="intro-go" data-v="steps">${FORM_IC()}<span><b>${esc(t('in.ch.steps'))}</b><small>${esc(t('in.ch.steps.s'))}</small></span>${ICON.next}</button></div>
+        <p class="in-again"><button class="lnk" data-a="intro-again">${esc(t('in.again'))}</button></p></section>`;
+    }
+    const r = L[I.i], rk = isRiskRole(r);
+    const dots = `<span class="in-dots" aria-hidden="true">${L.map((x, k) => `<i class="${k === I.i ? 'on' : k < I.i ? 'done' : ''}"></i>`).join('')}</span>`;
+    const btns = rk ? `<button class="btn pri big" data-a="intro-risk" data-v="1">${esc(t('in.risk.yes'))}</button><button class="btn big" data-a="intro-risk" data-v="0">${esc(t('in.risk.no'))}</button>`
+      : `<button class="btn pri big" data-a="intro-next"><span>${esc(t('in.next'))}</span>${ICON.next}</button>`;
+    return `<section class="intro r-${r}"><div class="in-top">${dots}<button class="lnk" data-a="intro-skip">${esc(t('in.skip'))}</button></div>
+      <div class="in-seat" aria-hidden="true">${seatSvg(r)}</div><span class="kick">${esc(t('in.n', I.i + 1, n))}</span><h1 class="ttl1">${esc(seatName(r))}</h1>
+      <p class="lead in-say">${esc(t('in.' + r))}</p>${rk ? `<p class="in-q">${esc(t('in.risk.q'))}</p>` : ''}<div class="in-btns">${btns}</div></section>`;
+  }
+
+  /* V8.6: after the introductions the table no longer sits at the top. The board chat keeps the chairs in one slim row,
+     and the case's steps and result get a round button on the right that stays in place while the page scrolls. */
+  const MESA_IC = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="15" width="22" height="10" rx="5"/><circle cx="5.5" cy="20" r="3"/><circle cx="34.5" cy="20" r="3"/><circle cx="14" cy="8.5" r="3"/><circle cx="26" cy="8.5" r="3"/><circle cx="14" cy="31.5" r="3"/><circle cx="26" cy="31.5" r="3"/></svg>';
+  function boardLine(c) {
+    const st = boardStatus(c), on = !!agentOf(c).risk, spk = ui.spk || lastSpk(c);
+    const av = (r) => {
+      if (r === 'risk' && !on) return `<button class="chair mav off r-risk" data-role="risk" data-a="risk-tog" aria-label="${esc(t('risk.on') + ': ' + seatName('risk'))}" title="${esc(seatName('risk'))}">${seatSvg('risk')}<i class="sq off"></i></button>`;
+      const s = sqOf(st[r] || 'wait');
+      return `<span class="chair mav r-${r}${spk === r ? ' spk' : ''}" data-role="${r}" role="img" title="${esc(seatName(r))}" aria-label="${esc(seatName(r) + ': ' + t('sq.' + s))}">${seatSvg(r)}<i class="sq s-${s}"></i></span>`;
+    };
+    return `<div class="mesa mline${spk ? ' has-spk' : ''}" id="mesa" role="group" aria-label="${esc(t('mesa'))}">${SEATS.map(av).join('')}${on ? '' : `<button class="chip sm mrisk" data-a="risk-tog">${esc(t('ml.risk'))}</button>`}</div>`;
+  }
+  function fabHTML(c) {
+    if (!c || isCh()) return '';
+    if (isBoard(c)) return `<div class="fab"><button class="fabb r-vp" data-a="fab-brd" aria-label="${esc(t('fab.brd'))}" title="${esc(t('fab.brd'))}">${MESA_IC}</button></div>`;
+    const r = advRole(c), s = sqOf(persStatus(c, r));
+    return `<div class="fab"><button class="fabb r-${r}" data-a="pmc" aria-label="${esc(t('fab.talk', seatName(r)))}" title="${esc(t('fab.talk', seatName(r)))}">${seatSvg(r)}<i class="sq s-${s}"></i></button></div>`;
+  }
+
+  /* V8.6: guided talk. A chair asks the case's questions one at a time, in the order of the method's steps, and the
+     answers go into the same fields as the steps. Without AI it only asks and takes what is typed in the fields; with AI,
+     a briefing or an answer in words fills what it can first. It never reads the words by itself. */
+  const pgOf = (c) => (c.pg = c.pg || { bd: false, skip: [], ok: [], yes: [], log: [] });
+  const PG_ROLE = { proj: 'vp', bproj: 'vp', core: 'eng', market: 'mkt', bprod: 'fin', tax: 'fin', btax: 'fin', opq: 'ops', capex: 'eng', fixed: 'ops', wc: 'fin', rev: 'mkt' };
+  const pgRole = (c, st) => (isBoard(c) ? PG_ROLE[st] || 'vp' : advRole(c));
+  const pgHead = (c) => (isBoard(c) ? 'vp' : advRole(c));
+  function pgItems(c) {
+    const B = biz(c), out = [];
+    const F = (step, path, u, label, hk) => out.push({ step, kind: 'f', path, u, label, hk });
+    const Q = (step, k, fields) => { if (c.blocks[k]) out.push({ step, kind: 'b', k, fields: fields || null }); };
+    for (const st of stepsOf(c)) {
+      if (st === 'proj') F(st, 'name', 'txt', t('f.name'), 'h.name');
+      else if (st === 'bproj') { F(st, 'name', 'txt', t('f.bname'), 'h.bname'); F(st, 'city', 'txt', t('f.city'), 'h.city'); }
+      else if (st === 'core') { F(st, 'core.Ca', '$pc', coreLabel(c, 'Ca'), 'h.' + c.tpl + '.Ca'); F(st, 'core.Cp', '$pc', coreLabel(c, 'Cp'), 'h.' + c.tpl + '.Cp'); F(st, 'core.V', 'pcs', t('f.V'), 'h.V'); F(st, 'core.LT', 'mos', t('f.LT'), 'h.LT'); }
+      else if (st === 'market') {
+        Q(st, 'market', [['blocks.market.pop', 'ppl', t('f.market.pop'), 'h.market.pop'], ['blocks.market.share', '%', t('f.market.share'), 'h.market.share'], ['blocks.market.freq', 'xmo', t('f.market.freq'), 'h.market.freq']]);
+        if ((c.ans || {}).market && !c.blocks.market.on) F(st, 'core.V', 'pcs', t('f.bV'), 'h.bV');
+      } else if (st === 'bprod') { F(st, 'core.P', '$pc', t('f.P'), 'h.P'); F(st, 'core.Cu', '$pc', t('f.Cu'), 'h.Cu'); F(st, 'core.LT', 'mos', t('f.bLT'), 'h.bLT'); }
+      else if (st === 'tax') { Q(st, 'freight'); Q(st, 'tax'); }
+      else if (st === 'btax') { Q(st, 'tax'); Q(st, 'freight'); }
+      else if (st === 'opq') { Q(st, 'pack'); Q(st, 'logi'); Q(st, 'qual'); }
+      else if (st === 'capex') { Q(st, 'capex', [['blocks.capex.I', '$', t('f.capex.I'), 'h.capex.I']]); Q(st, 'dev'); }
+      else if (st === 'fixed') { Q(st, 'fixed'); Q(st, 'prop'); }
+      else if (st === 'wc') {
+        if (!B) Q(st, 'transit', [['blocks.transit.Da', 'd', t('f.transit.Da'), 'h.transit.Da'], ['blocks.transit.Dp', 'd', t('f.transit.Dp'), 'h.transit.Dp']]);
+        Q(st, 'wc', B ? [['blocks.wc.Sp', 'd', t('f.wc.bSp'), 'h.wc.Sp'], ['blocks.wc.Pp', 'd', t('f.wc.bPp'), 'h.wc.Pp'], ['blocks.wc.Rc', 'd', t('f.wc.Rc'), 'h.wc.Rc']]
+          : [['blocks.wc.Sa', 'd', t('f.wc.Sa'), 'h.wc.Sp'], ['blocks.wc.Sp', 'd', t('f.wc.Sp'), 'h.wc.Sp'], ['blocks.wc.Pa', 'd', t('f.wc.Pa'), 'h.wc.Pp'], ['blocks.wc.Pp', 'd', t('f.wc.Pp'), 'h.wc.Pp']]);
+      } else if (st === 'rev') { Q(st, 'margin'); Q(st, 'sales'); }
+    }
+    return out;
+  }
+  const pgKey = (it) => (it.kind === 'f' ? it.path : 'b:' + it.k);
+  function pgDone(c, it) {
+    const P = pgOf(c), key = pgKey(it);
+    if (P.skip.includes(key) || P.ok.includes(key)) return true;
+    if (it.kind === 'f') { const v = get(c, it.path); return it.u === 'txt' ? String(v || '').trim() !== '' : num(v) > 0; }
+    if (P.yes.includes(key)) return false;
+    const b = c.blocks[it.k];
+    return ((c.ans || {})[it.k] && !b.on) || blkData(c, it.k);
+  }
+  const pgQ = (c, k) => (biz(c) && has('q.b' + k) ? t('q.b' + k) : t('q.' + k));
+  function pgVal(c, it) {
+    const P = pgOf(c), key = pgKey(it);
+    if (P.skip.includes(key)) return t('pg.skipped');
+    if (it.kind === 'b') {
+      if (!c.blocks[it.k].on) return t('no');
+      const f = (it.fields || []).filter((x) => num(get(c, x[0])) > 0).map((x) => x[2] + ': ' + nf(num(get(c, x[0])), 1));
+      return [t('yes')].concat(f).join(' · ');
+    }
+    const v = get(c, it.path);
+    if (it.u === 'txt') return String(v);
+    if (it.u[0] === '$') return money(num(v), c, true);
+    if (it.u === 'mos') return mos(num(v));
+    if (it.u === 'pcs') return nf(num(v)) + ' ' + t('per.' + (c.core.per || 'y')).toLowerCase();
+    return nf(num(v), 1) + (suf(it.u) ? ' ' + suf(it.u) : '');
+  }
+  /* The app's own checks (from the numbers, never from the words) speak in the chat once their step is done. */
+  function pgAlerts(c, st) {
+    const B = isBoard(c), P = persOf(c), on = agentOf(c).risk;
+    return alertsOf(c).filter((a) => a.step === st && a.sev !== 'info').map((a) => {
+      if (B) return a.kind === 'risk' && !on ? null : { role: a.kind === 'risk' ? 'risk' : a.role, text: alertText(a), sev: a.sev };
+      if (a.kind === 'risk') return P.risk ? { role: riskRole(c), text: alertText(a), sev: a.sev } : null;
+      return { role: advRole(c), text: alertText(a), sev: a.sev };
+    }).filter((x) => x && SEATS.concat(['consult', 'pess', 'pm', 'rm']).includes(x.role));
+  }
+  const pgBub = (r, inner, cls, id) => contact(r, `<div class="bub ai brd r-${r}${cls ? ' ' + cls : ''}" data-role="${r}"${id ? ` id="${id}"` : ''}><small class="who">${esc(seatName(r))}</small>${inner}</div>`);
+  function pgCurHTML(c, it, k) {
+    const P = pgOf(c), key = pgKey(it), r = pgRole(c, it.step), err = ui.pgErr === key ? `<p class="warn sm" role="status">${esc(t('pg.need'))}</p>` : '';
+    const skip = `<button class="btn" data-a="pg-skip">${esc(t('pg.skip'))}</button>`, ok = `<button class="btn pri" data-a="pg-ok"><span>${esc(t('pg.ok'))}</span>${ICON.next}</button>`;
+    if (it.kind === 'f') return pgBub(r, `<div class="pg-f">${fld(c, it.path, it.u, it.label, it.hk, { wide: 1, ph: it.path === 'name' ? caseName(c) : '' })}</div>${err}<div class="pg-btns">${skip}${ok}</div>`, 'pg-cur', 'pg-cur');
+    if (!P.yes.includes(key)) return pgBub(r, `<p>${esc(pgQ(c, it.k))}</p><div class="wa-quick"><button class="chip" data-a="pg-yn" data-v="1">${esc(t('yes'))}</button><button class="chip" data-a="pg-yn" data-v="0">${esc(t('no'))}</button><button class="chip" data-a="pg-skip">${esc(t('pg.unk'))}</button></div>`, 'pg-cur', 'pg-cur');
+    const body = it.fields ? `<div class="g2 pg-f">${it.fields.map((x) => fld(c, x[0], x[1], x[2], x[3])).join('')}</div>`
+      : `<p>${esc(t('pg.step', t('st.' + it.step + '.t')))}</p><div class="wa-quick"><button class="chip" data-a="pg-step" data-v="${stepsOf(c).indexOf(it.step)}">${ICON.edit}${esc(t('pg.open'))}</button></div>`;
+    return pgBub(r, `<p class="pg-l">${esc(gapName(c, it.k))}</p>${body}${err}<div class="pg-btns">${skip}${ok}</div>`, 'pg-cur', 'pg-cur');
+  }
+  function pgHTML(c) {
+    const P = pgOf(c), L = pgItems(c), steps = stepsOf(c), hr = pgHead(c), busy = !!(ui.pg && ui.pg.busy), ai = !!agent;
+    const riskR = isBoard(c) ? 'risk' : riskRole(c), riskOn = isBoard(c) ? !!agentOf(c).risk : !!persOf(c).risk;
+    const rchip = `<button class="chip sm${riskOn ? ' on' : ''}" data-a="${isBoard(c) ? 'risk-tog' : 'pers-tog'}" data-r="risk" aria-pressed="${riskOn}">${esc(seatName(riskR))}</button>`;
+    const head = `<div class="wa-top"><button class="back" data-a="pg-x" aria-label="${esc(t('pg.back'))}">${ICON.back}</button><span class="wa-av r-${hr}"><span class="bav">${seatSvg(hr)}</span></span><span class="wa-id"><b>${esc(seatName(hr))}</b><small>${esc(busy ? t('ag.typing') : caseName(c))}</small></span><span class="grow"></span>${rchip}</div>`;
+    const me = (x) => `<div class="bub me"><p>${esc(x)}</p></div>`;
+    const logAt = (n) => P.log.filter((x) => x.at === n).map((x) => (x.me ? me(x.me) : pgBub(x.who, `<p>${esc(x.text)}</p>`))).join('');
+    let h = pgBub(hr, `<p>${esc(t(ai ? 'pg.hi.ai' : 'pg.hi', seatName(hr), t('tpl.' + c.tpl)))}</p>`) + logAt(0);
+    if (!P.bd) {
+      h += pgBub(hr, `<p>${esc(t(ai ? 'pg.brief.ai' : 'pg.brief'))}</p><div class="xr-in pg-in"><textarea id="pg-in" rows="3" maxlength="4000" placeholder="${esc(t('pg.brief.ph'))}"${busy ? ' disabled' : ''}></textarea>${micBtn('pg-in', busy)}</div>
+        <div class="pg-btns"><button class="btn" data-a="pg-nobrief">${esc(t('pg.nobrief'))}</button><button class="btn pri" data-a="pg-brief"${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : ICON.send}<span>${esc(t('pg.send'))}</span></button></div>`, 'pg-cur', 'pg-cur');
+    } else {
+      let lastSt = null, k = 0, cur = null;
+      for (; k < L.length; k++) {
+        const it = L[k], done = pgDone(c, it);
+        if (it.step !== lastSt) {
+          if (lastSt) for (const a of pgAlerts(c, lastSt)) h += pgBub(a.role, `<p>${esc(a.text)}</p>`, 's-' + sqOf(a.sev));
+          lastSt = it.step;
+          const si = steps.indexOf(it.step);
+          h += pgBub(pgRole(c, it.step), `<p class="pg-st"><small>${esc(t('step.n', si + 1, steps.length))}</small><b>${esc(t('st.' + it.step + '.t'))}</b></p><p>${esc(t('st.' + it.step + '.d'))}</p>`);
+        }
+        if (!done) { cur = it; break; }
+        h += `<p class="pg-q">${esc(it.kind === 'f' ? it.label : gapName(c, it.k))}</p>` + me(pgVal(c, it)) + logAt(k + 1);
+      }
+      if (cur) h += pgCurHTML(c, cur, k);
+      else {
+        if (lastSt) for (const a of pgAlerts(c, lastSt)) h += pgBub(a.role, `<p>${esc(a.text)}</p>`, 's-' + sqOf(a.sev));
+        const r = readyOf(c);
+        h += pgBub(hr, `<p>${esc(t(r.ready ? 'pg.done' : 'pg.done.miss', r.miss.join(', ')))}</p><div class="pg-btns">${r.ready ? `<button class="btn pri" data-a="pg-res">${ICON.chart}<span>${esc(t('pg.res'))}</span></button>` : ''}<button class="btn" data-a="pg-steps">${esc(t('pg.steps'))}</button></div>`, 'pg-cur', 'pg-cur');
+      }
+    }
+    const errMsg = ui.pg && ui.pg.err ? `<div class="wa-card err" role="alert"><p>${esc(t('ag.e.' + ui.pg.err))}</p></div>` : '';
+    const comp = P.bd && ai ? `<div class="pg-say"><small class="mut">${esc(t('pg.say'))}</small><div class="xr-in"><textarea id="pg-in" rows="2" maxlength="4000" placeholder="${esc(t('pg.say.ph'))}"${busy ? ' disabled' : ''}></textarea>${micBtn('pg-in', busy)}<button class="hb send" data-a="pg-send" aria-label="${esc(t('pg.send'))}"${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : ICON.send}</button></div></div>` : '';
+    return head + `<section class="wa-list pg" id="pgchat" aria-live="polite">${h}${busy ? `<div class="bub ai wa-typing"><span></span><span></span><span></span></div>` : ''}${errMsg}</section>${comp}`;
+  }
+  function pgAfter() {
+    const q = document.getElementById('pg-cur');
+    if (q && q.scrollIntoView) q.scrollIntoView({ block: 'center' });
+    const f = q && q.querySelector('input,textarea');
+    if (f && !(ui.pg && ui.pg.busy)) try { f.focus({ preventScroll: true }); } catch (e) { /* old browsers */ }
+  }
+  function pgAsk(c, msg, brief) {
+    const P = pgOf(c), L = pgItems(c), cur = L.find((it) => !pgDone(c, it)), n = cur ? L.indexOf(cur) : L.length, at = brief ? 0 : n;
+    P.log.push({ me: msg, at });
+    if (!agent) { if (brief) { c.brief = msg; P.log.push({ who: pgHead(c), text: t('pg.noai'), at: 0 }); P.bd = true; } save(); render(true); pgAfter(); return; }
+    if (!ensureCode()) { ui.pg = { err: 'need_code' }; render(true); return; }
+    const role = cur ? pgRole(c, cur.step) : pgHead(c);
+    ui.pg = { busy: true };
+    const p = agent.interview({ lang: S.lang, tpl: c.tpl, tplLocked: true, current: compactCase(c), engine: engineSnap(c), history: [], message: msg, research: false, rules: ruleTexts(c),
+      guide: { role, step: cur ? cur.step : '', title: cur ? t('st.' + cur.step + '.t') : '', brief: !!brief } });
+    render(true);
+    p.then((turn) => {
+      applyPatch(c, turn.patch);
+      if (brief) { c.brief = msg; P.bd = true; }
+      P.log.push({ who: role, text: turn.reply || t('ag.ok'), at });
+      if (P.log.length > 80) P.log = P.log.slice(-80);
+      ui.pg = null; save();
+      if (S.view === 'pmc' && S.cid === c.id) { render(true); pgAfter(); }
+    }).catch((err) => {
+      const code = (err && err.code) || 'unavailable';
+      if (code === 'need_code') setCode('');
+      if (code === 'not_granted' && agent && agent.mode === 'artifact') agent = null;
+      ui.pg = { err: ['not_granted', 'rate_limited', 'refused', 'network', 'bad_output', 'need_code'].includes(code) ? code : 'unavailable' };
+      if (S.view === 'pmc') render(true);
+    });
+  }
+  function pgAct(a, v) {
+    const c = curCase();
+    if (!c) return false;
+    const P = pgOf(c), L = pgItems(c), cur = L.find((it) => !pgDone(c, it)), key = cur ? pgKey(cur) : '';
+    const again = () => { ui.pgErr = null; save(); render(true); pgAfter(); };
+    switch (a) {
+      case 'pmc': ui.pgBack = S.view === 'case' ? 'case' : S.view === 'agent' ? 'agent' : 'setup'; ui.pg = null; ui.pgErr = null; go('pmc'); pgAfter(); return true;
+      case 'fab-brd':
+        if (agent && (c.chat || []).length) { ui.agBack = c.id; ui.ag = null; ui.agPick = null; ui.showRes = null; go('agent'); return true; }
+        ui.pgBack = S.view === 'case' ? 'case' : S.view === 'agent' ? 'agent' : 'setup'; ui.pg = null; go('pmc'); pgAfter(); return true;
+      case 'pg-x': ui.pg = null; go(ui.pgBack || (c.done ? 'case' : 'setup')); return true;
+      case 'pg-brief': case 'pg-send': { const el = $('#pg-in'), msg = String((el && el.value) || '').trim().slice(0, 4000); if (!msg) { if (el) el.focus(); return true; } if (ui.pg && ui.pg.busy) return true; micHalt(); pgAsk(c, msg, a === 'pg-brief'); return true; }
+      case 'pg-nobrief': P.bd = true; again(); return true;
+      case 'pg-ok': {
+        if (!cur) return true;
+        if (cur.kind === 'f') { if (!pgDone(c, cur)) { ui.pgErr = key; render(true); pgAfter(); return true; } again(); return true; }
+        if (P.yes.includes(key)) { P.ok.push(key); markAns(c, cur.k); }
+        again(); return true;
+      }
+      case 'pg-skip': if (cur) { P.skip.push(key); if (cur.kind === 'b') markAns(c, cur.k); } again(); return true;
+      case 'pg-yn': {
+        if (!cur || cur.kind !== 'b') return true;
+        const b = c.blocks[cur.k];
+        if (v === '1') { b.on = true; markAns(c, cur.k); P.yes.push(key); }
+        else { b.on = false; markAns(c, cur.k); }
+        again(); return true;
+      }
+      case 'pg-step': S.step = +v || 0; ui.adv = null; ui.side = 'p'; go('setup'); return true;
+      case 'pg-res': c.done = true; go('case'); return true;
+      case 'pg-steps': S.step = 0; go('setup'); return true;
+    }
+    return false;
+  }
+  function boardMesa(c) { return boardLine(c); }
   function boardNew() {
     const n = addCase(mk('biz', {}, {}, { example: false, H: 3, name: '' }));
     n.room = 'board'; n.chat = []; n.agent = { tplLock: false, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} };
-    S.cid = n.id; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent');
+    S.cid = n.id; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false;
+    introStart(n, 'agent');
   }
   /* Compact 3-column fire test inside the chat (no wide tables). */
   function sensCard(c) {
@@ -3361,6 +3621,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (!c || !box || S.view !== 'setup') return;
     const list = xrAll(c);
     for (const r of persRoles(c)) { const el = $(`#mesa .chair[data-role="${r}"] .sq`); if (el) { const s = sqOf(persStatus(c, r, list)); el.className = 'sq s-' + s; el.setAttribute('aria-label', t('sq.' + s)); } }
+    { const fb = $('.fabb .sq'); if (fb && !isBoard(c)) fb.className = 'sq s-' + sqOf(persStatus(c, advRole(c), list)); }
     const x = ui.xr && ui.xr.cid === c.id ? ui.xr : null;
     const vis = xrVisible(c), a = x && x.open ? x.alert : vis[0];
     if (!a) { box.hidden = true; box.innerHTML = ''; return; }
@@ -3431,6 +3692,8 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     if (a && a.indexOf('fcr-') === 0 && a !== 'fcr-form' && fcrAct(a, v)) return;
     if (a && a.indexOf('fcrv-') === 0 && fcrvAct(a, v)) return;
     if (IDX && ideaAct(a, v, b)) return;
+    if (a && (a === 'pmc' || a === 'fab-brd' || a.indexOf('pg-') === 0) && pgAct(a, v)) return;
+    if (a && a.indexOf('intro-') === 0 && introAct(a, v)) return;
     const c = curCase(), now = Date.now(), s = c && sess(c);
     switch (a) {
       case 'home': ui.menu = false; go(opMode ? 'fcrh' : 'home'); break;
@@ -3444,7 +3707,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
         $$('#' + hid(v)).forEach((x) => (x.hidden = !ui.help[v]));
         break;
       }
-      case 'tpl': { const n = addCase(PRESET[v]()); S.cid = n.id; S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); break; }
+      case 'tpl': { const n = addCase(PRESET[v]()); S.cid = n.id; S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; introStart(n, 'setup'); break; }
       case 'side': ui.side = v === 'a' ? 'a' : 'p'; ui.adv = null; render(true); { const tb = $(`.sdt[data-v="${ui.side}"]`); if (tb) tb.focus(); } break;
       case 'cmp-open': ui.cmpOpen = true; render(true); { const x = $('#cmpm [data-a="cmp-close"]'); if (x) x.focus(); } break;
       case 'cmp-close': ui.cmpOpen = false; render(true); break;
@@ -4296,7 +4559,7 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const i = st.list.findIndex((x) => x.f.uid === f.uid);
     if (i >= 0) st.list[i] = { f: clone(f), at: Date.now() }; else st.list.unshift({ f: clone(f), at: Date.now() });
     S.cid = n.id;
-    if (mode === 'board') { const r = fcrCalc(f); n.room = 'board'; n.chat = [{ role: 'assistant', text: t('fcr.brd.hi', fcrName(f), r.valid ? fMo(r.annualSaving, f) : '—', fMo(c.total, f)), q: [], opts: [], sug: [], spk: 'vp', src: [], devil: [], board: true }]; n.agent = { tplLock: true, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} }; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; go('agent'); }
+    if (mode === 'board') { const r = fcrCalc(f); n.room = 'board'; n.chat = [{ role: 'assistant', text: t('fcr.brd.hi', fcrName(f), r.valid ? fMo(r.annualSaving, f) : '—', fMo(c.total, f)), q: [], opts: [], sug: [], spk: 'vp', src: [], devil: [], board: true }]; n.agent = { tplLock: true, missing: [], questions: [], devil: [], assumptions: [], done: false, risk: false, chairs: {} }; ui.ag = null; ui.agPick = null; ui.spk = null; ui.mesaOpen = false; introStart(n, 'agent'); }
     else { S.step = 0; ui.adv = null; ui.side = 'p'; ui.cmpOpen = false; go('setup'); }
     return sy;
   }

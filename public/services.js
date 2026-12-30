@@ -804,6 +804,10 @@ Return ONLY one JSON object, no markdown, with exactly these keys:
     if (input.persona) {
       parts.push(`19. Wizard balloon: the user is answering an alert raised by "${input.persona}" (${ROLE_DESC[input.persona]}) in the step "${input.step ? input.step.title : ""}". The alert was: "${input.step ? input.step.alert.slice(0, 400) : ""}". Reply in that chair's voice, 1-2 short sentences, about this alert only. Put in "patch" only fields of this step that the user's answer gives or corrects. Ask at most 1 question.${["risk", "pess", "rm"].includes(input.persona) ? " Follow rule 22." : ""}`);
     }
+    if (input.guide && !input.board && !input.persona) {
+      const g2 = input.guide;
+      parts.push(`23. Guided talk led by "${g2.role}" (${ROLE_DESC[g2.role]}). The app asks the questions itself, one at a time, in the order of the method's steps; the user is now ${g2.brief ? "giving a short briefing of the whole case" : `answering in their own words, at the step "${g2.title}"`}. Put in "patch" every value the user's words give, for any step, and nothing the user did not say. "reply" is that chair's voice in ONE short sentence that says plainly what was captured (or that nothing could be captured). Leave "questions", "options", "suggest", "devil" and "blocks" empty, and "done" false.`);
+    }
     return parts.join("\n");
   }
   function buildBriefingPrompt(f) {

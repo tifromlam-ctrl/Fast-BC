@@ -66,6 +66,8 @@ function extras(r: Record<string, unknown>): Partial<InterviewInput> {
   if (ROLES.includes(r.persona as Role)) o.persona = r.persona as Role;
   const st = r.step as Record<string, unknown> | undefined;
   if (st && typeof st === 'object') o.step = { id: s(st.id, 20), title: s(st.title, 80), alert: s(st.alert, 400) };
+  const g = r.guide as Record<string, unknown> | undefined;
+  if (g && typeof g === 'object' && ROLES.includes(g.role as Role)) o.guide = { role: g.role as Role, step: s(g.step, 20), title: s(g.title, 80), brief: g.brief === true };
   if (Array.isArray(r.rules)) o.rules = r.rules.slice(0, 12).map((x) => s(x, 240)).filter(Boolean);
   return o;
 }

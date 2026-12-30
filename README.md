@@ -44,6 +44,15 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Apresentações, bolinha flutuante, conversa guiada e gráfico no topo (V8.6)
+
+- **Apresentação:** ao abrir um caso novo pela primeira vez, cada personagem aparece sozinho numa tela limpa, com o desenho da cadeira, o nome e uma frase do que faz. Na diretoria são VP, Engenharia, Operações, Financeiro, Marketing e Diretor de Risco; nos casos de troca, o Gerente de Projetos e o Gerente de Risco; em "Abrir um negócio", o Consultor de Negócios e o Pessimista. O de risco vem por último e pergunta se pode fazer perguntas que desafiem o projeto. "Pular apresentação" vai direto. Depois que a pessoa viu uma vez, a apresentação não volta sozinha (dá para rever na tela de escolha).
+- **Sem mesa fixa no topo:** no passo a passo as cadeiras saíram do topo. Na conversa da diretoria, a mesa grande virou uma linha fina com os seis rostinhos, que rola junto com o chat.
+- **Bolinha flutuante:** nas etapas e no resultado de cada caso há um botão redondo fixo à direita. Nos casos de troca e de negócio ele abre a conversa com o Gerente de Projetos ou o Consultor. Na diretoria é o ícone da mesa: abre a conversa já gerada com a IA ou, sem IA, as perguntas da diretoria uma por uma. Dentro do chat a bolinha não aparece.
+- **Conversa guiada:** o personagem pede um briefing curto e depois pergunta na ordem das etapas da metodologia, preenchendo os mesmos campos do passo a passo. Com a IA ligada, o briefing e as respostas em palavras passam pela IA (regra 23 do prompt, com a etapa atual), que só devolve campos; o cálculo continua no motor. Sem a IA, o app não lê o texto: guarda o briefing e pergunta item por item, e diz isso na tela. Itens com lista (impostos, embalagem, etc.) levam para a etapa certa.
+- **Gráfico primeiro:** no resultado, logo abaixo dos números, vem o gráfico com os controles de volume e preço.
+- Testes: `run48` no jsdom cobre apresentação, pular, escolha do risco, bolinha, conversa guiada com e sem IA, make or buy com o Gerente de Projetos, gráfico no topo e a linha da diretoria.
+
 ## Três portas e painel de ideias no Fast Redução de Custo (V8.5)
 
 - Os elmos da V8.4 saíram. A aba Redução de Custo tem três portas para a mesma ideia, com o mesmo cálculo e o mesmo Kanban:
