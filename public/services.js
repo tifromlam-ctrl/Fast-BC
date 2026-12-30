@@ -28,12 +28,14 @@
   __export(ideaModel_exports, {
     ADAPTATIONS: () => ADAPTATIONS,
     ANON: () => ANON,
+    DEFAULT_CFG: () => DEFAULT_CFG,
     LIM: () => LIM,
     ORIGINS: () => ORIGINS,
     PER_YEAR: () => PER_YEAR,
     STATUSES: () => STATUSES,
     annualQty: () => annualQty,
     applyPatch: () => applyPatch,
+    boardView: () => boardView,
     computeFinancials: () => computeFinancials,
     formatProtocol: () => formatProtocol,
     ideaStats: () => ideaStats,
@@ -45,6 +47,7 @@
     parseProtocol: () => parseProtocol,
     pendingFor: () => pendingFor,
     publicView: () => publicView,
+    sanitizeCfg: () => sanitizeCfg,
     sanitizeDraft: () => sanitizeDraft,
     sanitizePatch: () => sanitizePatch
   });
@@ -263,6 +266,50 @@
   }
   function notifyStatusChange(idea, ev) {
     if (typeof console !== "undefined" && console.info) console.info("[notifyStatusChange stub]", idea.protocol, ev.status);
+  }
+  var DEFAULT_CFG = { doors: { steps: true, engineer: true, form: true }, goalOn: true, goal: null, goalCur: "BRL", rankOn: true, showNames: true };
+  function sanitizeCfg(v) {
+    const o = v && typeof v === "object" ? v : {};
+    const d = o.doors && typeof o.doors === "object" ? o.doors : {};
+    const b = (x, def) => typeof x === "boolean" ? x : def;
+    const doors = { steps: b(d.steps, true), engineer: b(d.engineer, true), form: b(d.form, true) };
+    if (!doors.steps && !doors.engineer && !doors.form) doors.form = true;
+    const g2 = typeof o.goal === "number" ? o.goal : typeof o.goal === "string" && o.goal.trim() ? Number(o.goal) : NaN;
+    const cur = typeof o.goalCur === "string" && /^[A-Z]{3}$/.test(o.goalCur) ? o.goalCur : "BRL";
+    return {
+      doors,
+      goalOn: b(o.goalOn, true),
+      goal: isFinite(g2) && g2 > 0 ? Math.min(r2(g2), 1e12) : null,
+      goalCur: cur,
+      rankOn: b(o.rankOn, true),
+      showNames: b(o.showNames, true)
+    };
+  }
+  var firstName = (a) => {
+    const s = (a || "").trim();
+    if (!s || [ANON.toLowerCase(), "anonimo", "anonymous"].includes(s.toLowerCase())) return "";
+    return s.split(/\s+/)[0].slice(0, 30);
+  };
+  function boardView(list, cfgIn, now = /* @__PURE__ */ new Date()) {
+    const cfg = sanitizeCfg(cfgIn), y = now.getFullYear(), m = `${y}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    let saved = 0, nYear = 0, nImpl = 0;
+    const rows = [];
+    for (const i of list) {
+      const c = String(i.createdAt || ""), F = i.financials || {}, sv = F.annualSaving, cur = F.cur || "BRL";
+      if (c.startsWith(String(y))) {
+        nYear++;
+        if (i.status === "implantada") nImpl++;
+      }
+      if (i.status === "implantada" && cur === cfg.goalCur && sv != null && sv > 0) {
+        const last = [...i.statusHistory || []].reverse().find((h) => h.status === "implantada");
+        if (String(last && last.date || i.updatedAt || c).startsWith(String(y))) saved = r2(saved + sv);
+      }
+      if (c.startsWith(m) && i.status !== "arquivada") {
+        rows.push({ protocol: i.protocol, title: str(i.title, 120), sector: str(i.sector, 80), first: cfg.showNames ? firstName(i.authorName) : "", saving: sv != null && sv > 0 ? sv : 0, cur, validated: !!F.validated || i.status === "implantada", status: i.status });
+      }
+    }
+    rows.sort((a, b) => b.saving - a.saving || (a.protocol < b.protocol ? -1 : 1));
+    return { cfg, saved, goal: cfg.goal, cur: cfg.goalCur, year: y, nYear, nImpl, month: m, rank: cfg.rankOn ? rows.slice(0, 10) : [] };
   }
 
   // src/ideas/engineerFlow.ts
@@ -876,7 +923,7 @@ No greetings, no praise, no markdown. Return ONLY JSON: {"pm": {"status": string
     const pt = i.lang === "pt";
     const k = i.known;
     const known = JSON.stringify({ idea: k.idea, waste: k.waste, freqN: k.freqN, freqPer: k.freqPer, freqWhat: k.freqWhat, freqUnknown: k.freqUnknown, adapt: k.adapt, investment: k.investment, current: k.current, future: k.future, originChoice: k.originChoice, title: k.title });
-    return `You are "o Elmo Master", a friendly shop floor partner in a cost reduction app (the guide of a short trail where each step earns a knight's helm). A factory worker tells you an improvement idea, often on a phone during a break, by typing or by voice. Reply in ${pt ? "simple Brazilian Portuguese, the way people talk on the shop floor" : "simple English"}.
+    return `You are "o Engenheiro", a friendly shop floor partner in a cost reduction app. A factory worker tells you an improvement idea, often on a phone during a break, by typing or by voice. Reply in ${pt ? "simple Brazilian Portuguese, the way people talk on the shop floor" : "simple English"}.
 Personality: patient, encouraging, practical. Never reject an idea, never say it is bad, never give a "no go". Use no finance or management jargon: never say WACC, VPL, NPV, OPEX, CAPEX, ROI, take rate, payback or business case. Say "investimento" or "custo para adaptar", "economia por ano".
 You collect four things, ONE question per reply, in this order, skipping what is already known:
 1. "idea": the idea or the waste seen today (time, part, material, rework, energy). Keep the person's own words in "idea".
@@ -2422,6 +2469,7 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
   var LKEY = "fastbc.ideas";
   var SKEY = "fbc.resp";
   var NKEY = "fastbc.snaps";
+  var CKEY = "fastbc.ideacfg";
   var IDEAS_ENDPOINT = "/.netlify/functions/ideas";
   var rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   function createLocalRepo(o = {}) {
@@ -2454,6 +2502,13 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         if (st) st.setItem(NKEY, JSON.stringify(all));
       } catch {
         throw new RepoError("too_large");
+      }
+    };
+    const cfgRead = () => {
+      try {
+        return sanitizeCfg(JSON.parse(st && st.getItem(CKEY) || "null"));
+      } catch {
+        return sanitizeCfg(null);
       }
     };
     return {
@@ -2521,6 +2576,21 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
         all[k] = addFeedback(x, fb);
         snapWrite(all);
         return all[k];
+      },
+      async getCfg() {
+        return cfgRead();
+      },
+      async setCfg(raw) {
+        const c = sanitizeCfg(raw);
+        try {
+          if (st) st.setItem(CKEY, JSON.stringify(c));
+        } catch {
+          throw new RepoError("too_large");
+        }
+        return c;
+      },
+      async board() {
+        return boardView(read(), cfgRead());
       }
     };
   }
@@ -2607,6 +2677,15 @@ Return ONLY JSON: {"reply": string, "step": string, "answers": {only the fields 
       },
       async snapFeedback(id, rev, s, feedback) {
         return (await call({ op: "feedback", id, rev, s, feedback })).snap;
+      },
+      async getCfg() {
+        return sanitizeCfg((await call({ op: "getcfg" })).cfg);
+      },
+      async setCfg(cfg) {
+        return sanitizeCfg((await call({ op: "setcfg", cfg }, true)).cfg);
+      },
+      async board() {
+        return (await call({ op: "board" })).board;
       }
     };
   }

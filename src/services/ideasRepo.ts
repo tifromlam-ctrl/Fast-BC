@@ -8,8 +8,8 @@
  *                 in charge signs in on the server (FBC_ADMIN_EMAIL / FBC_ADMIN_PASSWORD).
  */
 import {
-  applyPatch, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeDraft, sanitizePatch,
-  type CostReductionIdea, type IdeaPatch, type PublicIdea,
+  applyPatch, boardView, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeCfg, sanitizeDraft, sanitizePatch,
+  type Board, type CostReductionIdea, type IdeaCfg, type IdeaPatch, type PublicIdea,
 } from '../ideas/ideaModel';
 import { addFeedback, sanitizeFeedback, sanitizeSnap, snapKey, type Snapshot } from '../ideas/snapshot';
 
@@ -37,9 +37,14 @@ export interface IdeasRepo {
   snapGet(id: string, rev: number, s: string): Promise<Snapshot | null>;
   /** Feedback on a copy; the numbers never change. Returns the copy with its feedback. */
   snapFeedback(id: string, rev: number, s: string, fb: unknown): Promise<Snapshot>;
+  /** V8.5: what the company turns on (open to read; only the person in charge saves it). */
+  getCfg(): Promise<IdeaCfg>;
+  setCfg(cfg: unknown): Promise<IdeaCfg>;
+  /** V8.5: the shared goal and the ideas of the month, open to everyone. */
+  board(): Promise<Board>;
 }
 
-const LKEY = 'fastbc.ideas', SKEY = 'fbc.resp', NKEY = 'fastbc.snaps';
+const LKEY = 'fastbc.ideas', SKEY = 'fbc.resp', NKEY = 'fastbc.snaps', CKEY = 'fastbc.ideacfg';
 export const IDEAS_ENDPOINT = '/.netlify/functions/ideas';
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -59,6 +64,7 @@ export function createLocalRepo(o: { storage?: Storage; cfg?: 'missing' | 'none'
   const snapWrite = (all: Record<string, Snapshot>) => {
     try { if (st) st.setItem(NKEY, JSON.stringify(all)); } catch { throw new RepoError('too_large'); }
   };
+  const cfgRead = (): IdeaCfg => { try { return sanitizeCfg(JSON.parse((st && st.getItem(CKEY)) || 'null')); } catch { return sanitizeCfg(null); } };
   return {
     mode: 'local', cfg: o.cfg || 'none',
     async submit(raw) {
@@ -110,6 +116,13 @@ export function createLocalRepo(o: { storage?: Storage; cfg?: 'missing' | 'none'
       all[k] = addFeedback(x, fb); snapWrite(all);
       return all[k];
     },
+    async getCfg() { return cfgRead(); },
+    async setCfg(raw) {
+      const c = sanitizeCfg(raw);
+      try { if (st) st.setItem(CKEY, JSON.stringify(c)); } catch { throw new RepoError('too_large'); }
+      return c;
+    },
+    async board() { return boardView(read(), cfgRead()); },
   };
 }
 
@@ -157,6 +170,9 @@ export function createNetlifyRepo(o: { endpoint?: string; fetchImpl?: typeof fet
       try { return (await call({ op: 'getsnap', id, rev, s })).snap as Snapshot; } catch (e) { if ((e as RepoError).code === 'not_found') return null; throw e; }
     },
     async snapFeedback(id, rev, s, feedback) { return (await call({ op: 'feedback', id, rev, s, feedback })).snap as Snapshot; },
+    async getCfg() { return sanitizeCfg((await call({ op: 'getcfg' })).cfg); },
+    async setCfg(cfg) { return sanitizeCfg((await call({ op: 'setcfg', cfg }, true)).cfg); },
+    async board() { return (await call({ op: 'board' })).board as Board; },
   };
 }
 

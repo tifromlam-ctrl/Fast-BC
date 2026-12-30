@@ -44,19 +44,19 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
-## Trilha dos elmos no Fast Redução de Custo (V8.4)
+## Três portas e painel de ideias no Fast Redução de Custo (V8.5)
 
-- A porta principal das ideias de redução de custo é a trilha: 5 fases curtas, uma por tela, cada uma com um elmo grande que ganha cor de baixo para cima conforme os campos são respondidos.
-  1. A ideia (elmo de couro): o que é, o que se perde, onde acontece.
-  2. O tamanho (elmo de ferro): quantas vezes acontece, ou "Ainda não sei".
-  3. A mudança (elmo de prata): o que precisa mudar e quanto custa, ou "Não sei".
-  4. O dinheiro (elmo de ouro): custo hoje e depois, e de onde vem o número ("Não sei" vale).
-  5. Elmo Master: confere tudo, mostra a economia estimada e protocola a ideia (vai para o Kanban).
-- "Próxima fase" fica apagado até a fase ter o mínimo; o toque antes disso diz o que falta. A tela "Sua trilha" mostra as 5 fases e onde a pessoa está.
-- "Conte-me o seu caso" (antes "Fale com o Engenheiro") é a conversa com o Elmo Master. A trilha e a conversa usam as mesmas respostas, então o que a pessoa conta preenche as fases e ela pode seguir na trilha.
-- O formulário completo ("Já tenho os números") continua como opção, com o one page em PDF. Ideias salvas continuam abrindo como antes.
+- Os elmos da V8.4 saíram. A aba Redução de Custo tem três portas para a mesma ideia, com o mesmo cálculo e o mesmo Kanban:
+  1. Passo a passo: as 5 fases curtas com campinhos (A ideia, O tamanho, A mudança, O dinheiro, O resultado). Cada fase mostra uma barra fina e "x de y respondidas".
+  2. Fale com o Engenheiro: a conversa, com IA quando há chave, ou guiada sem IA. O que a pessoa conta preenche as fases.
+  3. Formulário completo: para quem já tem os números, com o one page em PDF.
+- Painel na mesma aba:
+  - Meta de todos: uma barra com a economia por ano das ideias implantadas neste ano, contra a meta que a empresa define. Sem meta, mostra só o total.
+  - Ideias do mês: as ideias recebidas no mês, da maior economia por ano para a menor, no máximo 10. Mostra ideias, não pessoas; o primeiro nome aparece só se a empresa deixar.
+  - Caminho da ideia: recebida, em análise, em teste e implantada, na tela de protocolo e em "Acompanhar minha ideia".
+- Área do Responsável, aba Ajustes: liga ou desliga cada porta (pelo menos uma fica ligada), a meta (valor e moeda) e as ideias do mês, com ou sem o primeiro nome. No modo local fica neste navegador; no Netlify fica no Blobs (chave cfg-v1) e só o administrador salva.
+- Função de ideias no Netlify: novas operações abertas getcfg e board (sem contato, sem nome completo, sem conversa) e setcfg só para o administrador.
 - O motor financeiro e os PDFs não mudaram.
-- Ainda não existe o perfil por pessoa ou por setor que evolui entre casos. Ele precisaria de um cadastro por pessoa na nuvem, regras de pontos e uma tela de perfil.
 
 ## Botão "Gerar business case" (V8.3)
 

@@ -292,3 +292,63 @@ export function ideaStats(list: CostReductionIdea[], rankBy: 'count' | 'implante
 export function notifyStatusChange(idea: CostReductionIdea, ev: StatusEvent): void {
   if (typeof console !== 'undefined' && console.info) console.info('[notifyStatusChange stub]', idea.protocol, ev.status);
 }
+
+/* ---------- V8.5: what the company turns on, and the shared panel ---------- */
+/** The three doors to the same idea, the shared goal and the monthly list of ideas. Set by the person in charge. */
+export interface IdeaCfg {
+  doors: { steps: boolean; engineer: boolean; form: boolean };
+  /** One bar with the yearly saving of the ideas already implemented, against a target. */
+  goalOn: boolean; goal: number | null; goalCur: string;
+  /** The ideas of the month, by saving. Ideas, not people; the first name only when showNames is on. */
+  rankOn: boolean; showNames: boolean;
+}
+export const DEFAULT_CFG: IdeaCfg = { doors: { steps: true, engineer: true, form: true }, goalOn: true, goal: null, goalCur: 'BRL', rankOn: true, showNames: true };
+
+export function sanitizeCfg(v: unknown): IdeaCfg {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const d = (o.doors && typeof o.doors === 'object' ? o.doors : {}) as Record<string, unknown>;
+  const b = (x: unknown, def: boolean) => (typeof x === 'boolean' ? x : def);
+  const doors = { steps: b(d.steps, true), engineer: b(d.engineer, true), form: b(d.form, true) };
+  if (!doors.steps && !doors.engineer && !doors.form) doors.form = true; // at least one way in stays open
+  const g = typeof o.goal === 'number' ? o.goal : typeof o.goal === 'string' && o.goal.trim() ? Number(o.goal) : NaN;
+  const cur = typeof o.goalCur === 'string' && /^[A-Z]{3}$/.test(o.goalCur) ? o.goalCur : 'BRL';
+  return {
+    doors, goalOn: b(o.goalOn, true), goal: isFinite(g) && g > 0 ? Math.min(r2(g), 1e12) : null, goalCur: cur,
+    rankOn: b(o.rankOn, true), showNames: b(o.showNames, true),
+  };
+}
+
+export interface BoardRow { protocol: string; title: string; sector: string; first: string; saving: number; cur: string; validated: boolean; status: IdeaStatus }
+export interface Board {
+  cfg: IdeaCfg;
+  /** Yearly saving of the implemented ideas this year, in the goal's currency. */
+  saved: number; goal: number | null; cur: string;
+  /** Ideas received this year and how many are implemented. */
+  year: number; nYear: number; nImpl: number;
+  /** The ideas received this month (not archived), the biggest yearly saving first, at most 10. */
+  month: string; rank: BoardRow[];
+}
+const firstName = (a: string) => {
+  const s = (a || '').trim();
+  if (!s || [ANON.toLowerCase(), 'anonimo', 'anonymous'].includes(s.toLowerCase())) return '';
+  return s.split(/\s+/)[0].slice(0, 30);
+};
+/** What everyone may see on the shop floor panel: no contact, no full name, no conversation. */
+export function boardView(list: CostReductionIdea[], cfgIn: unknown, now: Date = new Date()): Board {
+  const cfg = sanitizeCfg(cfgIn), y = now.getFullYear(), m = `${y}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  let saved = 0, nYear = 0, nImpl = 0;
+  const rows: BoardRow[] = [];
+  for (const i of list) {
+    const c = String(i.createdAt || ''), F = i.financials || ({} as IdeaFinancials), sv = F.annualSaving, cur = F.cur || 'BRL';
+    if (c.startsWith(String(y))) { nYear++; if (i.status === 'implantada') nImpl++; }
+    if (i.status === 'implantada' && cur === cfg.goalCur && sv != null && sv > 0) {
+      const last = [...(i.statusHistory || [])].reverse().find((h) => h.status === 'implantada');
+      if (String((last && last.date) || i.updatedAt || c).startsWith(String(y))) saved = r2(saved + sv);
+    }
+    if (c.startsWith(m) && i.status !== 'arquivada') {
+      rows.push({ protocol: i.protocol, title: str(i.title, 120), sector: str(i.sector, 80), first: cfg.showNames ? firstName(i.authorName) : '', saving: sv != null && sv > 0 ? sv : 0, cur, validated: !!F.validated || i.status === 'implantada', status: i.status });
+    }
+  }
+  rows.sort((a, b) => b.saving - a.saving || (a.protocol < b.protocol ? -1 : 1));
+  return { cfg, saved, goal: cfg.goal, cur: cfg.goalCur, year: y, nYear, nImpl, month: m, rank: cfg.rankOn ? rows.slice(0, 10) : [] };
+}

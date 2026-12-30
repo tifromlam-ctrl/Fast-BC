@@ -1,6 +1,6 @@
 /* Checks for the idea card, the guided Engenheiro, the local repository and the server sign-in. Run: npm test */
 import assert from 'node:assert/strict';
-import { annualQty, computeFinancials, ideaStats, nextProtocol, parseProtocol, sanitizeDraft, applyPatch, newIdea, publicView } from './ideaModel';
+import { annualQty, computeFinancials, ideaStats, nextProtocol, parseProtocol, sanitizeDraft, applyPatch, newIdea, publicView, sanitizeCfg, boardView } from './ideaModel';
 import { emptyAnswers, engDraft, firstOpen, sanitizeAnswers, shortTitle, stepDone } from './engineerFlow';
 import { createLocalRepo } from '../services/ideasRepo';
 import { login, verify } from '../server/respAuth';
@@ -104,6 +104,43 @@ const mem = (): Storage => { const m = new Map<string, string>(); return { getIt
     assert.deepEqual(s.ranking.map((r) => r.name), ['Ana', 'Bia']);
     assert.deepEqual(ideaStats(L, 'implanted').ranking.map((r) => r.name), ['Ana']);
     assert.equal(publicView(L[0]).statusHistory.length, 2);
+  });
+
+  await test('V8.5 company settings: at least one door stays open, goal kept clean', async () => {
+    const c = sanitizeCfg({ doors: { steps: false, engineer: false, form: false }, goal: '-5', goalCur: 'xx', rankOn: false });
+    assert.equal(c.doors.form, true); assert.equal(c.goal, null); assert.equal(c.goalCur, 'BRL'); assert.equal(c.rankOn, false); assert.equal(c.goalOn, true);
+    assert.equal(sanitizeCfg({ goal: 120000.456 }).goal, 120000.46);
+    const repo = createLocalRepo({ storage: mem() });
+    assert.equal((await repo.getCfg()).doors.steps, true);
+    await repo.setCfg({ doors: { steps: false, engineer: true, form: true }, goal: 50000, rankOn: true, showNames: false });
+    const g = await repo.getCfg();
+    assert.equal(g.doors.steps, false); assert.equal(g.goal, 50000); assert.equal(g.showNames, false);
+  });
+
+  await test('V8.5 panel: implemented saving against the goal, ideas of the month, no contact', () => {
+    const now = new Date(), y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0');
+    const mk = (o: Record<string, unknown>, st: string, proto: string) => {
+      let i = newIdea(sanitizeDraft({ title: 'x', summary: '', contact: 'a@b.test', ...o })!, proto, 'id');
+      if (st !== 'recebida') i = applyPatch(i, { status: st as 'implantada' }, 'R');
+      return i;
+    };
+    const old = mk({ authorName: 'Caio', financials: { current: 50, future: 1, qty: 100 } }, 'implantada', `CR-${y}-009`);
+    old.createdAt = `${y - 1}-06-01T10:00:00.000Z`;
+    const L = [
+      mk({ title: 'Pano', authorName: 'Ana Souza', sector: 'Linha 1', financials: { current: 2, future: 1, qty: 100 } }, 'implantada', `CR-${y}-001`),
+      mk({ title: 'Cola', authorName: '', financials: { current: 5, future: 1, qty: 100 } }, 'em_analise', `CR-${y}-002`),
+      mk({ title: 'Luz', authorName: 'Bia', financials: { current: 9, future: 1, qty: 10 } }, 'arquivada', `CR-${y}-003`),
+      old,
+    ];
+    const b = boardView(L, { goal: 1000 }, now);
+    assert.equal(b.month, `${y}-${m}`);
+    assert.equal(b.saved, 100 + 4900); // the older idea was implemented this year
+    assert.equal(b.goal, 1000);
+    assert.deepEqual(b.rank.map((r) => r.title), ['Cola', 'Pano']);
+    assert.equal(b.rank[1].first, 'Ana'); assert.equal(b.rank[0].first, '');
+    assert.equal(JSON.stringify(b).includes('a@b.test'), false);
+    assert.equal(boardView(L, { showNames: false }, now).rank[1].first, '');
+    assert.equal(boardView(L, { rankOn: false }, now).rank.length, 0);
   });
 
   await test('server sign-in: right password, wrong password, forged token', () => {

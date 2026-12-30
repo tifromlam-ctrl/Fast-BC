@@ -7,9 +7,11 @@
  *   POST {op:"snap", snap}         stores a frozen read-only copy of a one page (written once, never changed)
  *   POST {op:"getsnap", id, rev, s} reads that copy (s is the random key in the link)
  *   POST {op:"feedback", id, rev, s, feedback} adds a comment to the copy; the numbers never change
+ *   POST {op:"getcfg"}             what the company turned on (doors, goal, monthly list)
+ *   POST {op:"board"}              the shared goal and the ideas of the month: title, sector, first name, saving
  * Only for the person in charge (Authorization: Bearer <token> from op "login"):
  *   POST {op:"login", email, password}
- *   POST {op:"list"} | {op:"update", protocol, patch} | {op:"delete", protocol} (admin)
+ *   POST {op:"list"} | {op:"update", protocol, patch} | {op:"delete", protocol} (admin) | {op:"setcfg", cfg} (admin)
  *
  * Variables: see src/server/respAuth.ts (FBC_AUTH_SECRET, FBC_ADMIN_EMAIL, FBC_ADMIN_PASSWORD...).
  * FBC_ALLOWED_ORIGIN works as in the agent function. The ideas live in the Blobs store "fbc-ideas".
@@ -17,7 +19,7 @@
 import { getStore } from '@netlify/blobs';
 import { authReady, login, verify } from '../../src/server/respAuth';
 import {
-  LIM, applyPatch, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeDraft, sanitizePatch,
+  LIM, applyPatch, boardView, newIdea, nextProtocol, notifyStatusChange, parseProtocol, publicView, sanitizeCfg, sanitizeDraft, sanitizePatch,
   type CostReductionIdea,
 } from '../../src/ideas/ideaModel';
 import { addFeedback, sanitizeFeedback, sanitizeSnap, snapKey, type Snapshot } from '../../src/ideas/snapshot';
@@ -33,6 +35,12 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 async function allKeys(prefix: string): Promise<string[]> {
   const { blobs } = await store().list({ prefix });
   return blobs.map((b) => b.key);
+}
+const CFG_KEY = 'cfg-v1';
+const readCfg = async () => sanitizeCfg(await store().get(CFG_KEY, { type: 'json' }));
+async function allIdeas(): Promise<CostReductionIdea[]> {
+  const keys = await allKeys('CR-');
+  return (await Promise.all(keys.map((k) => store().get(k, { type: 'json' })))).filter(Boolean) as CostReductionIdea[];
 }
 
 export default async (req: Request): Promise<Response> => {
@@ -78,6 +86,9 @@ export default async (req: Request): Promise<Response> => {
       return json(200, { ok: true, idea: publicView(idea) }, cors);
     }
 
+    if (op === 'getcfg') return json(200, { ok: true, cfg: await readCfg() }, cors);
+    if (op === 'board') return json(200, { ok: true, board: boardView(await allIdeas(), await readCfg()) }, cors);
+
     if (op === 'snap') {
       const x = sanitizeSnap(body.snap);
       if (!x) return json(400, { ok: false, code: 'empty' }, cors);
@@ -100,9 +111,14 @@ export default async (req: Request): Promise<Response> => {
     const who = verify(req);
     if (!who) return json(401, { ok: false, code: 'auth' }, cors);
     const author = who.name || (who.role === 'admin' ? 'Responsável' : 'Avaliador');
+    if (op === 'setcfg') {
+      if (who.role !== 'admin') return json(403, { ok: false, code: 'role' }, cors);
+      const c = sanitizeCfg(body.cfg);
+      await store().setJSON(CFG_KEY, c);
+      return json(200, { ok: true, cfg: c }, cors);
+    }
     if (op === 'list') {
-      const keys = await allKeys('CR-');
-      const ideas = (await Promise.all(keys.map((k) => store().get(k, { type: 'json' })))).filter(Boolean) as CostReductionIdea[];
+      const ideas = await allIdeas();
       ideas.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
       return json(200, { ok: true, ideas, role: who.role }, cors);
     }
