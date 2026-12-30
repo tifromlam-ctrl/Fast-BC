@@ -982,7 +982,8 @@
       ${stepBody(c, id)}<div id="advbox"></div></section>
       <nav class="wz-nav"><div class="in2"><div class="xrb" id="xrb" role="status" hidden></div><div class="pv" id="pv"></div><div class="wz-btns">
       <button class="btn" data-a="prev"${i === 0 ? ' disabled' : ''}>${ICON.back}<span>${t('wz.back')}</span></button>
-      <button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button></div></div></nav>${cmpModalHTML(c)}`;
+      ${c.done && !last ? `<span class="wz-split"><button class="btn pri" data-a="next"><span>${t('wz.next')}</span>${ICON.next}</button><button class="btn res" data-a="tocase">${ICON.chart}<span>${t('wz.res')}</span></button></span>`
+        : `<button class="btn pri" data-a="${last ? 'finish' : 'next'}"><span>${last ? t('wz.go') : t('wz.next')}</span>${ICON.next}</button>`}</div></div></nav>${cmpModalHTML(c)}`;
   }
   function hudHTML() {
     const m = (k, idb, ids, hk) => `<div class="hm" id="${idb}w"><span class="hl"><span class="hlt">${t(k)}</span>${infoBtn(hk)}</span><b class="n" id="${idb}"></b><em id="${ids}"></em></div>`;
@@ -3347,9 +3348,12 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
   }
   function fabHTML(c) {
     if (!c || isCh()) return '';
-    if (isBoard(c)) return `<div class="fab"><button class="fabb r-vp" data-a="fab-brd" aria-label="${esc(t('fab.brd'))}" title="${esc(t('fab.brd'))}">${MESA_IC}</button></div>`;
-    const r = advRole(c), s = sqOf(persStatus(c, r));
-    return `<div class="fab"><button class="fabb r-${r}" data-a="pmc" aria-label="${esc(t('fab.talk', seatName(r)))}" title="${esc(t('fab.talk', seatName(r)))}">${seatSvg(r)}<i class="sq s-${s}"></i></button></div>`;
+    /* V8.7: a short line under the ball says who it calls: "Voltar ao …" once that talk has started, "Falar com …" before. */
+    const P = c.pg || {}, began = !!(P.bd || (P.log || []).length);
+    if (isBoard(c)) { const lb = t((began || (c.chat || []).length) ? 'fab.lb.brd.b' : 'fab.lb.brd');
+      return `<div class="fab"><button class="fabb r-vp" data-a="fab-brd" aria-label="${esc(lb)}" title="${esc(lb)}">${MESA_IC}</button><button class="fabl" data-a="fab-brd" tabindex="-1" aria-hidden="true">${esc(lb)}</button></div>`; }
+    const r = advRole(c), s = sqOf(persStatus(c, r)), lb = t('fab.lb.' + r + (began ? '.b' : ''));
+    return `<div class="fab"><button class="fabb r-${r}" data-a="pmc" aria-label="${esc(lb)}" title="${esc(lb)}">${seatSvg(r)}<i class="sq s-${s}"></i></button><button class="fabl" data-a="pmc" tabindex="-1" aria-hidden="true">${esc(lb)}</button></div>`;
   }
 
   /* V8.6: guided talk. A chair asks the case's questions one at a time, in the order of the method's steps, and the
@@ -3419,14 +3423,33 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     }).filter((x) => x && SEATS.concat(['consult', 'pess', 'pm', 'rm']).includes(x.role));
   }
   const pgBub = (r, inner, cls, id) => contact(r, `<div class="bub ai brd r-${r}${cls ? ' ' + cls : ''}" data-role="${r}"${id ? ` id="${id}"` : ''}><small class="who">${esc(seatName(r))}</small>${inner}</div>`);
-  function pgCurHTML(c, it, k) {
+  function pgCurPart(c, it, k) {
     const P = pgOf(c), key = pgKey(it), r = pgRole(c, it.step), err = ui.pgErr === key ? `<p class="warn sm" role="status">${esc(t('pg.need'))}</p>` : '';
     const skip = `<button class="btn" data-a="pg-skip">${esc(t('pg.skip'))}</button>`, ok = `<button class="btn pri" data-a="pg-ok"><span>${esc(t('pg.ok'))}</span>${ICON.next}</button>`;
-    if (it.kind === 'f') return pgBub(r, `<div class="pg-f">${fld(c, it.path, it.u, it.label, it.hk, { wide: 1, ph: it.path === 'name' ? caseName(c) : '' })}</div>${err}<div class="pg-btns">${skip}${ok}</div>`, 'pg-cur', 'pg-cur');
-    if (!P.yes.includes(key)) return pgBub(r, `<p>${esc(pgQ(c, it.k))}</p><div class="wa-quick"><button class="chip" data-a="pg-yn" data-v="1">${esc(t('yes'))}</button><button class="chip" data-a="pg-yn" data-v="0">${esc(t('no'))}</button><button class="chip" data-a="pg-skip">${esc(t('pg.unk'))}</button></div>`, 'pg-cur', 'pg-cur');
+    if (it.kind === 'f') return { r, inner: `<div class="pg-f">${fld(c, it.path, it.u, it.label, it.hk, { wide: 1, ph: it.path === 'name' ? caseName(c) : '' })}</div>${err}<div class="pg-btns">${skip}${ok}</div>` };
+    if (!P.yes.includes(key)) return { r, inner: `<p>${esc(pgQ(c, it.k))}</p><div class="wa-quick"><button class="chip" data-a="pg-yn" data-v="1">${esc(t('yes'))}</button><button class="chip" data-a="pg-yn" data-v="0">${esc(t('no'))}</button><button class="chip" data-a="pg-skip">${esc(t('pg.unk'))}</button></div>` };
     const body = it.fields ? `<div class="g2 pg-f">${it.fields.map((x) => fld(c, x[0], x[1], x[2], x[3])).join('')}</div>`
-      : `<p>${esc(t('pg.step', t('st.' + it.step + '.t')))}</p><div class="wa-quick"><button class="chip" data-a="pg-step" data-v="${stepsOf(c).indexOf(it.step)}">${ICON.edit}${esc(t('pg.open'))}</button></div>`;
-    return pgBub(r, `<p class="pg-l">${esc(gapName(c, it.k))}</p>${body}${err}<div class="pg-btns">${skip}${ok}</div>`, 'pg-cur', 'pg-cur');
+      : `<p>${esc(t('pg.step', t('st.' + it.step + '.t')))}</p>`;
+    const open = it.fields ? '' : `<button class="btn" data-a="pg-step" data-v="${stepsOf(c).indexOf(it.step)}">${ICON.edit}<span>${esc(t('pg.open'))}</span></button>`;
+    return { r, inner: `<p class="pg-l">${esc(gapName(c, it.k))}</p>${body}${err}<div class="pg-btns">${open}${skip}${ok}</div>` };
+  }
+  /* V8.7: one message at a time. Everything a chair says before the person answers (the check on the step just done,
+     the opening of the next step and the question) goes in one balloon, as the AI chats already do. A second chair's
+     words inside it carry that chair's name. */
+  function pgJoin(parts) {
+    let out = '', run = [];
+    const sevOf = (p) => (String(p.cls || '').match(/\bs-[a-z]+\b/) || [''])[0];
+    const flush = () => {
+      if (!run.length) return;
+      const last = run[run.length - 1], r = last.r, id = (run.find((p) => p.id) || {}).id;
+      const cur = run.some((p) => /\bpg-cur\b/.test(p.cls || ''));
+      const inner = run.length === 1 ? last.inner : run.map((p) => { const sv = sevOf(p); return `<div class="pg-pt${sv ? ' al ' + sv : ''}">${p.r !== r ? `<small class="who2">${esc(seatName(p.r))}</small>` : ''}${p.inner}</div>`; }).join('');
+      out += pgBub(r, inner, [cur ? 'pg-cur' : '', run.length === 1 ? sevOf(last) : '', run.length > 1 ? 'pg-m' : ''].filter(Boolean).join(' '), id);
+      run = [];
+    };
+    for (const p of parts) { if (p.raw != null) { flush(); out += p.raw; } else run.push(p); }
+    flush();
+    return out;
   }
   function pgHTML(c) {
     const P = pgOf(c), L = pgItems(c), steps = stepsOf(c), hr = pgHead(c), busy = !!(ui.pg && ui.pg.busy), ai = !!agent;
@@ -3434,34 +3457,36 @@ For an answer return only JSON of this shape: {"answer": string, "suggestions": 
     const rchip = `<button class="chip sm${riskOn ? ' on' : ''}" data-a="${isBoard(c) ? 'risk-tog' : 'pers-tog'}" data-r="risk" aria-pressed="${riskOn}">${esc(seatName(riskR))}</button>`;
     const head = `<div class="wa-top"><button class="back" data-a="pg-x" aria-label="${esc(t('pg.back'))}">${ICON.back}</button><span class="wa-av r-${hr}"><span class="bav">${seatSvg(hr)}</span></span><span class="wa-id"><b>${esc(seatName(hr))}</b><small>${esc(busy ? t('ag.typing') : caseName(c))}</small></span><span class="grow"></span>${rchip}</div>`;
     const me = (x) => `<div class="bub me"><p>${esc(x)}</p></div>`;
-    const logAt = (n) => P.log.filter((x) => x.at === n).map((x) => (x.me ? me(x.me) : pgBub(x.who, `<p>${esc(x.text)}</p>`))).join('');
-    let h = pgBub(hr, `<p>${esc(t(ai ? 'pg.hi.ai' : 'pg.hi', seatName(hr), t('tpl.' + c.tpl)))}</p>`) + logAt(0);
+    const parts = [], say = (r, inner, cls, id) => parts.push({ r, inner, cls: cls || '', id }), raw = (x) => parts.push({ raw: x });
+    const logAt = (n) => P.log.filter((x) => x.at === n).forEach((x) => (x.me ? raw(me(x.me)) : say(x.who, `<p>${esc(x.text)}</p>`)));
+    const alerts = (st) => { for (const a of pgAlerts(c, st)) say(a.role, `<p>${esc(a.text)}</p>`, 's-' + sqOf(a.sev)); };
+    say(hr, `<p>${esc(t(ai ? 'pg.hi.ai' : 'pg.hi', seatName(hr), t('tpl.' + c.tpl)))}</p>`); logAt(0);
     if (!P.bd) {
-      h += pgBub(hr, `<p>${esc(t(ai ? 'pg.brief.ai' : 'pg.brief'))}</p><div class="xr-in pg-in"><textarea id="pg-in" rows="3" maxlength="4000" placeholder="${esc(t('pg.brief.ph'))}"${busy ? ' disabled' : ''}></textarea>${micBtn('pg-in', busy)}</div>
+      say(hr, `<p>${esc(t(ai ? 'pg.brief.ai' : 'pg.brief'))}</p><div class="xr-in pg-in"><textarea id="pg-in" rows="3" maxlength="4000" placeholder="${esc(t('pg.brief.ph'))}"${busy ? ' disabled' : ''}></textarea>${micBtn('pg-in', busy)}</div>
         <div class="pg-btns"><button class="btn" data-a="pg-nobrief">${esc(t('pg.nobrief'))}</button><button class="btn pri" data-a="pg-brief"${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : ICON.send}<span>${esc(t('pg.send'))}</span></button></div>`, 'pg-cur', 'pg-cur');
     } else {
       let lastSt = null, k = 0, cur = null;
       for (; k < L.length; k++) {
         const it = L[k], done = pgDone(c, it);
         if (it.step !== lastSt) {
-          if (lastSt) for (const a of pgAlerts(c, lastSt)) h += pgBub(a.role, `<p>${esc(a.text)}</p>`, 's-' + sqOf(a.sev));
+          if (lastSt) alerts(lastSt);
           lastSt = it.step;
           const si = steps.indexOf(it.step);
-          h += pgBub(pgRole(c, it.step), `<p class="pg-st"><small>${esc(t('step.n', si + 1, steps.length))}</small><b>${esc(t('st.' + it.step + '.t'))}</b></p><p>${esc(t('st.' + it.step + '.d'))}</p>`);
+          say(pgRole(c, it.step), `<p class="pg-st"><small>${esc(t('step.n', si + 1, steps.length))}</small><b>${esc(t('st.' + it.step + '.t'))}</b></p><p>${esc(t('st.' + it.step + '.d'))}</p>`);
         }
         if (!done) { cur = it; break; }
-        h += `<p class="pg-q">${esc(it.kind === 'f' ? it.label : gapName(c, it.k))}</p>` + me(pgVal(c, it)) + logAt(k + 1);
+        raw(`<p class="pg-q">${esc(it.kind === 'f' ? it.label : gapName(c, it.k))}</p>` + me(pgVal(c, it))); logAt(k + 1);
       }
-      if (cur) h += pgCurHTML(c, cur, k);
+      if (cur) { const x = pgCurPart(c, cur, k); say(x.r, x.inner, 'pg-cur', 'pg-cur'); }
       else {
-        if (lastSt) for (const a of pgAlerts(c, lastSt)) h += pgBub(a.role, `<p>${esc(a.text)}</p>`, 's-' + sqOf(a.sev));
+        if (lastSt) alerts(lastSt);
         const r = readyOf(c);
-        h += pgBub(hr, `<p>${esc(t(r.ready ? 'pg.done' : 'pg.done.miss', r.miss.join(', ')))}</p><div class="pg-btns">${r.ready ? `<button class="btn pri" data-a="pg-res">${ICON.chart}<span>${esc(t('pg.res'))}</span></button>` : ''}<button class="btn" data-a="pg-steps">${esc(t('pg.steps'))}</button></div>`, 'pg-cur', 'pg-cur');
+        say(hr, `<p>${esc(t(r.ready ? 'pg.done' : 'pg.done.miss', r.miss.join(', ')))}</p><div class="pg-btns">${r.ready ? `<button class="btn pri" data-a="pg-res">${ICON.chart}<span>${esc(t('pg.res'))}</span></button>` : ''}<button class="btn" data-a="pg-steps">${esc(t('pg.steps'))}</button></div>`, 'pg-cur', 'pg-cur');
       }
     }
     const errMsg = ui.pg && ui.pg.err ? `<div class="wa-card err" role="alert"><p>${esc(t('ag.e.' + ui.pg.err))}</p></div>` : '';
     const comp = P.bd && ai ? `<div class="pg-say"><small class="mut">${esc(t('pg.say'))}</small><div class="xr-in"><textarea id="pg-in" rows="2" maxlength="4000" placeholder="${esc(t('pg.say.ph'))}"${busy ? ' disabled' : ''}></textarea>${micBtn('pg-in', busy)}<button class="hb send" data-a="pg-send" aria-label="${esc(t('pg.send'))}"${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>' : ICON.send}</button></div></div>` : '';
-    return head + `<section class="wa-list pg" id="pgchat" aria-live="polite">${h}${busy ? `<div class="bub ai wa-typing"><span></span><span></span><span></span></div>` : ''}${errMsg}</section>${comp}`;
+    return head + `<section class="wa-list pg" id="pgchat" aria-live="polite">${pgJoin(parts)}${busy ? `<div class="bub ai wa-typing"><span></span><span></span><span></span></div>` : ''}${errMsg}</section>${comp}`;
   }
   function pgAfter() {
     const q = document.getElementById('pg-cur');

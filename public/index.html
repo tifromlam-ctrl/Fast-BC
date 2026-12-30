@@ -912,6 +912,23 @@ body.advkb .wz-nav{visibility:hidden;pointer-events:none}
 .bub.pg-cur{width:100%;max-width:100%}.brow:has(.pg-cur){max-width:100%;width:100%}.pg-in{margin-top:8px}
 .pg-say{position:sticky;bottom:0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
 .play1{margin-top:4px}.qplay{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}.qplay>.kick{display:block;margin:0 0 4px}
+/* V8.7 */
+.fab{display:grid;justify-items:center;gap:4px;width:min-content}
+.fabl{max-width:96px;padding:3px 7px;border-radius:9px;background:color-mix(in srgb,var(--solid) 88%,transparent);border:1px solid var(--line);font:600 11px/1.25 Barlow,sans-serif;color:var(--ink);text-align:center;cursor:pointer;box-shadow:var(--sh)}
+.pg-pt+.pg-pt{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pg-pt.al{padding-left:10px;border-left:3px solid var(--amb)}.pg-pt.al.s-red{border-left-color:var(--neg)}.pg-pt.al.s-green{border-left-color:var(--pos)}
+.pg-pt+.pg-pt.al,.pg-pt.al+.pg-pt{border-top:0;padding-top:0}
+.who2{display:block;margin:0 0 3px;font:700 11.5px 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.pg-btns .btn[data-a=pg-step]{margin-right:auto}
+.wz-split{flex:2;display:flex;gap:8px;min-width:0}.wz-split .btn{flex:1;min-width:0}
+.btn.res{border-color:var(--acc);color:var(--acc)}
+.in input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.in input[type=number]::-webkit-outer-spin-button,.in input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.ln .lr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.ln .in input{padding:0 6px}
+
+.fxg{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.fxb{grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) 44px}
+@media (max-width:420px){.wz-split .btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
 <style id="v6css">
 /* V6: option tabs, delta bar, compare window, revisions, origin selects, PERT, robustness */

@@ -44,6 +44,14 @@ public/privacidade.html, termos.html, legal.js
 netlify.toml            cabeçalhos de segurança (CSP, HSTS)
 ```
 
+## Uma mensagem por vez, rótulo da bolinha e campos de valor (V8.7)
+
+- Na conversa guiada, tudo o que o personagem diz antes da resposta (o alerta da etapa que acabou, a abertura da próxima etapa e a pergunta) vem num balão só. Quando a pergunta é uma lista de itens, o botão "Abrir a etapa" fica na mesma linha de "Pular" e "Seguir".
+- A bolinha flutuante tem um texto embaixo: "Falar com o consultor" (ou o gerente de projetos, ou a diretoria) antes da conversa e "Voltar ao …" depois.
+- Os campos de valor escondem as setinhas do campo numérico e as linhas de itens dão pelo menos 150 px ao valor, para o número digitado aparecer inteiro.
+- Ao voltar para editar um caso que já tem resultado, o rodapé divide o espaço do "Avançar" com "Resultados".
+- O cálculo não mudou.
+
 ## Apresentações, bolinha flutuante, conversa guiada e gráfico no topo (V8.6)
 
 - **Apresentação:** ao abrir um caso novo pela primeira vez, cada personagem aparece sozinho numa tela limpa, com o desenho da cadeira, o nome e uma frase do que faz. Na diretoria são VP, Engenharia, Operações, Financeiro, Marketing e Diretor de Risco; nos casos de troca, o Gerente de Projetos e o Gerente de Risco; em "Abrir um negócio", o Consultor de Negócios e o Pessimista. O de risco vem por último e pergunta se pode fazer perguntas que desafiem o projeto. "Pular apresentação" vai direto. Depois que a pessoa viu uma vez, a apresentação não volta sozinha (dá para rever na tela de escolha).
